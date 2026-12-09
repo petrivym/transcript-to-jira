@@ -1,5 +1,5 @@
 {
-  "name": "transcript-to-jira",
+  "name": "transcript-to-jira-frontend",
   "private": true,
   "version": "0.0.0",
   "type": "module",

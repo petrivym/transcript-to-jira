@@ -116,7 +116,7 @@ describe('countWords', () => {
 ## 7. Providers and test setup
 
 - Inspect the existing Vitest configuration and test utilities before adding setup code.
-- Reuse the application's existing providers and test wrapper where needed (for example, `src/test/renderWithProviders.tsx`).
+- Reuse the application's existing providers and test wrapper where needed (for example, `frontend/src/test/renderWithProviders.tsx`).
 - Create a shared `renderWithProviders` utility only when multiple tests need the same application providers.
 - Keep test setup minimal. Do not add a provider, mock, or testing dependency that the tested feature does not need.
 - Use `@testing-library/jest-dom/vitest` for DOM matchers when it is installed and configured for Vitest.
@@ -159,7 +159,7 @@ Do not chase arbitrary coverage percentages. Aim for meaningful coverage of impo
 
 ## 11. Vitest commands
 
-Use the scripts already defined in `package.json`. Prefer project scripts over raw `npx`:
+Use the scripts already defined in `frontend/package.json`. Prefer project scripts over raw `npx`:
 
 ```bash
 npm run test                 # watch mode (vitest)

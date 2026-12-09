@@ -29,7 +29,7 @@ Before writing any UI, check what ELEKS UI already provides. Always prefer an ex
 
 If the **eleks-ui MCP server** is configured, use it as the primary discovery and documentation source — it has its own detailed instructions for tool usage, Figma workflows, and component lookup. Follow those MCP instructions for discovery and docs, then return here for local override and styling rules.
 
-If the MCP is **not** available, browse the local component files at `src/components/eleks-ui/components`:
+If the MCP is **not** available, browse the local component files at `frontend/src/components/eleks-ui/components`:
 
 | Category | Path | Examples |
 | --- | --- | --- |
@@ -37,14 +37,14 @@ If the MCP is **not** available, browse the local component files at `src/compon
 | Custom | `custom/` | EmptyState, FileUpload, Heading, TransferList |
 | X-Components | `x-components/` | DataGrid, Charts, DateTime pickers, TreeView |
 
-Each component directory contains an `index.tsx` with TypeScript interfaces and props. The barrel export at `src/components/eleks-ui/components/index.tsx` lists everything available.
+Each component directory contains an `index.tsx` with TypeScript interfaces and props. The barrel export at `frontend/src/components/eleks-ui/components/index.tsx` lists everything available.
 
 ## Local Customizations
 
 Users may modify standard ELEKS UI components or create entirely new ones. The local source files always have the final say:
 
-- **Modified component** — if a component's `index.tsx` under `src/components/eleks-ui/components` differs from the MCP docs (extended props, changed behavior), treat the local file as the source of truth for that component.
-- **User-created component** — components that don't exist in the standard ELEKS UI set won't appear in MCP results. Discover them by reading `src/components/eleks-ui/components` directly.
+- **Modified component** — if a component's `index.tsx` under `frontend/src/components/eleks-ui/components` differs from the MCP docs (extended props, changed behavior), treat the local file as the source of truth for that component.
+- **User-created component** — components that don't exist in the standard ELEKS UI set won't appear in MCP results. Discover them by reading `frontend/src/components/eleks-ui/components` directly.
 - **When both sources exist** — use MCP docs for canonical usage patterns, then check the local `index.tsx` to see if the component was customized. Local overrides MCP where they conflict.
 
 ## Styling
@@ -56,7 +56,7 @@ Users may modify standard ELEKS UI components or create entirely new ones. The l
 
 ## Workflow
 
-1. **Discover** — if the MCP is available, follow its instructions to find and get docs for components. Otherwise browse `src/components/eleks-ui/components` and read `index.tsx` files directly.
-2. **Check for local overrides** — read the component's `index.tsx` under `src/components/eleks-ui/components` to see if it was customized or if the component is user-created. Local files override MCP docs where they conflict.
+1. **Discover** — if the MCP is available, follow its instructions to find and get docs for components. Otherwise browse `frontend/src/components/eleks-ui/components` and read `index.tsx` files directly.
+2. **Check for local overrides** — read the component's `index.tsx` under `frontend/src/components/eleks-ui/components` to see if it was customized or if the component is user-created. Local files override MCP docs where they conflict.
 3. **Implement** — write code using `@eleks-ui/components` and `@eleks-ui/theme` imports.
 4. **Missing component** — if a component doesn't exist in MCP results or local files, inform the user before reaching for alternatives.

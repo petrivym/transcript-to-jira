@@ -150,7 +150,7 @@ For each task:
 2. Inspect existing implementations and decide what can be reused.
 3. Choose the simplest appropriate location for new files; do not create unnecessary directories.
 4. Implement the smallest complete change and avoid refactoring unrelated code.
-5. Inspect `package.json` first; do not invent script names. Prefer project scripts such as `npm run test:run`, `npm run type-check`, `npm run lint`, and `npm run validate`. Run only the checks relevant to the changed code (for example, targeted Vitest paths for the files you touched).
+5. Inspect `frontend/package.json` (or `backend/package.json`) first; do not invent script names. Prefer project scripts such as `npm run test:run`, `npm run type-check`, `npm run lint`, and `npm run validate` from the relevant package directory. Run only the checks relevant to the changed code (for example, targeted Vitest paths for the files you touched).
 6. Briefly report what was created, what was reused, and which checks were actually run.
 
 ## Scope

@@ -5,8 +5,8 @@ alwaysApply: true
 
 # Project Architecture Conventions
 
-Use this rule for application code under `src/` (features, shared, app entry).  
-Do **not** apply these conventions when editing vendored ELEKS UI sources under `src/components/eleks-ui/`.  
+Use this rule for application code under `frontend/src/` (features, shared, app entry).  
+Do **not** apply these conventions when editing vendored ELEKS UI sources under `frontend/src/components/eleks-ui/`.  
 For UI component selection, imports, theming, and styling, follow the `eleks-ui-design-system` skill.  
 For where new code belongs and reuse decisions, follow the `architecture-guidelines` skill. Do not duplicate those decision workflows here.
 
@@ -15,19 +15,20 @@ For where new code belongs and reuse decisions, follow the `architecture-guideli
 Prefer a simple feature-based layout. Create only the directories that are needed:
 
 ```text
-src/
-  features/
-    meeting-wizard/
+frontend/
+  src/
+    features/
+      meeting-wizard/
+        components/
+        hooks/
+        helpers/
+        constants/
+        types/
+    shared/
       components/
       hooks/
       helpers/
-      constants/
-      types/
-  shared/
-    components/
-    hooks/
-    helpers/
-    toast/
+      toast/
 ```
 
 - Keep feature-specific code inside its feature.
@@ -64,7 +65,7 @@ import {
 } from '../features/meeting-wizard/helpers';
 ```
 
-Until a `@/` (or similar) path alias for `src/` exists, use relative imports or the existing `@eleks-ui/*` aliases only.
+Until a `@/` (or similar) path alias for `frontend/src/` exists, use relative imports or the existing `@eleks-ui/*` aliases only.
 
 ## 3. Arrow functions
 
