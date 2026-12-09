@@ -1,0 +1,1 @@
+export { TranscriptFileUpload } from './TranscriptFileUpload';
