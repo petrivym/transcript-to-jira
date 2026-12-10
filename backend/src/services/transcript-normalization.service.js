@@ -1,5 +1,6 @@
 import { TRANSCRIPT_MAX_LENGTH } from '../constants/transcript.js';
-import { AppError } from '../middleware/error-handler.js';
+import { ERROR_MESSAGES } from '../constants/errors.js';
+import { createValidationError } from '../errors/app-error.js';
 
 /**
  * Normalize a raw transcript string into the canonical value for later Claude input.
@@ -10,21 +11,15 @@ import { AppError } from '../middleware/error-handler.js';
  */
 export const normalizeTranscript = (rawTranscript) => {
   if (typeof rawTranscript !== 'string') {
-    throw new AppError(400, 'VALIDATION_ERROR', 'Transcript must be a string.');
+    throw createValidationError(ERROR_MESSAGES.TRANSCRIPT_MUST_BE_STRING);
   }
 
   if (rawTranscript.trim().length === 0) {
-    throw new AppError(
-      400,
-      'VALIDATION_ERROR',
-      'Transcript must not be empty.',
-    );
+    throw createValidationError(ERROR_MESSAGES.TRANSCRIPT_MUST_NOT_BE_EMPTY);
   }
 
   if (rawTranscript.length > TRANSCRIPT_MAX_LENGTH) {
-    throw new AppError(
-      400,
-      'VALIDATION_ERROR',
+    throw createValidationError(
       `Transcript must be at most ${TRANSCRIPT_MAX_LENGTH} characters.`,
     );
   }

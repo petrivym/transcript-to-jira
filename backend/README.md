@@ -1,6 +1,6 @@
 # Meeting-to-Action Tracker — Backend
 
-Express API for accepting and normalizing meeting transcripts. Lives beside `frontend/` at the repo root. Claude analysis is intentionally out of scope for now.
+Express API for accepting meeting transcripts and generating one Jira ticket draft with Claude Structured Outputs. Lives beside `frontend/` at the repo root.
 
 ## Prerequisites
 
@@ -24,6 +24,9 @@ Copy `.env.example` to `.env` and adjust as needed:
 | `NODE_ENV` | Runtime environment | `development` |
 | `PORT` | HTTP listen port | `3000` |
 | `FRONTEND_ORIGIN` | Allowed CORS origin (Vite default) | `http://localhost:5173` |
+| `ANTHROPIC_API_KEY` | Anthropic API key | `sk-ant-...` |
+| `CLAUDE_MODEL` | Claude model ID | `claude-sonnet-5-5` |
+| `CLAUDE_MAX_TOKENS` | Max output tokens (default `2048`) | `2048` |
 
 Do not commit `.env`. Do not expose these values to the Vite frontend.
 
@@ -46,7 +49,7 @@ npm start
 | Method | Path | Description |
 | --- | --- | --- |
 | `GET` | `/api/health` | Liveness check → `{ "status": "ok" }` |
-| `POST` | `/api/meetings/analyze` | Validate/normalize JSON text or `.txt` upload; returns canonical transcript |
+| `POST` | `/api/meetings/analyze` | Validate/normalize transcript, analyze with Claude, return ticket draft + validation |
 
 See [docs/api-contract.md](../docs/api-contract.md) for the full request/response contract.
 

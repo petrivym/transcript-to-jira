@@ -9,6 +9,11 @@ const envSchema = z.object({
     .default('development'),
   PORT: z.coerce.number().int().positive().default(3000),
   FRONTEND_ORIGIN: z.string().url(),
+  ANTHROPIC_API_KEY: z
+    .string()
+    .min(1, 'ANTHROPIC_API_KEY is required.'),
+  CLAUDE_MODEL: z.string().min(1, 'CLAUDE_MODEL is required.'),
+  CLAUDE_MAX_TOKENS: z.coerce.number().int().positive().default(2048),
 });
 
 const parsed = envSchema.safeParse(process.env);

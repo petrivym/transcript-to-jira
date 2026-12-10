@@ -1,4 +1,4 @@
-import { AppError } from './error-handler.js';
+import { createNotFoundError } from '../errors/app-error.js';
 
 /**
  * @param {import('express').Request} req
@@ -6,5 +6,5 @@ import { AppError } from './error-handler.js';
  * @param {import('express').NextFunction} next
  */
 export const notFound = (req, _res, next) => {
-  next(new AppError(404, 'NOT_FOUND', `Route not found: ${req.method} ${req.path}`));
+  next(createNotFoundError(req.method, req.path));
 };

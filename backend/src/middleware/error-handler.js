@@ -1,18 +1,11 @@
 import multer from 'multer';
 
-export class AppError extends Error {
-  /**
-   * @param {number} statusCode
-   * @param {string} code
-   * @param {string} message
-   */
-  constructor(statusCode, code, message) {
-    super(message);
-    this.name = 'AppError';
-    this.statusCode = statusCode;
-    this.code = code;
-  }
-}
+import { ERROR_CODES, ERROR_MESSAGES } from '../constants/errors.js';
+import {
+  AppError,
+  createPayloadTooLargeError,
+  createValidationError,
+} from '../errors/app-error.js';
 
 /**
  * @param {unknown} err
@@ -21,14 +14,10 @@ export class AppError extends Error {
 const mapKnownErrors = (err) => {
   if (err instanceof multer.MulterError) {
     if (err.code === 'LIMIT_FILE_SIZE') {
-      return new AppError(
-        413,
-        'PAYLOAD_TOO_LARGE',
-        'Uploaded file exceeds the allowed size.',
-      );
+      return createPayloadTooLargeError(ERROR_MESSAGES.FILE_TOO_LARGE);
     }
 
-    return new AppError(400, 'VALIDATION_ERROR', err.message);
+    return createValidationError(err.message);
   }
 
   if (
@@ -37,48 +26,48 @@ const mapKnownErrors = (err) => {
     'type' in err &&
     err.type === 'entity.too.large'
   ) {
-    return new AppError(
-      413,
-      'PAYLOAD_TOO_LARGE',
-      'Request body exceeds the allowed size.',
-    );
+    return createPayloadTooLargeError(ERROR_MESSAGES.BODY_TOO_LARGE);
   }
 
   return null;
 };
 
 /**
+ * Centralized Express error handler.
+ *
  * @param {unknown} err
  * @param {import('express').Request} _req
  * @param {import('express').Response} res
- * @param {import('express').NextFunction} _next
+ * @param {import('express').NextFunction} next
  */
-export const errorHandler = (err, _req, res, _next) => {
-  const mapped = mapKnownErrors(err);
-  const error = mapped ?? (err instanceof AppError ? err : null);
-
-  if (error) {
-    res.status(error.statusCode).json({
-      error: {
-        code: error.code,
-        message: error.message,
-      },
-    });
+export const errorHandler = (err, _req, res, next) => {
+  if (res.headersSent) {
+    next(err);
     return;
   }
 
-  console.error(err);
+  const mapped = mapKnownErrors(err);
+  const appError = mapped ?? (err instanceof AppError ? err : null);
 
+  if (!appError) {
+    console.error(err);
+  }
+
+  const statusCode = appError?.statusCode ?? 500;
+  const code = appError?.code ?? ERROR_CODES.INTERNAL_ERROR;
   const isProduction = process.env.NODE_ENV === 'production';
+  const message = appError
+    ? appError.message
+    : isProduction
+      ? ERROR_MESSAGES[ERROR_CODES.INTERNAL_ERROR]
+      : err instanceof Error
+        ? err.message
+        : ERROR_MESSAGES[ERROR_CODES.INTERNAL_ERROR];
 
-  res.status(500).json({
+  res.status(statusCode).json({
     error: {
-      code: 'INTERNAL_ERROR',
-      message: isProduction
-        ? 'An unexpected error occurred.'
-        : err instanceof Error
-          ? err.message
-          : 'An unexpected error occurred.',
+      code,
+      message,
     },
   });
 };

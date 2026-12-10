@@ -1,6 +1,10 @@
 import { processTranscriptInput } from '../services/meeting-analysis.service.js';
 import { analyzeMeetingSchema } from '../validators/meeting.schema.js';
-import { AppError } from '../middleware/error-handler.js';
+import { ERROR_MESSAGES } from '../constants/errors.js';
+import {
+  createUnsupportedMediaTypeError,
+  createValidationError,
+} from '../errors/app-error.js';
 import { uploadTranscriptFile } from '../middleware/upload.js';
 
 const UTF8_BOM = '\uFEFF';
@@ -48,11 +52,7 @@ const decodeUtf8Buffer = (buffer) => {
 
     return text;
   } catch {
-    throw new AppError(
-      400,
-      'VALIDATION_ERROR',
-      'Uploaded file must be valid UTF-8 text.',
-    );
+    throw createValidationError(ERROR_MESSAGES.TRANSCRIPT_INVALID_UTF8);
   }
 };
 
@@ -65,8 +65,8 @@ const parseJsonTranscript = (req) => {
 
   if (!parsed.success) {
     const firstIssue = parsed.error.issues[0];
-    const message = firstIssue?.message ?? 'Invalid request body.';
-    throw new AppError(400, 'VALIDATION_ERROR', message);
+    const message = firstIssue?.message ?? ERROR_MESSAGES.VALIDATION_ERROR;
+    throw createValidationError(message);
   }
 
   return {
@@ -81,15 +81,11 @@ const parseJsonTranscript = (req) => {
  */
 const parseFileTranscript = (req) => {
   if (!req.file) {
-    throw new AppError(400, 'VALIDATION_ERROR', 'Transcript file is required.');
+    throw createValidationError(ERROR_MESSAGES.TRANSCRIPT_FILE_REQUIRED);
   }
 
   if (!hasTxtExtension(req.file.originalname ?? '')) {
-    throw new AppError(
-      415,
-      'UNSUPPORTED_MEDIA_TYPE',
-      'Only .txt files are supported.',
-    );
+    throw createUnsupportedMediaTypeError(ERROR_MESSAGES.ONLY_TXT_SUPPORTED);
   }
 
   const transcript = decodeUtf8Buffer(req.file.buffer);
@@ -119,32 +115,23 @@ const runUpload = (req, res) =>
 /**
  * @param {import('express').Request} req
  * @param {import('express').Response} res
- * @param {import('express').NextFunction} next
  */
-export const analyzeMeetingHandler = async (req, res, next) => {
-  try {
-    const contentTypeKind = resolveContentType(req.headers['content-type']);
+export const analyzeMeetingHandler = async (req, res) => {
+  const contentTypeKind = resolveContentType(req.headers['content-type']);
 
-    if (contentTypeKind === 'unsupported') {
-      throw new AppError(
-        415,
-        'UNSUPPORTED_MEDIA_TYPE',
-        'Unsupported Content-Type. Use application/json or multipart/form-data.',
-      );
-    }
-
-    let payload;
-
-    if (contentTypeKind === 'json') {
-      payload = parseJsonTranscript(req);
-    } else {
-      await runUpload(req, res);
-      payload = parseFileTranscript(req);
-    }
-
-    const result = processTranscriptInput(payload);
-    res.status(200).json(result);
-  } catch (error) {
-    next(error);
+  if (contentTypeKind === 'unsupported') {
+    throw createUnsupportedMediaTypeError();
   }
+
+  let payload;
+
+  if (contentTypeKind === 'json') {
+    payload = parseJsonTranscript(req);
+  } else {
+    await runUpload(req, res);
+    payload = parseFileTranscript(req);
+  }
+
+  const result = await processTranscriptInput(payload);
+  res.status(200).json(result);
 };
