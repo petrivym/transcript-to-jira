@@ -7,16 +7,14 @@ import type { TranscriptData } from '../types/transcript';
 
 interface UseTranscriptFileParams {
   transcript: TranscriptData;
-  onReading: (fileName: string, fileSizeLabel: string) => void;
-  onLoaded: (fileName: string, fileSizeLabel: string, content: string) => void;
+  onSelected: (file: File, fileName: string, fileSizeLabel: string) => void;
   onClear: () => void;
   onError: () => void;
 }
 
 export const useTranscriptFile = ({
   transcript,
-  onReading,
-  onLoaded,
+  onSelected,
   onClear,
   onError,
 }: UseTranscriptFileParams) => {
@@ -42,7 +40,7 @@ export const useTranscriptFile = ({
     [isReading, transcript.fileName, transcript.fileSizeLabel],
   );
 
-  const readFile = useCallback(
+  const selectFile = useCallback(
     (file: File) => {
       if (isReading) {
         return;
@@ -55,33 +53,9 @@ export const useTranscriptFile = ({
       }
 
       const fileSizeLabel = formatFileSize(file.size);
-      onReading(file.name, fileSizeLabel);
-
-      const reader = new FileReader();
-
-      reader.onload = () => {
-        const result = typeof reader.result === 'string' ? reader.result : '';
-        if (!result.trim()) {
-          showError('The selected file is empty. Please choose another file.');
-          onClear();
-          return;
-        }
-        onLoaded(file.name, fileSizeLabel, result);
-      };
-
-      reader.onerror = () => {
-        showError('Failed to read the file. Please try again.');
-        onClear();
-      };
-
-      try {
-        reader.readAsText(file);
-      } catch {
-        showError('Unexpected error while processing the file.');
-        onClear();
-      }
+      onSelected(file, file.name, fileSizeLabel);
     },
-    [isReading, onClear, onError, onLoaded, onReading, showError],
+    [isReading, onError, onSelected, showError],
   );
 
   const handleDrop = useCallback(
@@ -97,9 +71,9 @@ export const useTranscriptFile = ({
         return;
       }
 
-      readFile(file);
+      selectFile(file);
     },
-    [isReading, onError, readFile, showError],
+    [isReading, onError, selectFile, showError],
   );
 
   const handleDelete = useCallback(() => {

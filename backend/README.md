@@ -1,6 +1,6 @@
 # Meeting-to-Action Tracker — Backend
 
-Express API for analyzing meeting transcripts. Lives beside `frontend/` at the repo root. Claude integration is intentionally stubbed until a later task.
+Express API for accepting and normalizing meeting transcripts. Lives beside `frontend/` at the repo root. Claude analysis is intentionally out of scope for now.
 
 ## Prerequisites
 
@@ -46,7 +46,7 @@ npm start
 | Method | Path | Description |
 | --- | --- | --- |
 | `GET` | `/api/health` | Liveness check → `{ "status": "ok" }` |
-| `POST` | `/api/meetings/analyze` | Validates transcript; returns `501` until Claude is wired |
+| `POST` | `/api/meetings/analyze` | Validate/normalize JSON text or `.txt` upload; returns canonical transcript |
 
 See [docs/api-contract.md](../docs/api-contract.md) for the full request/response contract.
 
@@ -58,6 +58,9 @@ curl http://localhost:3000/api/health
 curl -X POST http://localhost:3000/api/meetings/analyze \
   -H "Content-Type: application/json" \
   -d "{\"transcript\":\"John: I will investigate the login issue.\"}"
+
+curl -X POST http://localhost:3000/api/meetings/analyze \
+  -F "file=@./sample.txt"
 ```
 
 ## Scripts
@@ -75,4 +78,4 @@ curl -X POST http://localhost:3000/api/meetings/analyze \
 npm test
 ```
 
-Tests cover the health endpoint, transcript validation, the `501` analyze stub, and the shared error JSON shape.
+Tests cover the health endpoint and earlier analyze behavior. Prefer manual curls against the current contract while Claude remains out of scope.

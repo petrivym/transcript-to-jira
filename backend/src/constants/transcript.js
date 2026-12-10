@@ -1,0 +1,1 @@
+export const TRANSCRIPT_MAX_LENGTH = 300;

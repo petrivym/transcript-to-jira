@@ -1,14 +1,27 @@
-import { AppError } from '../middleware/error-handler.js';
+import { normalizeTranscript } from './transcript-normalization.service.js';
 
 /**
- * Placeholder for future Claude-backed meeting analysis.
- * @param {{ transcript: string }} _payload
- * @returns {never}
+ * Validate/normalize transcript input. Claude analysis is intentionally out of scope.
+ *
+ * @param {{ transcript: string, source: 'text' | 'file' }} payload
+ * @returns {{
+ *   success: true,
+ *   data: {
+ *     transcript: string,
+ *     source: 'text' | 'file',
+ *     characterCount: number,
+ *   },
+ * }}
  */
-export const analyzeMeeting = (_payload) => {
-  throw new AppError(
-    501,
-    'NOT_IMPLEMENTED',
-    'Meeting analysis is not implemented yet.',
-  );
+export const processTranscriptInput = ({ transcript, source }) => {
+  const canonicalTranscript = normalizeTranscript(transcript);
+
+  return {
+    success: true,
+    data: {
+      transcript: canonicalTranscript,
+      source,
+      characterCount: canonicalTranscript.length,
+    },
+  };
 };

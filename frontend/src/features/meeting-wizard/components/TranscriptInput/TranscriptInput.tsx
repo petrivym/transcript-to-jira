@@ -1,6 +1,5 @@
 import { TextField } from '@eleks-ui/components';
-import { TRANSCRIPT_WORD_LIMIT } from '../../constants/transcript';
-import { countWords } from '../../helpers/countWords';
+import { TRANSCRIPT_CHAR_LIMIT } from '../../constants/transcript';
 
 interface TranscriptInputProps {
   value: string;
@@ -13,15 +12,10 @@ export const TranscriptInput = ({
   disabled,
   onChange,
 }: TranscriptInputProps) => {
-  const wordCount = countWords(value);
-  const exceedsLimit = wordCount > TRANSCRIPT_WORD_LIMIT;
-  const showError = !disabled && exceedsLimit;
-
+  const characterCount = value.length;
   const helperText = disabled
     ? 'Manual input is disabled while a file is loaded. Remove the file to edit text.'
-    : showError
-      ? `Maximum ${TRANSCRIPT_WORD_LIMIT} words allowed (${wordCount} words entered).`
-      : `${wordCount} / ${TRANSCRIPT_WORD_LIMIT} words`;
+    : `${characterCount} / ${TRANSCRIPT_CHAR_LIMIT} characters`;
 
   return (
     <TextField
@@ -32,8 +26,10 @@ export const TranscriptInput = ({
       fullWidth
       value={value}
       disabled={disabled}
-      onChange={(event) => onChange(event.target.value)}
-      error={showError}
+      inputProps={{ maxLength: TRANSCRIPT_CHAR_LIMIT }}
+      onChange={(event) =>
+        onChange(event.target.value.slice(0, TRANSCRIPT_CHAR_LIMIT))
+      }
       helperText={helperText}
     />
   );

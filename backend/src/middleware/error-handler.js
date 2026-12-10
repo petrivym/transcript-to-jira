@@ -1,3 +1,5 @@
+import multer from 'multer';
+
 export class AppError extends Error {
   /**
    * @param {number} statusCode
@@ -14,16 +16,52 @@ export class AppError extends Error {
 
 /**
  * @param {unknown} err
+ * @returns {AppError | null}
+ */
+const mapKnownErrors = (err) => {
+  if (err instanceof multer.MulterError) {
+    if (err.code === 'LIMIT_FILE_SIZE') {
+      return new AppError(
+        413,
+        'PAYLOAD_TOO_LARGE',
+        'Uploaded file exceeds the allowed size.',
+      );
+    }
+
+    return new AppError(400, 'VALIDATION_ERROR', err.message);
+  }
+
+  if (
+    err &&
+    typeof err === 'object' &&
+    'type' in err &&
+    err.type === 'entity.too.large'
+  ) {
+    return new AppError(
+      413,
+      'PAYLOAD_TOO_LARGE',
+      'Request body exceeds the allowed size.',
+    );
+  }
+
+  return null;
+};
+
+/**
+ * @param {unknown} err
  * @param {import('express').Request} _req
  * @param {import('express').Response} res
  * @param {import('express').NextFunction} _next
  */
 export const errorHandler = (err, _req, res, _next) => {
-  if (err instanceof AppError) {
-    res.status(err.statusCode).json({
+  const mapped = mapKnownErrors(err);
+  const error = mapped ?? (err instanceof AppError ? err : null);
+
+  if (error) {
+    res.status(error.statusCode).json({
       error: {
-        code: err.code,
-        message: err.message,
+        code: error.code,
+        message: error.message,
       },
     });
     return;

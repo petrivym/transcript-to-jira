@@ -17,7 +17,7 @@ export const createApp = () => {
       origin: env.FRONTEND_ORIGIN,
     }),
   );
-  app.use(express.json({ limit: '2mb' }));
+  app.use(express.json({ limit: '1kb' }));
 
   app.use('/api/health', healthRouter);
   app.use('/api/meetings', meetingRouter);

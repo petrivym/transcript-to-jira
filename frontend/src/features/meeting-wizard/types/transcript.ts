@@ -1,5 +1,9 @@
 export type TranscriptMode =
-  'empty' | 'manual-input' | 'file-reading' | 'file-loaded' | 'error';
+  | 'empty'
+  | 'manual-input'
+  | 'file-reading'
+  | 'file-loaded'
+  | 'error';
 
 export type TranscriptSource = 'manual' | 'file' | null;
 
@@ -8,6 +12,7 @@ export interface TranscriptData {
   manualText: string;
   fileName: string | null;
   fileSizeLabel: string | null;
+  file: File | null;
   content: string;
   source: TranscriptSource;
 }

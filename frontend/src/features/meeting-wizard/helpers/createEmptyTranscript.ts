@@ -5,6 +5,7 @@ export const createEmptyTranscript = (): TranscriptData => ({
   manualText: '',
   fileName: null,
   fileSizeLabel: null,
+  file: null,
   content: '',
   source: null,
 });

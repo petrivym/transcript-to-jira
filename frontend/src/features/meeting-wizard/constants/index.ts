@@ -1,1 +1,5 @@
-export { TRANSCRIPT_WORD_LIMIT, WIZARD_STEPS } from './transcript';
+export {
+  TRANSCRIPT_CHAR_LIMIT,
+  TRANSCRIPT_WORD_LIMIT,
+  WIZARD_STEPS,
+} from './transcript';

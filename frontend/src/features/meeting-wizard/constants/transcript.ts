@@ -1,4 +1,7 @@
-export const TRANSCRIPT_WORD_LIMIT = 300;
+export const TRANSCRIPT_CHAR_LIMIT = 300;
+
+/** @deprecated Use TRANSCRIPT_CHAR_LIMIT. Kept for existing tests until they are updated. */
+export const TRANSCRIPT_WORD_LIMIT = TRANSCRIPT_CHAR_LIMIT;
 
 export const WIZARD_STEPS = [
   'Transcript',

@@ -1,6 +1,5 @@
 import { Box, Heading, Typography } from '@eleks-ui/components';
 import { createEmptyTranscript } from '../../helpers/createEmptyTranscript';
-import { countWords } from '../../helpers/countWords';
 import type { TranscriptData } from '../../types/transcript';
 import { TranscriptFileUpload } from '../TranscriptFileUpload/TranscriptFileUpload';
 import { TranscriptInput } from '../TranscriptInput/TranscriptInput';
@@ -19,52 +18,42 @@ export const TranscriptStep = ({
   const textareaDisabled = isFileMode;
 
   const handleManualChange = (manualText: string) => {
-    const words = countWords(manualText);
     onChange({
       ...transcript,
       manualText,
       content: manualText,
-      source: words > 0 ? 'manual' : null,
-      mode: words > 0 ? 'manual-input' : 'empty',
+      source: manualText.trim().length > 0 ? 'manual' : null,
+      mode: manualText.trim().length > 0 ? 'manual-input' : 'empty',
       fileName: null,
       fileSizeLabel: null,
+      file: null,
     });
   };
 
-  const handleReading = (fileName: string, fileSizeLabel: string) => {
-    onChange({
-      ...transcript,
-      mode: 'file-reading',
-      fileName,
-      fileSizeLabel,
-      source: 'file',
-      content: '',
-    });
-  };
-
-  const handleLoaded = (
+  const handleFileSelected = (
+    file: File,
     fileName: string,
     fileSizeLabel: string,
-    content: string,
   ) => {
     onChange({
       ...transcript,
       mode: 'file-loaded',
       fileName,
       fileSizeLabel,
+      file,
       source: 'file',
-      content,
+      content: '',
     });
   };
 
   const handleClearFile = () => {
-    const words = countWords(transcript.manualText);
+    const hasManualText = transcript.manualText.trim().length > 0;
     onChange({
       ...createEmptyTranscript(),
       manualText: transcript.manualText,
       content: transcript.manualText,
-      source: words > 0 ? 'manual' : null,
-      mode: words > 0 ? 'manual-input' : 'empty',
+      source: hasManualText ? 'manual' : null,
+      mode: hasManualText ? 'manual-input' : 'empty',
     });
   };
 
@@ -74,7 +63,8 @@ export const TranscriptStep = ({
       mode: 'error',
       fileName: null,
       fileSizeLabel: null,
-      source: countWords(transcript.manualText) > 0 ? 'manual' : null,
+      file: null,
+      source: transcript.manualText.trim().length > 0 ? 'manual' : null,
       content: transcript.manualText,
     });
   };
@@ -99,8 +89,7 @@ export const TranscriptStep = ({
         </Typography>
         <TranscriptFileUpload
           transcript={transcript}
-          onReading={handleReading}
-          onLoaded={handleLoaded}
+          onSelected={handleFileSelected}
           onClear={handleClearFile}
           onError={handleFileError}
         />

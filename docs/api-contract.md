@@ -16,38 +16,71 @@ Health check for the backend service.
 
 ## POST /api/meetings/analyze
 
-Analyze a meeting transcript and extract structured outcomes.
+Accept and normalize a meeting transcript for later Claude analysis.
 
-### Request
+Claude integration is **not** implemented in this endpoint. A successful response means input processing only.
+
+### JSON request (`application/json`)
 
 ```json
 {
-  "transcript": "John: I will investigate the login issue..."
+  "transcript": "Discussed project deadlines and responsibilities."
 }
 ```
 
 | Field | Type | Rules |
 | --- | --- | --- |
-| `transcript` | `string` | Required. Must not be empty or whitespace-only. Content is otherwise left unchanged. No 300-word backend limit (that limit is frontend-only for manual entry). |
+| `transcript` | `string` | Required. Must not be empty or whitespace-only. Maximum **300 characters**. Content is otherwise left unchanged (no trim of the stored value). |
 
-### Current behavior
+### Multipart request (`multipart/form-data`)
 
-Claude integration is not implemented yet. A valid request returns:
+| Field | Type | Rules |
+| --- | --- | --- |
+| `file` | file | Exactly one file. Extension must be `.txt` (case-insensitive). UTF-8 text; BOM is stripped if present. Same emptiness and 300-character rules as JSON. Technical max file size: 16 KiB. |
 
-**`501 Not Implemented`**
+Unsupported `Content-Type` values return HTTP 415.
+
+### Success response `200 OK`
 
 ```json
 {
-  "error": {
-    "code": "NOT_IMPLEMENTED",
-    "message": "Meeting analysis is not implemented yet."
+  "success": true,
+  "data": {
+    "transcript": "Discussed project deadlines and responsibilities.",
+    "source": "text",
+    "characterCount": 54
   }
 }
 ```
 
-### Future success response `200 OK`
+| Field | Rules |
+| --- | --- |
+| `data.transcript` | Canonical transcript string (same for text and file inputs with the same content). |
+| `data.source` | `"text"` or `"file"`. |
+| `data.characterCount` | `data.transcript.length`. |
 
-When analysis is implemented, the response MUST match this contract:
+### Error response shape
+
+```json
+{
+  "error": {
+    "code": "ERROR_CODE",
+    "message": "Human-readable message."
+  }
+}
+```
+
+| Code | Typical status |
+| --- | --- |
+| `VALIDATION_ERROR` | 400 |
+| `UNSUPPORTED_MEDIA_TYPE` | 415 |
+| `PAYLOAD_TOO_LARGE` | 413 |
+| `NOT_FOUND` | 404 |
+| `INTERNAL_ERROR` | 500 |
+
+## Future Claude analysis response
+
+When Claude analysis is implemented, the analysis payload is expected to follow:
 
 ```json
 {
@@ -79,34 +112,3 @@ When analysis is implemented, the response MUST match this contract:
   - `due` may be a string or `null`.
   - `evidence` is required and MUST include `quote` (source text from the transcript).
 - Do not add extra top-level response fields without an explicit contract update.
-
-### Validation errors `400 Bad Request`
-
-```json
-{
-  "error": {
-    "code": "VALIDATION_ERROR",
-    "message": "Transcript is required."
-  }
-}
-```
-
-### Error response shape
-
-All error responses use:
-
-```json
-{
-  "error": {
-    "code": "ERROR_CODE",
-    "message": "Human-readable message."
-  }
-}
-```
-
-| Code | Typical status |
-| --- | --- |
-| `VALIDATION_ERROR` | 400 |
-| `NOT_FOUND` | 404 |
-| `NOT_IMPLEMENTED` | 501 |
-| `INTERNAL_ERROR` | 500 |

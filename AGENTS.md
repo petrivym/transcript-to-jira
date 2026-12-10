@@ -50,4 +50,5 @@ API contract: `docs/api-contract.md`. Backend setup: `backend/README.md`.
 ## Secrets
 
 - `.env` is gitignored. Never commit tokens or credentials.
+- Frontend API base URL: `frontend/.env` → `VITE_API_BASE_URL` (see `frontend/.env.example`).
 - ELEKS MCP reads `FIGMA_ACCESS_TOKEN` via `${FIGMA_ACCESS_TOKEN}` interpolation in the MCP config — do not hardcode the token in repo files.

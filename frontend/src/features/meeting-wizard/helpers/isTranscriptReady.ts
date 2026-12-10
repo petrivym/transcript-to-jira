@@ -1,15 +1,15 @@
-import { TRANSCRIPT_WORD_LIMIT } from '../constants/transcript';
+import { TRANSCRIPT_CHAR_LIMIT } from '../constants/transcript';
 import type { TranscriptData } from '../types/transcript';
-import { countWords } from './countWords';
+import { isTxtFile } from './isTxtFile';
 
 export const isTranscriptReady = (transcript: TranscriptData): boolean => {
   if (transcript.source === 'file') {
-    return transcript.content.trim().length > 0;
+    return transcript.file != null && isTxtFile(transcript.file);
   }
 
   if (transcript.source === 'manual') {
-    const words = countWords(transcript.content);
-    return words >= 1 && words <= TRANSCRIPT_WORD_LIMIT;
+    const text = transcript.manualText;
+    return text.trim().length > 0 && text.length <= TRANSCRIPT_CHAR_LIMIT;
   }
 
   return false;

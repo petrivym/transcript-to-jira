@@ -1,5 +1,17 @@
 import { useState } from 'react';
-import { Box, Button, Container, Heading, Stack } from '@eleks-ui/components';
+import {
+  Alert,
+  Box,
+  Button,
+  Container,
+  Heading,
+  Stack,
+} from '@eleks-ui/components';
+import {
+  analyzeTranscriptFile,
+  analyzeTranscriptText,
+  ApiError,
+} from '../../../../shared/api';
 import { WIZARD_STEPS } from '../../constants/transcript';
 import { createEmptyTranscript } from '../../helpers/createEmptyTranscript';
 import { isTranscriptReady } from '../../helpers/isTranscriptReady';
@@ -13,17 +25,50 @@ export const MeetingWizard = () => {
   const [transcript, setTranscript] = useState<TranscriptData>(
     createEmptyTranscript,
   );
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState<string | null>(null);
 
   const canGoNext =
     activeStep === 0
-      ? isTranscriptReady(transcript)
+      ? isTranscriptReady(transcript) && !isSubmitting
       : activeStep < WIZARD_STEPS.length - 1;
 
-  const handleNext = () => {
-    if (!canGoNext) {
+  const handleNext = async () => {
+    if (activeStep !== 0) {
+      if (!canGoNext) {
+        return;
+      }
+      setActiveStep((prev) => Math.min(prev + 1, WIZARD_STEPS.length - 1));
       return;
     }
-    setActiveStep((prev) => Math.min(prev + 1, WIZARD_STEPS.length - 1));
+
+    if (!isTranscriptReady(transcript) || isSubmitting) {
+      return;
+    }
+
+    setIsSubmitting(true);
+    setSubmitError(null);
+
+    try {
+      const result =
+        transcript.source === 'file' && transcript.file
+          ? await analyzeTranscriptFile(transcript.file)
+          : await analyzeTranscriptText(transcript.manualText);
+
+      setTranscript((prev) => ({
+        ...prev,
+        content: result.transcript,
+      }));
+      setActiveStep((prev) => Math.min(prev + 1, WIZARD_STEPS.length - 1));
+    } catch (error) {
+      const message =
+        error instanceof ApiError
+          ? error.message
+          : 'Failed to submit transcript. Please try again.';
+      setSubmitError(message);
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   const handleBack = () => {
@@ -42,9 +87,21 @@ export const MeetingWizard = () => {
 
       <WizardStepper activeStep={activeStep} />
 
+      {activeStep === 0 && submitError && (
+        <Alert severity="error" sx={{ mb: 2 }} onClose={() => setSubmitError(null)}>
+          {submitError}
+        </Alert>
+      )}
+
       <Box sx={{ minHeight: 320 }}>
         {activeStep === 0 && (
-          <TranscriptStep transcript={transcript} onChange={setTranscript} />
+          <TranscriptStep
+            transcript={transcript}
+            onChange={(next) => {
+              setSubmitError(null);
+              setTranscript(next);
+            }}
+          />
         )}
         {activeStep === 1 && <WizardPlaceholder title="Review outcomes" />}
         {activeStep === 2 && <WizardPlaceholder title="Export results" />}
@@ -59,15 +116,18 @@ export const MeetingWizard = () => {
         <Button
           variant="outlined"
           onClick={handleBack}
-          disabled={activeStep === 0}
+          disabled={activeStep === 0 || isSubmitting}
         >
           Back
         </Button>
         {activeStep < WIZARD_STEPS.length - 1 && (
           <Button
             variant="contained"
-            onClick={handleNext}
+            onClick={() => {
+              void handleNext();
+            }}
             disabled={!canGoNext}
+            loading={isSubmitting}
           >
             Next
           </Button>

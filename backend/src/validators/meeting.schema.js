@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { TRANSCRIPT_MAX_LENGTH } from '../constants/transcript.js';
 
 export const analyzeMeetingSchema = z.object({
   transcript: z
@@ -10,5 +11,8 @@ export const analyzeMeetingSchema = z.object({
     })
     .refine((value) => value.trim().length > 0, {
       message: 'Transcript must not be empty.',
+    })
+    .refine((value) => value.length <= TRANSCRIPT_MAX_LENGTH, {
+      message: `Transcript must be at most ${TRANSCRIPT_MAX_LENGTH} characters.`,
     }),
 });

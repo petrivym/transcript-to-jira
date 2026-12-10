@@ -4,16 +4,14 @@ import type { TranscriptData } from '../../types/transcript';
 
 interface TranscriptFileUploadProps {
   transcript: TranscriptData;
-  onReading: (fileName: string, fileSizeLabel: string) => void;
-  onLoaded: (fileName: string, fileSizeLabel: string, content: string) => void;
+  onSelected: (file: File, fileName: string, fileSizeLabel: string) => void;
   onClear: () => void;
   onError: () => void;
 }
 
 export const TranscriptFileUpload = ({
   transcript,
-  onReading,
-  onLoaded,
+  onSelected,
   onClear,
   onError,
 }: TranscriptFileUploadProps) => {
@@ -26,8 +24,7 @@ export const TranscriptFileUpload = ({
     handleDropRejected,
   } = useTranscriptFile({
     transcript,
-    onReading,
-    onLoaded,
+    onSelected,
     onClear,
     onError,
   });
