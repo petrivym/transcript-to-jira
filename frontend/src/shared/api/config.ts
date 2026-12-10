@@ -1,4 +1,4 @@
-const DEFAULT_API_BASE_URL = 'http://localhost:3000';
+import { DEFAULT_API_BASE_URL } from '../constants/api';
 
 export const getApiBaseUrl = (): string => {
   const configured = import.meta.env.VITE_API_BASE_URL;

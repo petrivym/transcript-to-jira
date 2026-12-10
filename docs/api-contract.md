@@ -16,15 +16,13 @@ Health check for the backend service.
 
 ## POST /api/meetings/analyze
 
-Accept and normalize a meeting transcript for later Claude analysis.
-
-Claude integration is **not** implemented in this endpoint. A successful response means input processing only.
+Accept a meeting transcript, normalize it, analyze it with Claude Structured Outputs, and return one Jira ticket draft plus validation metadata.
 
 ### JSON request (`application/json`)
 
 ```json
 {
-  "transcript": "Discussed project deadlines and responsibilities."
+  "transcript": "John will prepare the deployment by Friday. This is a high priority."
 }
 ```
 
@@ -46,18 +44,53 @@ Unsupported `Content-Type` values return HTTP 415.
 {
   "success": true,
   "data": {
-    "transcript": "Discussed project deadlines and responsibilities.",
+    "transcript": "John will prepare the deployment by Friday. This is a high priority.",
     "source": "text",
-    "characterCount": 54
+    "characterCount": 68,
+    "analysis": {
+      "summary": "Prepare the deployment",
+      "description": "Prepare the deployment and ensure it is ready for release.",
+      "dueDateText": "Friday",
+      "priority": "High",
+      "evidence": {
+        "quote": "John will prepare the deployment by Friday. This is a high priority."
+      }
+    },
+    "validation": {
+      "isValid": true,
+      "errors": [],
+      "warnings": []
+    },
+    "usage": {
+      "model": "claude-sonnet-5-5",
+      "inputTokens": 1200,
+      "uncachedInputTokens": 1200,
+      "outputTokens": 250,
+      "cacheCreationInputTokens": 0,
+      "cacheReadInputTokens": 0,
+      "totalInputTokens": 1200,
+      "totalTokens": 1450
+    },
+    "cost": {
+      "amount": 0.0049,
+      "currency": "USD",
+      "isEstimated": true
+    }
   }
 }
 ```
 
 | Field | Rules |
 | --- | --- |
-| `data.transcript` | Canonical transcript string (same for text and file inputs with the same content). |
+| `data.transcript` | Canonical transcript string. |
 | `data.source` | `"text"` or `"file"`. |
 | `data.characterCount` | `data.transcript.length`. |
+| `data.analysis` | Ticket draft when business validation passes; `null` when evidence validation fails. No owner/assignee fields. |
+| `data.validation.isValid` | `true` only when evidence validation passes. |
+| `data.validation.errors` | Blocking business-validation issues. |
+| `data.validation.warnings` | Non-blocking adjustments (for example unsupported deadline/priority cleared to `null`). |
+| `data.usage` | Token usage from Claude `response.usage`. `inputTokens`/`totalInputTokens` include uncached + cache creation + cache read tokens. |
+| `data.cost` | Estimated USD cost from configured model pricing. `amount` is `null` when pricing is unavailable or cache breakdown is unreliable. |
 
 ### Error response shape
 
@@ -75,40 +108,13 @@ Unsupported `Content-Type` values return HTTP 415.
 | `VALIDATION_ERROR` | 400 |
 | `UNSUPPORTED_MEDIA_TYPE` | 415 |
 | `PAYLOAD_TOO_LARGE` | 413 |
+| `CLAUDE_REFUSAL` | 422 |
+| `CLAUDE_MAX_TOKENS` | 422 |
+| `CLAUDE_API_ERROR` | 429 / 502 |
+| `CLAUDE_TIMEOUT` | 504 |
+| `CLAUDE_CONNECTION_ERROR` | 502 |
+| `CLAUDE_PARSE_ERROR` | 502 |
+| `CLAUDE_AUTH_ERROR` | 500 |
+| `CLAUDE_ANALYSIS_ERROR` | 500 |
 | `NOT_FOUND` | 404 |
 | `INTERNAL_ERROR` | 500 |
-
-## Future Claude analysis response
-
-When Claude analysis is implemented, the analysis payload is expected to follow:
-
-```json
-{
-  "schemaVersion": "1.0",
-  "actions": [
-    {
-      "description": "Investigate the login issue",
-      "owner": "John",
-      "due": "Friday",
-      "evidence": {
-        "quote": "I will investigate the login issue."
-      }
-    }
-  ],
-  "decisions": [],
-  "risks": [],
-  "openQuestions": []
-}
-```
-
-#### Rules
-
-- `schemaVersion` is a string (currently `"1.0"`).
-- `actions`, `decisions`, `risks`, and `openQuestions` MUST always be present as arrays.
-- Empty categories MUST return empty arrays (`[]`), never omit the field.
-- For each extracted outcome:
-  - `description` is required.
-  - `owner` may be a string or `null`.
-  - `due` may be a string or `null`.
-  - `evidence` is required and MUST include `quote` (source text from the transcript).
-- Do not add extra top-level response fields without an explicit contract update.

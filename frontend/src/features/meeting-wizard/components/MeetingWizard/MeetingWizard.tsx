@@ -7,15 +7,19 @@ import {
   Heading,
   Stack,
 } from '@eleks-ui/components';
+import { ApiError, type ClaudeCostEstimate, type ClaudeUsageStats } from '../../../../shared/api';
 import {
   analyzeTranscriptFile,
   analyzeTranscriptText,
-  ApiError,
-} from '../../../../shared/api';
+} from '../../../../shared/services';
 import { WIZARD_STEPS } from '../../constants/transcript';
 import { createEmptyTranscript } from '../../helpers/createEmptyTranscript';
+import { createTicketDraftFromAnalysis } from '../../helpers/createTicketDraft';
+import { isTicketDraftReady } from '../../helpers/isTicketDraftReady';
 import { isTranscriptReady } from '../../helpers/isTranscriptReady';
+import type { AnalysisValidation, TicketDraft } from '../../types/ticketDraft';
 import type { TranscriptData } from '../../types/transcript';
+import { ReviewTicketStep } from '../ReviewTicketStep/ReviewTicketStep';
 import { TranscriptStep } from '../TranscriptStep/TranscriptStep';
 import { WizardPlaceholder } from '../WizardPlaceholder/WizardPlaceholder';
 import { WizardStepper } from '../WizardStepper/WizardStepper';
@@ -25,20 +29,44 @@ export const MeetingWizard = () => {
   const [transcript, setTranscript] = useState<TranscriptData>(
     createEmptyTranscript,
   );
+  const [ticketDraft, setTicketDraft] = useState<TicketDraft | null>(null);
+  const [analysisValidation, setAnalysisValidation] =
+    useState<AnalysisValidation | null>(null);
+  const [analysisUsage, setAnalysisUsage] = useState<ClaudeUsageStats | null>(
+    null,
+  );
+  const [analysisCost, setAnalysisCost] = useState<ClaudeCostEstimate | null>(
+    null,
+  );
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
+  const [showFieldErrors, setShowFieldErrors] = useState(false);
+
+  const canGoNextFromStep0 =
+    isTranscriptReady(transcript) && !isSubmitting;
+  const canGoNextFromStep1 = isTicketDraftReady(
+    ticketDraft,
+    analysisValidation,
+  );
 
   const canGoNext =
     activeStep === 0
-      ? isTranscriptReady(transcript) && !isSubmitting
-      : activeStep < WIZARD_STEPS.length - 1;
+      ? canGoNextFromStep0
+      : activeStep === 1
+        ? canGoNextFromStep1
+        : activeStep < WIZARD_STEPS.length - 1;
 
   const handleNext = async () => {
-    if (activeStep !== 0) {
-      if (!canGoNext) {
+    if (activeStep === 1) {
+      if (!canGoNextFromStep1) {
+        setShowFieldErrors(true);
         return;
       }
-      setActiveStep((prev) => Math.min(prev + 1, WIZARD_STEPS.length - 1));
+      setActiveStep(2);
+      return;
+    }
+
+    if (activeStep !== 0) {
       return;
     }
 
@@ -59,7 +87,12 @@ export const MeetingWizard = () => {
         ...prev,
         content: result.transcript,
       }));
-      setActiveStep((prev) => Math.min(prev + 1, WIZARD_STEPS.length - 1));
+      setTicketDraft(createTicketDraftFromAnalysis(result.analysis));
+      setAnalysisValidation(result.validation);
+      setAnalysisUsage(result.usage);
+      setAnalysisCost(result.cost);
+      setShowFieldErrors(false);
+      setActiveStep(1);
     } catch (error) {
       const message =
         error instanceof ApiError
@@ -88,7 +121,11 @@ export const MeetingWizard = () => {
       <WizardStepper activeStep={activeStep} />
 
       {activeStep === 0 && submitError && (
-        <Alert severity="error" sx={{ mb: 2 }} onClose={() => setSubmitError(null)}>
+        <Alert
+          severity="error"
+          sx={{ mb: 2 }}
+          onClose={() => setSubmitError(null)}
+        >
           {submitError}
         </Alert>
       )}
@@ -103,7 +140,20 @@ export const MeetingWizard = () => {
             }}
           />
         )}
-        {activeStep === 1 && <WizardPlaceholder title="Review outcomes" />}
+        {activeStep === 1 &&
+          ticketDraft &&
+          analysisValidation &&
+          analysisUsage &&
+          analysisCost && (
+            <ReviewTicketStep
+              draft={ticketDraft}
+              validation={analysisValidation}
+              usage={analysisUsage}
+              cost={analysisCost}
+              showFieldErrors={showFieldErrors}
+              onChange={setTicketDraft}
+            />
+          )}
         {activeStep === 2 && <WizardPlaceholder title="Export results" />}
       </Box>
 
@@ -126,7 +176,13 @@ export const MeetingWizard = () => {
             onClick={() => {
               void handleNext();
             }}
-            disabled={!canGoNext}
+            disabled={
+              activeStep === 0
+                ? !canGoNextFromStep0
+                : activeStep === 1
+                  ? false
+                  : !canGoNext
+            }
             loading={isSubmitting}
           >
             Next
