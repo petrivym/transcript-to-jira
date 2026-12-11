@@ -1,0 +1,23 @@
+{
+  "id": "SUP-02",
+  "title": "Risk without mitigation or owner",
+  "source": "synthetic-supplementary",
+  "transcript": "Dana: There is a risk that the vendor API rate limits will slow our load tests next week.\nChris: Noted. We have not assigned an owner or mitigation yet.",
+  "expected": {
+    "counts": { "actions": 0, "decisions": 0, "risks": 1, "openQuestions": 0 },
+    "actions": [],
+    "decisions": [],
+    "risks": [
+      {
+        "match": {
+          "descriptionIncludesAny": ["rate limit", "vendor", "load tests"],
+          "ownerName": null,
+          "mitigation": null
+        }
+      }
+    ],
+    "openQuestions": [],
+    "forbidConfirmedActions": true,
+    "mustNotInvent": ["I will", "mitigation plan", "Dana owns"]
+  }
+}

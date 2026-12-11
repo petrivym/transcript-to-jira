@@ -31,6 +31,8 @@ export interface MeetingRisk {
   id: string;
   description: string;
   impact: string | null;
+  mitigation: string | null;
+  ownerName: string | null;
   relatedActionIds: string[];
   evidence: EvidenceQuote;
 }
@@ -40,6 +42,7 @@ export interface MeetingOpenQuestion {
   question: string;
   context: string | null;
   relatedActionSummary: string | null;
+  ownerName: string | null;
   relatedActionIds: string[];
   evidence: EvidenceQuote;
 }

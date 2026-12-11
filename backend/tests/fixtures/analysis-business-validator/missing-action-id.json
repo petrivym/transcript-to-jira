@@ -1,0 +1,27 @@
+{
+  "transcript": "John: I will investigate the login issue by Friday.",
+  "analysis": {
+    "actions": [
+      {
+        "id": null,
+        "summary": "Investigate login issue",
+        "description": "Investigate the login issue.",
+        "ownerName": "John",
+        "dueDateText": "Friday",
+        "priority": null,
+        "status": "confirmed",
+        "missingInformation": [],
+        "evidence": {
+          "quote": "John: I will investigate the login issue by Friday."
+        }
+      }
+    ],
+    "decisions": [],
+    "risks": [],
+    "openQuestions": []
+  },
+  "expected": {
+    "isValid": false,
+    "errorCodes": ["MISSING_ITEM_ID"]
+  }
+}

@@ -29,6 +29,8 @@ export const RiskSchema = z.object({
   id: z.string().min(1),
   description: z.string(),
   impact: z.string().nullable(),
+  mitigation: z.string().nullable(),
+  ownerName: z.string().nullable(),
   relatedActionIds: z.array(z.string()),
   evidence: EvidenceSchema,
 });
@@ -38,6 +40,7 @@ export const OpenQuestionSchema = z.object({
   question: z.string(),
   context: z.string().nullable(),
   relatedActionSummary: z.string().nullable(),
+  ownerName: z.string().nullable(),
   relatedActionIds: z.array(z.string()),
   evidence: EvidenceSchema,
 });

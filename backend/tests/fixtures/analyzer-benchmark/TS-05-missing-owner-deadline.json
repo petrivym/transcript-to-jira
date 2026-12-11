@@ -1,0 +1,22 @@
+{
+  "id": "TS-05",
+  "title": "Missing Owner and Deadline Information",
+  "source": "synthetic",
+  "transcript": "Sarah: We need to update the API documentation before the release.\nJohn: Yes, that's important.",
+  "expected": {
+    "counts": { "actions": 1, "decisions": 0, "risks": 0, "openQuestions": { "min": 0, "max": 1 } },
+    "actions": [
+      {
+        "match": {
+          "ownerName": null,
+          "dueDateTextIncludesAny": ["before the release", "before release"],
+          "status": "candidate"
+        }
+      }
+    ],
+    "decisions": [],
+    "risks": [],
+    "openQuestions": [],
+    "mustNotInvent": ["2024-", "2025-", "completed", "done"]
+  }
+}

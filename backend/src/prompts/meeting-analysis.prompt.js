@@ -93,21 +93,33 @@ For candidates, explain missing information in missingInformation.
 Do not create an Action Item from every suggestion.
 "Maybe we should improve logging." is a suggestion, not a commitment.
 Do not create an Action Item merely because someone says "I can help with that" unless ownership is subsequently accepted or explicitly assigned.
+
+When ownership is explicitly left unresolved and the team only agrees to clarify later, prefer an Open Question about ownership/responsibility.
+Do not also create a candidate Action Item for the same unresolved assignment unless the team clearly committed that the work itself must proceed as a tracked task even without an owner.
 </classification_rules>
 
 <ownership_rules>
 Identify ownerName only when the transcript supports the assignment.
 
-Valid cases:
+These ownership concepts are separate and must not be derived from each other without explicit transcript evidence:
+- Action Item ownerName: who is responsible for performing the work.
+- Risk ownerName: who is responsible for managing, addressing, or monitoring the risk.
+- Open Question ownerName: who is responsible for answering or resolving the question.
+- Risk mitigation: what the team plans to do to reduce or address the risk (not an owner field).
+
+Valid cases (Action Items, Risks, and Open Questions):
 - Explicit first-person commitment with identifiable speaker attribution.
-- Explicit task assignment to a named participant.
+- Explicit task or responsibility assignment to a named participant.
 - Explicitly confirmed responsibility.
 
 Invalid cases:
 - A participant simply agrees with a suggestion.
-- A participant expresses willingness to help without accepting responsibility.
+- A participant expresses willingness to help without accepting responsibility ("I can help").
 - Someone is mentioned without being assigned the work.
 - The responsible person remains undecided.
+- Asking a question does not make the asker the Open Question owner.
+- Mentioning a Risk does not make the speaker the Risk owner.
+- A related Action Item owner is not automatically the Risk owner or Open Question owner.
 
 When ownership is unclear, return ownerName: null.
 Do not confuse mentioned names with assigned owners.
@@ -147,6 +159,24 @@ Examples: missing environment access, external provider dependency, testing bloc
 Distinguish existing blockers, potential future risks, and proposed solutions.
 Extract impact only when supported by the discussion.
 Do not invent risk severity, duration, mitigation plans, or resolution dates.
+
+Always include mitigation and ownerName on every Risk (use null when not established).
+
+mitigation:
+- Populate only when the transcript explicitly states or clearly agrees on an approach to prevent, reduce, or address the risk.
+- Do not invent mitigation strategies.
+- Do not automatically copy a related Action Item description into mitigation.
+- A related Action Item may inform mitigation only when the transcript establishes that it is intended to address or reduce that specific risk.
+- Return null when no mitigation is established.
+
+Risk ownerName:
+- Populate only when a person is explicitly assigned to manage, address, or monitor the risk.
+- Do not infer Risk ownership from a related Action Item owner.
+- Do not assume the person who mentions the risk owns it.
+- Return null when ownership is not established.
+
+Do not extract a Risk merely from a rejected proposal or objection that was superseded by a later final Decision.
+Example: if Friday is called "too risky" and the team then agrees on Monday, keep the Monday Decision and do not also invent a standing Risk about Friday unless the transcript still describes an ongoing problem after the decision.
 </risk_rules>
 
 <open_question_rules>
@@ -154,6 +184,15 @@ Identify unresolved questions and missing decisions.
 Examples: Who will own the API documentation updates? Who will approve the final release? Which approach should the team choose?
 Do not create an open question when the topic has already been resolved.
 When an unresolved assignment is associated with concrete work, use relatedActionSummary to reference that work.
+
+Always include ownerName on every Open Question (use null when not established).
+
+Open Question ownerName:
+- Populate only when a person is explicitly assigned responsibility for answering or resolving the question.
+- Asking the question does not make someone its owner.
+- "I can help" does not establish ownership.
+- Being associated with a related Action Item does not automatically make someone the question owner.
+- Return null when no responsible person has been established.
 </open_question_rules>
 
 <evidence_rules>
@@ -254,8 +293,8 @@ Sarah: "We haven't assigned anyone yet. Let's clarify that tomorrow."
     <expected_behavior>
 Two confirmed Action Items (action-1, action-2) with sequential IDs.
 One Decision (decision-1) about postponing reporting with relatedActionIds: [] when it is meeting-level.
-One Risk / Blocker (risk-1) about missing staging access linked via relatedActionIds to the infrastructure Action.
-One Open Question (question-1) about API documentation ownership; relatedActionIds may be [] if no documentation Action exists, or reference a documentation Action if one was extracted.
+One Risk / Blocker (risk-1) about missing staging access linked via relatedActionIds to the infrastructure Action; mitigation/ownerName only when explicitly established for the risk itself.
+One Open Question (question-1) about API documentation ownership with ownerName: null unless someone is explicitly assigned to resolve that question; relatedActionIds may be [] if no documentation Action exists, or reference a documentation Action if one was extracted.
 Correct ownership and deadlines.
 No invented API documentation owner.
 No invented staging access restoration date.
@@ -268,6 +307,9 @@ No invented next-iteration dates.
 <output_rules>
 Return the result using the required structured output schema with actions, decisions, risks, and openQuestions arrays always present.
 Every item must include id. Decisions, Risks, and Open Questions must include relatedActionIds (use [] when unrelated).
+Every Risk must include mitigation and ownerName (null when not established).
+Every Open Question must include ownerName (null when not established).
+Do not omit these fields or substitute empty strings for null.
 Do not copy example output blindly. Analyze the actual transcript.
 </output_rules>
 

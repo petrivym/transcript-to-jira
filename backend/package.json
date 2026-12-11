@@ -7,7 +7,10 @@
     "dev": "node --watch src/server.js",
     "start": "node src/server.js",
     "lint": "eslint .",
-    "test": "node --test tests/health.test.js tests/meetings-analyze.test.js"
+    "test": "node --test tests/health.test.js tests/meetings-analyze.test.js",
+    "test:unit:validator": "node --test tests/unit/analysis-business.validator.test.js",
+    "test:integration:mat01": "node --test tests/integration/mat-01-analyze.integration.test.js tests/integration/mat-01-error-handling.integration.test.js tests/integration/mat-01-supplementary.integration.test.js",
+    "evaluate:analyzer": "node tests/evaluation/analyzer.evaluation.js"
   },
   "engines": {
     "node": ">=20"

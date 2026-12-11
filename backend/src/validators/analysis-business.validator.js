@@ -625,6 +625,9 @@ export const validateAnalysisBusinessRules = (transcript, analysis) => {
       id: item.id.trim(),
       description: item.description,
       impact: item.impact ?? null,
+      // Preserve Analyzer values; do not invent mitigation/owner or apply Action-owner heuristics.
+      mitigation: item.mitigation ?? null,
+      ownerName: item.ownerName ?? null,
       relatedActionIds,
       evidence: { quote: item.evidence.quote },
     }),
@@ -638,6 +641,8 @@ export const validateAnalysisBusinessRules = (transcript, analysis) => {
       question: item.question,
       context: item.context ?? null,
       relatedActionSummary: item.relatedActionSummary ?? null,
+      // Preserve Analyzer values; do not invent owner or apply Action-owner heuristics.
+      ownerName: item.ownerName ?? null,
       relatedActionIds,
       evidence: { quote: item.evidence.quote },
     }),

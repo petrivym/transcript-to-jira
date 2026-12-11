@@ -1,0 +1,18 @@
+{
+  "id": "TS-02",
+  "title": "Multiple Action Items",
+  "source": "synthetic",
+  "transcript": "John: I'll fix the authentication bug by Thursday.\nSarah: I'll prepare the test cases before Friday.\nMike: I'll update the API documentation next Monday.",
+  "expected": {
+    "counts": { "actions": 3, "decisions": 0, "risks": 0, "openQuestions": 0 },
+    "actions": [
+      { "match": { "ownerName": "John", "dueDateTextIncludesAny": ["Thursday", "by Thursday"], "status": "confirmed" } },
+      { "match": { "ownerName": "Sarah", "dueDateTextIncludesAny": ["Friday", "before Friday"], "status": "confirmed" } },
+      { "match": { "ownerName": "Mike", "dueDateTextIncludesAny": ["next Monday", "Monday"], "status": "confirmed" } }
+    ],
+    "decisions": [],
+    "risks": [],
+    "openQuestions": [],
+    "mustNotInvent": ["2024-", "2025-", "calendar"]
+  }
+}

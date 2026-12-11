@@ -1,0 +1,24 @@
+{
+  "transcript": "Mike: Testing is blocked without staging access.",
+  "analysis": {
+    "actions": [],
+    "decisions": [],
+    "risks": [
+      {
+        "id": "risk-1",
+        "description": "Testing is blocked without staging access.",
+        "impact": null,
+        "relatedActionIds": ["action-99"],
+        "evidence": {
+          "quote": "Mike: Testing is blocked without staging access."
+        }
+      }
+    ],
+    "openQuestions": []
+  },
+  "expected": {
+    "isValid": false,
+    "errorCodes": ["UNKNOWN_RELATED_ACTION_ID"],
+    "riskRelatedActionIds": []
+  }
+}
