@@ -1,0 +1,157 @@
+import { Container, Stack } from '@eleks-ui/components'
+import { AppHeader } from './components/AppHeader'
+import {
+  CreatedTicketsSummary,
+  ParserCostPanel,
+  TicketReviewList,
+  TicketReviewSkeleton,
+  TranscriptInputPanel,
+  useTranscriptWorkflow,
+  WorkflowStepper,
+} from './features/transcript-to-jira'
+import { assertNever } from './features/transcript-to-jira/types/workflow.types'
+
+function App() {
+  const {
+    transcriptText,
+    attachedFile,
+    fileError,
+    phase,
+    parseCosts,
+    activeStepIndex,
+    canParse,
+    handleTranscriptChange,
+    handleFileDrop,
+    handleRemoveFile,
+    parseTranscript,
+    approveAndCreateTickets,
+    rejectAndEditTranscript,
+    discardAndReset,
+    clearParseCosts,
+  } = useTranscriptWorkflow()
+
+  const renderPhaseContent = () => {
+    switch (phase.status) {
+      case 'idle':
+        return (
+          <TranscriptInputPanel
+            transcriptText={transcriptText}
+            attachedFile={attachedFile}
+            fileError={fileError}
+            canParse={canParse}
+            isParsing={false}
+            onTranscriptChange={handleTranscriptChange}
+            onFileDrop={handleFileDrop}
+            onRemoveFile={handleRemoveFile}
+            onParse={parseTranscript}
+            onClearAll={discardAndReset}
+          />
+        )
+
+      case 'parsing':
+        return (
+          <Stack spacing={3}>
+            <TranscriptInputPanel
+              transcriptText={transcriptText}
+              attachedFile={attachedFile}
+              fileError={fileError}
+              canParse={false}
+              isParsing
+              onTranscriptChange={handleTranscriptChange}
+              onFileDrop={handleFileDrop}
+              onRemoveFile={handleRemoveFile}
+              onParse={parseTranscript}
+              onClearAll={discardAndReset}
+            />
+            <TicketReviewSkeleton label="Agent 1 (Transcript Parser Claude Agent) is extracting actionable Jira tickets..." />
+          </Stack>
+        )
+
+      case 'review':
+        return (
+          <TicketReviewList
+            tickets={phase.tickets}
+            sourceFileName={phase.sourceFileName}
+            extractedCharacters={phase.extractedCharacters}
+            isCreating={false}
+            onApproveAll={() => approveAndCreateTickets(phase.tickets)}
+            onRejectAndEdit={rejectAndEditTranscript}
+            onDiscardAll={discardAndReset}
+          />
+        )
+
+      case 'creating':
+        return (
+          <Stack spacing={3}>
+            <TicketReviewSkeleton label="Creating approved tickets on your Jira board..." />
+          </Stack>
+        )
+
+      case 'completed':
+        return (
+          <CreatedTicketsSummary
+            created={phase.created}
+            failed={phase.failed}
+            onReset={discardAndReset}
+          />
+        )
+
+      case 'error':
+        if (phase.stage === 'create' && phase.previousTickets) {
+          return (
+            <TicketReviewList
+              tickets={phase.previousTickets}
+              isCreating={false}
+              errorMessage={phase.message}
+              onApproveAll={() => approveAndCreateTickets(phase.previousTickets)}
+              onRejectAndEdit={rejectAndEditTranscript}
+              onDiscardAll={discardAndReset}
+            />
+          )
+        }
+
+        return (
+          <TranscriptInputPanel
+            transcriptText={transcriptText}
+            attachedFile={attachedFile}
+            fileError={fileError}
+            canParse={canParse}
+            isParsing={false}
+            errorMessage={phase.message}
+            onTranscriptChange={handleTranscriptChange}
+            onFileDrop={handleFileDrop}
+            onRemoveFile={handleRemoveFile}
+            onParse={parseTranscript}
+            onClearAll={discardAndReset}
+          />
+        )
+
+      default:
+        return assertNever(phase)
+    }
+  }
+
+  return (
+    <Stack sx={{ minHeight: '100dvh', bgcolor: 'background.default', color: 'text.primary' }}>
+      <AppHeader />
+
+      <Container
+        component="main"
+        maxWidth="md"
+        sx={(theme) => ({
+          flexGrow: 1,
+          py: 3,
+          [theme.breakpoints.up('sm')]: { py: 5 },
+        })}
+      >
+        <Stack spacing={3}>
+          <WorkflowStepper activeStep={activeStepIndex} />
+          <ParserCostPanel records={parseCosts} onClear={clearParseCosts} />
+          {renderPhaseContent()}
+        </Stack>
+      </Container>
+    </Stack>
+  )
+}
+
+export default App
