@@ -5,9 +5,19 @@ export {
   createMeetingAnalysisDraft,
 } from './createMeetingAnalysisDraft';
 export {
+  buildAnalysisUsageRows,
   formatEstimatedCost,
   formatTokenCount,
+  getEstimatedCostCaption,
+  resolveClaudeCostStatus,
 } from './formatAnalysisStats';
+export {
+  buildModelInfoRows,
+  formatEffortLabel,
+  formatModelLabel,
+  formatStageModelLine,
+  formatStageStatusLabel,
+} from './formatModelInfo';
 export { formatFileSize } from './formatFileSize';
 export {
   getActionFieldErrors,

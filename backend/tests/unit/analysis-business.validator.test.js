@@ -498,4 +498,184 @@ describe('validateAnalysisBusinessRules', () => {
       );
     });
   });
+
+  describe('first-person owner attribution', () => {
+    it('keeps Olena as owner for an explicit I\'ll self-commitment', () => {
+      const localTranscript =
+        "Olena: I'll check with Product Design whether this is still a valid requirement.";
+      const result = validateAnalysisBusinessRules(localTranscript, {
+        actions: [
+          baseAction({
+            id: 'action-1',
+            summary: 'Check partially_read with Product Design',
+            description:
+              'Check whether partially_read is still a valid requirement.',
+            ownerName: 'Olena',
+            dueDateText: null,
+            evidence: { quote: localTranscript },
+          }),
+        ],
+        decisions: [],
+        risks: [],
+        openQuestions: [],
+      });
+
+      assert.equal(result.analysis.actions[0].ownerName, 'Olena');
+      assert.equal(
+        result.warnings.some((warning) => warning.includes('Owner "Olena"')),
+        false,
+      );
+    });
+
+    it('keeps owner when evidence omits the speaker label but transcript attributes the line', () => {
+      const localTranscript =
+        "Olena: I'll check with Product Design whether this is still a valid requirement.";
+      const result = validateAnalysisBusinessRules(localTranscript, {
+        actions: [
+          baseAction({
+            ownerName: 'Olena',
+            dueDateText: null,
+            evidence: {
+              quote:
+                "I'll check with Product Design whether this is still a valid requirement.",
+            },
+          }),
+        ],
+        decisions: [],
+        risks: [],
+        openQuestions: [],
+      });
+
+      assert.equal(result.analysis.actions[0].ownerName, 'Olena');
+    });
+
+    it('keeps owner for curly-apostrophe I\'ll commitments', () => {
+      const localTranscript =
+        'Olena: I\u2019ll check with Product Design whether this is still a valid requirement.';
+      const result = validateAnalysisBusinessRules(localTranscript, {
+        actions: [
+          baseAction({
+            ownerName: 'Olena',
+            dueDateText: null,
+            evidence: { quote: localTranscript },
+          }),
+        ],
+        decisions: [],
+        risks: [],
+        openQuestions: [],
+      });
+
+      assert.equal(result.analysis.actions[0].ownerName, 'Olena');
+    });
+
+    it('keeps Maria as owner for a conditional I\'ll commitment', () => {
+      const localTranscript =
+        "Maria: I'll send you the payload if I find a reproducible case.";
+      const result = validateAnalysisBusinessRules(localTranscript, {
+        actions: [
+          baseAction({
+            summary: 'Send example payload',
+            description:
+              'Send the example payload if a reproducible case is found.',
+            ownerName: 'Maria',
+            dueDateText: null,
+            evidence: { quote: localTranscript },
+          }),
+        ],
+        decisions: [],
+        risks: [],
+        openQuestions: [],
+      });
+
+      assert.equal(result.analysis.actions[0].ownerName, 'Maria');
+    });
+
+    it('clears an invented owner with no commitment or assignment cues', () => {
+      const localTranscript =
+        'Sarah: The documentation still needs work before the release. John agrees it is important.';
+      const result = validateAnalysisBusinessRules(localTranscript, {
+        actions: [
+          baseAction({
+            summary: 'Update documentation',
+            description: 'Update documentation before the release.',
+            ownerName: 'John',
+            dueDateText: 'before the release',
+            status: 'candidate',
+            evidence: {
+              quote:
+                'Sarah: The documentation still needs work before the release.',
+            },
+          }),
+        ],
+        decisions: [],
+        risks: [],
+        openQuestions: [],
+      });
+
+      assert.equal(result.analysis.actions[0].ownerName, null);
+      assert.ok(
+        result.warnings.some((warning) =>
+          warning.includes('ownership is not supported'),
+        ),
+      );
+    });
+  });
+
+  describe('missingInformation consistency', () => {
+    it('removes contradictory deadline-missing entries when dueDateText is set', () => {
+      const localTranscript =
+        'Maria: I will investigate backend retries by Thursday.';
+      const result = validateAnalysisBusinessRules(localTranscript, {
+        actions: [
+          baseAction({
+            summary: 'Investigate backend retries',
+            description: 'Investigate backend retries and idempotency.',
+            ownerName: 'Maria',
+            dueDateText: 'Thursday',
+            missingInformation: [
+              'Deadline is not stated',
+              'Needs a reproducible payload',
+            ],
+            evidence: { quote: localTranscript },
+          }),
+        ],
+        decisions: [],
+        risks: [],
+        openQuestions: [],
+      });
+
+      assert.deepEqual(result.analysis.actions[0].missingInformation, [
+        'Needs a reproducible payload',
+      ]);
+      assert.ok(
+        result.warnings.some((warning) =>
+          warning.includes('contradicted the populated dueDateText'),
+        ),
+      );
+    });
+
+    it('preserves prerequisites when they do not contradict dueDateText', () => {
+      const localTranscript =
+        'Andrii: Okay, I will post the Support message after the call.';
+      const result = validateAnalysisBusinessRules(localTranscript, {
+        actions: [
+          baseAction({
+            summary: 'Post Support message',
+            description: 'Post a short message in the support channel.',
+            ownerName: 'Andrii',
+            dueDateText: 'after the call',
+            missingInformation: ['Exact channel name'],
+            evidence: { quote: localTranscript },
+          }),
+        ],
+        decisions: [],
+        risks: [],
+        openQuestions: [],
+      });
+
+      assert.deepEqual(result.analysis.actions[0].missingInformation, [
+        'Exact channel name',
+      ]);
+    });
+  });
 });

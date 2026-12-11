@@ -9,8 +9,13 @@
     "lint": "eslint .",
     "test": "node --test tests/health.test.js tests/meetings-analyze.test.js",
     "test:unit:validator": "node --test tests/unit/analysis-business.validator.test.js",
+    "test:unit:prevalidation": "node --test tests/unit/transcript-prevalidation.service.test.js",
+    "test:unit:haiku-experiment": "node --test tests/unit/haiku-experiment-config.test.js",
     "test:integration:mat01": "node --test tests/integration/mat-01-analyze.integration.test.js tests/integration/mat-01-error-handling.integration.test.js tests/integration/mat-01-supplementary.integration.test.js",
-    "evaluate:analyzer": "node tests/evaluation/analyzer.evaluation.js"
+    "test:integration:regression": "node --test tests/integration/rr-01-release-readiness.regression.test.js",
+    "test:integration:prevalidation": "node --test tests/integration/transcript-prevalidation.integration.test.js",
+    "evaluate:analyzer": "node tests/evaluation/analyzer.evaluation.js",
+    "evaluate:haiku-experiment": "node tests/evaluation/haiku-experiment.evaluation.js"
   },
   "engines": {
     "node": ">=20"

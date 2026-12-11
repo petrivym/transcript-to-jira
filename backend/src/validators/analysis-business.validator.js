@@ -44,6 +44,19 @@ const normalizeForCompare = (value) =>
   normalizeUnicode(value).trim().toLowerCase().replace(/\s+/g, " ");
 
 /**
+ * Normalize apostrophes so curly quotes still match first-person contractions.
+ *
+ * @param {string} value
+ * @returns {string}
+ */
+const normalizeApostrophes = (value) =>
+  normalizeUnicode(value).replace(/[\u2018\u2019\u2032\u02BC]/g, "'");
+
+/** First-person self-commitment cues (ASCII apostrophe after normalization). */
+const FIRST_PERSON_COMMITMENT_PATTERN =
+  /\b(I'll|I will|I'm going to|I am going to|I can)\b/i;
+
+/**
  * @param {string | null} priority
  * @param {string} transcript
  * @param {string} quote
@@ -90,10 +103,16 @@ const isValidItemId = (id) => typeof id === "string" && id.trim().length > 0;
  * @returns {boolean}
  */
 const hasOwnershipCommitmentCue = (ownerName, source) => {
+  const normalized = normalizeApostrophes(source);
   const escaped = ownerName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   const patterns = [
     new RegExp(
       `\\b${escaped}\\b\\s*[:,]?\\s*(please\\s+)?(will|can|should|must|needs?\\s+to)\\b`,
+      "i",
+    ),
+    // Explicit self-commitment immediately after a speaker label, e.g. "Olena: I'll ..."
+    new RegExp(
+      `\\b${escaped}\\b\\s*:\\s*(I'll|I will|I'm going to|I am going to|I can)\\b`,
       "i",
     ),
     new RegExp(
@@ -104,7 +123,7 @@ const hasOwnershipCommitmentCue = (ownerName, source) => {
     new RegExp(`^\\s*${escaped}\\s*:`, "im"),
   ];
 
-  return patterns.some((pattern) => pattern.test(source));
+  return patterns.some((pattern) => pattern.test(normalized));
 };
 
 /**
@@ -114,12 +133,55 @@ const hasOwnershipCommitmentCue = (ownerName, source) => {
  * @returns {boolean}
  */
 const hasSpeakerFirstPersonCommitment = (ownerName, source) => {
+  const normalized = normalizeApostrophes(source);
   const escaped = ownerName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   const speakerCommitment = new RegExp(
-    `^\\s*${escaped}\\s*:.*\\b(I(?:'ll| will| can| am going to)|I'll)\\b`,
+    `^\\s*${escaped}\\s*:\\s*.*\\b(I'll|I will|I'm going to|I am going to|I can)\\b`,
     "im",
   );
-  return speakerCommitment.test(source);
+  return speakerCommitment.test(normalized);
+};
+
+/**
+ * Evidence quote is a first-person commitment spoken on an owner-labeled line.
+ * Supports quotes that omit the speaker label when the transcript line attributes them.
+ *
+ * @param {string} ownerName
+ * @param {string} transcript
+ * @param {string} quote
+ * @returns {boolean}
+ */
+const hasAttributedFirstPersonEvidence = (ownerName, transcript, quote) => {
+  if (typeof quote !== "string" || quote.trim().length === 0) {
+    return false;
+  }
+
+  const normalizedTranscript = normalizeApostrophes(transcript);
+  const normalizedQuote = normalizeApostrophes(quote).trim();
+  if (!FIRST_PERSON_COMMITMENT_PATTERN.test(normalizedQuote)) {
+    return false;
+  }
+
+  if (
+    !normalizeUnicode(transcript).includes(normalizeUnicode(quote)) &&
+    !normalizedTranscript.includes(normalizedQuote)
+  ) {
+    return false;
+  }
+
+  const escaped = ownerName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const speakerLine = new RegExp(`^\\s*${escaped}\\s*:`, "i");
+  const quoteBody = normalizedQuote.replace(/^[^:\n]+:\s*/, "").trim();
+
+  return normalizedTranscript.split(/\r?\n/).some((line) => {
+    if (!speakerLine.test(line)) {
+      return false;
+    }
+    return (
+      line.includes(normalizedQuote) ||
+      (quoteBody.length > 0 && line.includes(quoteBody))
+    );
+  });
 };
 
 /**
@@ -156,7 +218,8 @@ const validateOwnerName = (ownerName, transcript, quote) => {
     hasOwnershipCommitmentCue(trimmedOwner, evidenceSource) ||
     hasSpeakerFirstPersonCommitment(trimmedOwner, evidenceSource) ||
     hasOwnershipCommitmentCue(trimmedOwner, combined) ||
-    hasSpeakerFirstPersonCommitment(trimmedOwner, combined);
+    hasSpeakerFirstPersonCommitment(trimmedOwner, combined) ||
+    hasAttributedFirstPersonEvidence(trimmedOwner, transcript, evidenceSource);
 
   if (!supported) {
     return {
@@ -166,6 +229,43 @@ const validateOwnerName = (ownerName, transcript, quote) => {
   }
 
   return { ownerName: trimmedOwner, warning: null };
+};
+
+/**
+ * Remove missingInformation entries that contradict an already-populated dueDateText.
+ *
+ * @param {unknown} missingInformation
+ * @param {string | null} dueDateText
+ * @returns {{ values: string[], warning: string | null }}
+ */
+const sanitizeMissingInformation = (missingInformation, dueDateText) => {
+  const values = Array.isArray(missingInformation)
+    ? missingInformation.filter((entry) => typeof entry === "string")
+    : [];
+
+  if (dueDateText == null || dueDateText.trim().length === 0) {
+    return { values, warning: null };
+  }
+
+  const filtered = values.filter((entry) => {
+    const lower = entry.toLowerCase();
+    const mentionsDeadline = /\b(deadline|due\s*date|due date)\b/.test(lower);
+    const claimsMissing =
+      /\b(not\s+(stated|specified|set|provided|known)|missing|unknown|unclear|absent)\b/.test(
+        lower,
+      );
+    return !(mentionsDeadline && claimsMissing);
+  });
+
+  if (filtered.length === values.length) {
+    return { values, warning: null };
+  }
+
+  return {
+    values: filtered,
+    warning:
+      "Removed missingInformation entries that contradicted the populated dueDateText.",
+  };
 };
 
 /**
@@ -512,6 +612,14 @@ export const validateAnalysisBusinessRules = (transcript, analysis) => {
       );
     }
 
+    const missingResult = sanitizeMissingInformation(
+      action.missingInformation,
+      dueResult.dueDateText,
+    );
+    if (missingResult.warning) {
+      warnings.push(`Action item ${itemLabel}: ${missingResult.warning}`);
+    }
+
     validatedActions.push({
       id: actionId,
       summary: action.summary,
@@ -520,9 +628,7 @@ export const validateAnalysisBusinessRules = (transcript, analysis) => {
       dueDateText: dueResult.dueDateText,
       priority,
       status: action.status,
-      missingInformation: Array.isArray(action.missingInformation)
-        ? action.missingInformation
-        : [],
+      missingInformation: missingResult.values,
       evidence: { quote },
     });
   }

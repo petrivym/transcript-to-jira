@@ -3,6 +3,8 @@ import { z } from 'zod';
 
 dotenv.config();
 
+const analysisEffortSchema = z.enum(['low', 'medium', 'high', 'xhigh', 'max']);
+
 const envSchema = z.object({
   NODE_ENV: z
     .enum(['development', 'test', 'production'])
@@ -10,8 +12,15 @@ const envSchema = z.object({
   PORT: z.coerce.number().int().positive().default(3000),
   FRONTEND_ORIGIN: z.string().url(),
   ANTHROPIC_API_KEY: z.string().min(1, 'ANTHROPIC_API_KEY is required.'),
-  CLAUDE_MODEL: z.string().min(1, 'CLAUDE_MODEL is required.'),
-  CLAUDE_MAX_TOKENS: z.coerce.number().int().positive().default(8192),
+  CLAUDE_MODEL: z.string().min(1).default('claude-haiku-5-5'),
+  CLAUDE_MAX_TOKENS: z.coerce.number().int().positive().default(16_000),
+  CLAUDE_ANALYSIS_EFFORT: analysisEffortSchema.default('high'),
+  CLAUDE_PREVALIDATION_MODEL: z.string().min(1).default('claude-haiku-5-5'),
+  CLAUDE_PREVALIDATION_MAX_TOKENS: z.coerce
+    .number()
+    .int()
+    .positive()
+    .default(256),
   TRANSCRIPT_MAX_CHARACTERS: z.coerce
     .number()
     .int()

@@ -13,6 +13,7 @@ export const ERROR_CODES = {
   CLAUDE_MAX_TOKENS: 'CLAUDE_MAX_TOKENS',
   CLAUDE_PARSE_ERROR: 'CLAUDE_PARSE_ERROR',
   CLAUDE_CONTEXT_LENGTH: 'CLAUDE_CONTEXT_LENGTH',
+  TRANSCRIPT_NOT_CONVERSATION: 'TRANSCRIPT_NOT_CONVERSATION',
 };
 
 export const ERROR_STATUS = {
@@ -30,6 +31,7 @@ export const ERROR_STATUS = {
   [ERROR_CODES.CLAUDE_MAX_TOKENS]: 422,
   [ERROR_CODES.CLAUDE_PARSE_ERROR]: 502,
   [ERROR_CODES.CLAUDE_CONTEXT_LENGTH]: 413,
+  [ERROR_CODES.TRANSCRIPT_NOT_CONVERSATION]: 422,
 };
 
 export const ERROR_MESSAGES = {
@@ -53,6 +55,8 @@ export const ERROR_MESSAGES = {
     'Claude did not return a structured analysis result.',
   [ERROR_CODES.CLAUDE_CONTEXT_LENGTH]:
     'Transcript exceeds the model context window and cannot be analyzed as a whole.',
+  [ERROR_CODES.TRANSCRIPT_NOT_CONVERSATION]:
+    'The provided text does not appear to be a valid conversation or meeting transcript. Please provide a transcript containing meaningful dialogue.',
   TRANSCRIPT_MUST_BE_STRING: 'Transcript must be a string.',
   TRANSCRIPT_MUST_NOT_BE_EMPTY: 'Transcript must not be empty.',
   TRANSCRIPT_FILE_REQUIRED: 'Transcript file is required.',

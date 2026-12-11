@@ -64,10 +64,47 @@ export const errorHandler = (err, _req, res, next) => {
         ? err.message
         : ERROR_MESSAGES[ERROR_CODES.INTERNAL_ERROR];
 
-  res.status(statusCode).json({
+  /** @type {Record<string, unknown>} */
+  const body = {
     error: {
       code,
       message,
     },
-  });
+  };
+
+  // Optional safe extras (usage/cost from completed AI stages). Never include secrets.
+  if (
+    appError?.details &&
+    typeof appError.details === 'object' &&
+    !Array.isArray(appError.details)
+  ) {
+    const {
+      usage,
+      cost,
+      preValidation,
+      usageBreakdown,
+      costBreakdown,
+      modelInfo,
+    } = appError.details;
+    if (usage != null) {
+      body.usage = usage;
+    }
+    if (cost != null) {
+      body.cost = cost;
+    }
+    if (preValidation != null) {
+      body.preValidation = preValidation;
+    }
+    if (usageBreakdown != null) {
+      body.usageBreakdown = usageBreakdown;
+    }
+    if (costBreakdown != null) {
+      body.costBreakdown = costBreakdown;
+    }
+    if (modelInfo != null) {
+      body.modelInfo = modelInfo;
+    }
+  }
+
+  res.status(statusCode).json(body);
 };

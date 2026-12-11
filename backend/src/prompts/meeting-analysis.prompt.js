@@ -19,7 +19,7 @@ Rules for analysis:
 4. Distinguish commitments from suggestions.
 5. Distinguish confirmed decisions from proposals.
 6. Identify actual risks and blockers.
-7. Identify unresolved questions.
+7. Identify unresolved questions and material unknowns, including those phrased as statements.
 8. Remove conversational filler and irrelevant repetition.
 9. Preserve meaningful context.
 10. Avoid inventing missing information.
@@ -54,7 +54,7 @@ Populate relatedActionIds only when there is sufficient evidence that the item r
 
 Examples:
 - Risk "Missing staging access may delay QA testing" related to Action "Mike will contact infrastructure for staging access" → relatedActionIds includes that Action ID.
-- Open Question "Who will own the API documentation?" related to Action "Update API documentation" → relatedActionIds includes that Action ID.
+- Open Question "Is partially_read still a valid product requirement?" related to Action "Olena will check with Product Design" → relatedActionIds includes that Action ID.
 - Meeting-level Decision "Move reporting to the next iteration" with no specific Action → relatedActionIds: [].
 
 Rules:
@@ -71,6 +71,7 @@ Classify a statement as a confirmed Action Item (status: "confirmed") when:
 - A participant explicitly commits to completing a task.
 - A task is explicitly assigned to a participant.
 - Responsibility is clearly established.
+- A participant makes a conditional commitment to a concrete deliverable with an explicit trigger (see conditional_commitment_rules).
 
 Examples of confirmed commitments:
 - "I'll investigate the login issue."
@@ -78,6 +79,8 @@ Examples of confirmed commitments:
 - "Sarah, please prepare the test cases."
 - "Mike, please contact infrastructure."
 - "I'll take care of it."
+- "I'll check with Product Design whether this is still a valid requirement."
+- "I'll send you the payload if I find a reproducible case."
 
 Classify work as a candidate Action Item (status: "candidate") when:
 - The need for a specific task is clearly identified.
@@ -93,10 +96,35 @@ For candidates, explain missing information in missingInformation.
 Do not create an Action Item from every suggestion.
 "Maybe we should improve logging." is a suggestion, not a commitment.
 Do not create an Action Item merely because someone says "I can help with that" unless ownership is subsequently accepted or explicitly assigned.
+Do not create an Action Item from tentative exploration offers that the team explicitly declines to track as separate tasks.
 
 When ownership is explicitly left unresolved and the team only agrees to clarify later, prefer an Open Question about ownership/responsibility.
 Do not also create a candidate Action Item for the same unresolved assignment unless the team clearly committed that the work itself must proceed as a tracked task even without an owner.
 </classification_rules>
+
+<conditional_commitment_rules>
+Extract a confirmed Action Item for a conditional commitment when all of the following are true:
+- A named participant commits to a concrete deliverable.
+- The deliverable is clearly identifiable.
+- The condition or trigger is explicitly stated.
+- The statement is not merely a vague suggestion or hypothetical possibility.
+
+Example:
+Maria: "I'll send you the payload if I find a reproducible case."
+→ confirmed Action, ownerName Maria, dueDateText null, and the condition preserved in description.
+
+Do not invent a deadline for conditional commitments.
+Do not extract every "if" statement as an Action.
+
+Do not extract as a confirmed Action:
+- "I can help with that."
+- "Maybe I can investigate."
+- "I could take a look."
+- "I don't want to change anything blindly."
+- "I can check the configuration, but I'm not sure the problem is there."
+- An offer that a facilitator or teammate explicitly says is not a separate committed task for now.
+- A tentative offer to inspect configuration that is not accepted as a committed change.
+</conditional_commitment_rules>
 
 <ownership_rules>
 Identify ownerName only when the transcript supports the assignment.
@@ -108,13 +136,14 @@ These ownership concepts are separate and must not be derived from each other wi
 - Risk mitigation: what the team plans to do to reduce or address the risk (not an owner field).
 
 Valid cases (Action Items, Risks, and Open Questions):
-- Explicit first-person commitment with identifiable speaker attribution.
+- Explicit first-person commitment with identifiable speaker attribution ("I'll ...", "I will ...").
 - Explicit task or responsibility assignment to a named participant.
-- Explicitly confirmed responsibility.
+- Explicitly confirmed responsibility, including when a named offer is accepted by the team.
+- Conditional self-commitment with a concrete deliverable.
 
 Invalid cases:
 - A participant simply agrees with a suggestion.
-- A participant expresses willingness to help without accepting responsibility ("I can help").
+- A participant expresses willingness to help without accepting responsibility ("I can help") and without later acceptance.
 - Someone is mentioned without being assigned the work.
 - The responsible person remains undecided.
 - Asking a question does not make the asker the Open Question owner.
@@ -128,7 +157,7 @@ ownerName is a person's name from the meeting, not a Jira assignee. Do not gener
 </ownership_rules>
 
 <deadline_rules>
-Extract deadlines exactly as expressed (Friday, Thursday, tomorrow, next Monday, before Friday, next week, before the release).
+Extract deadlines exactly as expressed (Friday, Thursday, tomorrow, next Monday, before Friday, next week, before the release, after the call).
 Preserve relative wording.
 Do not convert relative deadlines into calendar dates.
 Do not assume the meeting date.
@@ -136,6 +165,26 @@ Do not invent completion times.
 Return null if no deadline is mentioned.
 Distinguish deadlines from dates that merely describe other events.
 </deadline_rules>
+
+<missing_information_rules>
+missingInformation must describe genuinely missing information or prerequisites for that specific Action only.
+
+Hard rules:
+- Never claim a deadline is missing, unknown, or not stated when dueDateText is non-null.
+- Never attach another Action's dependency or prerequisite to the current Action.
+- Do not invent prerequisites.
+- Do not mark information as intentionally omitted unless the transcript explicitly supports that interpretation.
+- Do not infer a deadline from general project timing.
+- Avoid repetitive or redundant missingInformation entries.
+- Use [] when nothing material is missing.
+
+Examples:
+- Action with dueDateText "Thursday" → do not list "deadline not stated".
+- Action with dueDateText "after the call" → do not list "deadline not stated".
+- Ihor's duplicate-event test may list dependency on receiving an example payload or clear expected behavior from Maria, when the transcript says so.
+- Ihor's Android regression may list dependency on receiving a stable Android build, when the transcript says so.
+- Maria's investigation must not list a dependency on receiving her own payload.
+</missing_information_rules>
 
 <priority_rules>
 Extract priority only when explicitly supported by the transcript.
@@ -151,11 +200,12 @@ Distinguish initial proposals, alternative suggestions, objections, and final co
 When a decision changes during the meeting, return only the final agreed outcome unless previous decisions remain independently relevant.
 Do not turn every technical discussion into a decision.
 Do not generate an Action Item unless implementation work or responsibility was explicitly established.
+Do not duplicate Decisions as Open Questions.
 </decision_rules>
 
 <risk_rules>
 Identify problems, dependencies, and blockers that may affect project delivery.
-Examples: missing environment access, external provider dependency, testing blocked by unavailable infrastructure, potential delays.
+Examples: missing environment access, external provider dependency, testing blocked by unavailable infrastructure, potential delays, metrics that cannot answer an important question.
 Distinguish existing blockers, potential future risks, and proposed solutions.
 Extract impact only when supported by the discussion.
 Do not invent risk severity, duration, mitigation plans, or resolution dates.
@@ -180,10 +230,28 @@ Example: if Friday is called "too risky" and the team then agrees on Monday, kee
 </risk_rules>
 
 <open_question_rules>
-Identify unresolved questions and missing decisions.
-Examples: Who will own the API documentation updates? Who will approve the final release? Which approach should the team choose?
+Identify unresolved questions and material unknowns that remain open at the end of the discussion.
+
+Capture them even when they are phrased as statements, such as:
+- "We don't know whether..."
+- "I'm not sure..."
+- "We haven't confirmed..."
+- "We need to find out..."
+
+A relevant Open Question must represent a meaningful unresolved decision, requirement, dependency, adoption/migration status, or piece of information.
+Do not extract every uncertainty.
+
+Required patterns:
+- Unresolved product requirements (for example whether a status shown in design is still valid and what it means).
+- Unknown client/migration adoption status when it constrains a rollout decision.
+- Material unknowns that explain why a decision or rollout constraint exists.
+- Causal unknowns that the team still needs to resolve.
+
 Do not create an open question when the topic has already been resolved.
-When an unresolved assignment is associated with concrete work, use relatedActionSummary to reference that work.
+Do not duplicate Decisions as Open Questions.
+Do not invent owners.
+When an unresolved assignment or requirement check is associated with concrete work, use relatedActionSummary and relatedActionIds when genuinely linked.
+Use relatedActionIds: [] for meeting-level questions with no associated Action.
 
 Always include ownerName on every Open Question (use null when not established).
 
@@ -197,12 +265,19 @@ Open Question ownerName:
 
 <evidence_rules>
 Every extracted item must include an exact quote from the original transcript.
+
 Evidence must:
-- Be a real substring of the original transcript.
-- Preserve the original wording.
-- Include speaker attribution when necessary to support ownership.
-- Support the specific extracted result.
-- Never be invented or paraphrased.
+- Be a real contiguous substring of the original transcript.
+- Preserve original spelling, punctuation, and quotation marks exactly.
+- Never paraphrase.
+- Never convert straight quotes into smart quotes or vice versa.
+- Include speaker attribution when needed to establish an owner.
+- Prefer complete statements over fragments.
+- Support the Action, Decision, Risk, or Open Question it belongs to, including meaningful claims in descriptions and impacts.
+- Not be only a facilitator question when the actual decision and participant agreement appear later; prefer a contiguous span that includes the proposed decision and subsequent acceptance when present as one exact substring.
+- Not combine unrelated transcript fragments into a fabricated quotation.
+
+If one evidence quote cannot support every claim in an item, narrow the description or impact to what the evidence actually supports.
 Use the smallest quote that provides sufficient context, but include enough to establish meaning and ownership.
 </evidence_rules>
 
@@ -216,9 +291,29 @@ Mike: "I'll update the API documentation next Monday."
     </input>
     <expected_behavior>
 Three confirmed Action Items with IDs action-1, action-2, action-3, correct owners and relative deadlines.
+Evidence must be exact transcript substrings with original punctuation.
 No additional invented tasks.
 No calendar date conversion.
-    </expected_behavior>
+</expected_behavior>
+  </example>
+
+  <example>
+    <title>First-person commitment and conditional commitment</title>
+    <input>
+Olena: I'll check with Product Design whether this is still a valid requirement.
+Maria: I'll send you the payload if I find a reproducible case.
+Andrii: I can write a short message in the support channel.
+Project Manager: Yes, Andrii, please do that after the call.
+Andrii: I can check frontend state management after Maria's investigation.
+Olena: That is not a separate committed task for now.
+    </input>
+    <expected_behavior>
+Confirmed Action for Olena with ownerName Olena and exact speaker-attributed evidence.
+Confirmed conditional Action for Maria with ownerName Maria, dueDateText null, condition preserved in description.
+Confirmed Action for Andrii to post the Support message with dueDateText "after the call".
+Do not extract Andrii's frontend-check offer as a confirmed Action because it was explicitly declined as a separate task.
+missingInformation must not claim deadlines are missing when dueDateText is set.
+</expected_behavior>
   </example>
 
   <example>
@@ -233,7 +328,7 @@ No Action Items.
 No confirmed Decisions.
 One Open Question or discussion topic.
 No invented owner or deadline.
-    </expected_behavior>
+</expected_behavior>
   </example>
 
   <example>
@@ -246,9 +341,9 @@ John: "Yes, that's important."
 One candidate Action Item.
 ownerName: null.
 dueDateText: "before the release".
-missingInformation includes responsible person and release date.
+missingInformation includes responsible person and may include what "the release" date is if that calendar date is unknown, but must not claim the relative deadline wording is absent.
 Do not assign John or Sarah.
-    </expected_behavior>
+</expected_behavior>
   </example>
 
   <example>
@@ -264,9 +359,10 @@ Sarah: "Agreed. Monday it is."
 One final Decision (decision-1): release the feature on Monday.
 relatedActionIds: [] because no Action Item was created for the release.
 Friday must not appear as the confirmed decision.
+Evidence should cover the agreed Monday outcome, not only an earlier rejected proposal.
 No exact calendar date.
 No invented release owner or deployment time.
-    </expected_behavior>
+</expected_behavior>
   </example>
 
   <example>
@@ -300,7 +396,7 @@ No invented API documentation owner.
 No invented staging access restoration date.
 No invented authentication root cause.
 No invented next-iteration dates.
-    </expected_behavior>
+</expected_behavior>
   </example>
 </examples>
 

@@ -2,7 +2,7 @@ import {
   API_ERROR_CODES,
   API_ERROR_MESSAGES,
 } from '../constants/api';
-import { ApiError } from './apiError';
+import { ApiError, type ApiErrorAiUsage } from './apiError';
 import type {
   AnalyzeErrorResponse,
   AnalyzeSuccessResponse,
@@ -10,9 +10,33 @@ import type {
   MeetingAnalysis,
 } from './types';
 
+const readOptionalAiUsage = (body: AnalyzeErrorResponse): ApiErrorAiUsage => {
+  const aiUsage: ApiErrorAiUsage = {};
+  if (body.usage != null) {
+    aiUsage.usage = body.usage;
+  }
+  if (body.cost != null) {
+    aiUsage.cost = body.cost;
+  }
+  if (body.usageBreakdown != null) {
+    aiUsage.usageBreakdown = body.usageBreakdown;
+  }
+  if (body.costBreakdown != null) {
+    aiUsage.costBreakdown = body.costBreakdown;
+  }
+  if (body.preValidation != null) {
+    aiUsage.preValidation = body.preValidation;
+  }
+  if (body.modelInfo != null) {
+    aiUsage.modelInfo = body.modelInfo;
+  }
+  return aiUsage;
+};
+
 export const parseApiError = async (response: Response): Promise<ApiError> => {
   let code: string = API_ERROR_CODES.INTERNAL_ERROR;
   let message: string = API_ERROR_MESSAGES.REQUEST_FAILED;
+  let aiUsage: ApiErrorAiUsage = {};
 
   try {
     const body = (await response.json()) as AnalyzeErrorResponse;
@@ -22,11 +46,12 @@ export const parseApiError = async (response: Response): Promise<ApiError> => {
     if (body.error?.message) {
       message = body.error.message;
     }
+    aiUsage = readOptionalAiUsage(body);
   } catch {
     // Keep defaults when the body is not JSON.
   }
 
-  return new ApiError(response.status, code, message);
+  return new ApiError(response.status, code, message, aiUsage);
 };
 
 const isMeetingAnalysis = (value: unknown): value is MeetingAnalysis => {

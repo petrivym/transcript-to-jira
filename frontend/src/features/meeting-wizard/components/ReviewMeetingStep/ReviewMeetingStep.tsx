@@ -7,6 +7,7 @@ import {
 } from '@eleks-ui/components';
 import type {
   ClaudeCostEstimate,
+  ClaudeModelInfo,
   ClaudeUsageStats,
 } from '../../../../shared/api';
 import { getActionFieldErrors } from '../../helpers/isMeetingDraftReady';
@@ -15,6 +16,7 @@ import type {
   EditableActionDraft,
   MeetingAnalysisDraft,
 } from '../../types/meetingDraft';
+import { AnalysisModelInfo } from '../AnalysisModelInfo/AnalysisModelInfo';
 import { AnalysisUsageStats } from '../AnalysisUsageStats/AnalysisUsageStats';
 import { ActionItemCard } from './ActionItemCard';
 import { CategorySection } from './CategorySection';
@@ -25,6 +27,7 @@ interface ReviewMeetingStepProps {
   validation: AnalysisValidation;
   usage: ClaudeUsageStats;
   cost: ClaudeCostEstimate;
+  modelInfo?: ClaudeModelInfo;
   showFieldErrors: boolean;
   onChange: (draft: MeetingAnalysisDraft) => void;
 }
@@ -34,6 +37,7 @@ export const ReviewMeetingStep = ({
   validation,
   usage,
   cost,
+  modelInfo,
   showFieldErrors,
   onChange,
 }: ReviewMeetingStepProps) => {
@@ -160,7 +164,10 @@ export const ReviewMeetingStep = ({
         ))}
       </CategorySection>
 
-      <AnalysisUsageStats usage={usage} cost={cost} />
+      <Box sx={{ display: 'grid', gap: 2 }}>
+        {modelInfo && <AnalysisModelInfo modelInfo={modelInfo} />}
+        <AnalysisUsageStats usage={usage} cost={cost} />
+      </Box>
     </Box>
   );
 };

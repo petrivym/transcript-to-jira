@@ -7,11 +7,15 @@ process.env.FRONTEND_ORIGIN ??= 'http://localhost:5173';
 const { app } = await import('../src/app.js');
 
 /**
- * @param {{ method?: string, path: string, body?: unknown }} options
+ * @param {{
+ *   method?: string,
+ *   path: string,
+ *   body?: unknown,
+ *   formData?: FormData,
+ * }} options
  * @returns {Promise<{ status: number, body: unknown }>}
  */
-export const request = async ({ method = 'GET', path, body }) => {
-
+export const request = async ({ method = 'GET', path, body, formData }) => {
   const server = app.listen(0);
   await once(server, 'listening');
 
@@ -21,13 +25,16 @@ export const request = async ({ method = 'GET', path, body }) => {
       throw new Error('Failed to bind ephemeral test server');
     }
 
+    /** @type {Record<string, string>} */
     const headers = {};
     let payload;
 
-    if (body !== undefined) {
+    if (formData !== undefined) {
+      payload = formData;
+    } else if (body !== undefined) {
       payload = JSON.stringify(body);
       headers['Content-Type'] = 'application/json';
-      headers['Content-Length'] = Buffer.byteLength(payload);
+      headers['Content-Length'] = String(Buffer.byteLength(payload));
     }
 
     const response = await fetch(`http://127.0.0.1:${address.port}${path}`, {

@@ -10,6 +10,7 @@ import {
 import {
   ApiError,
   type ClaudeCostEstimate,
+  type ClaudeModelInfo,
   type ClaudeUsageStats,
 } from '../../../../shared/api';
 import {
@@ -26,6 +27,7 @@ import type {
   MeetingAnalysisDraft,
 } from '../../types/meetingDraft';
 import type { TranscriptData } from '../../types/transcript';
+import { AnalyzeErrorAlert } from '../AnalyzeErrorAlert/AnalyzeErrorAlert';
 import { ReviewMeetingStep } from '../ReviewMeetingStep/ReviewMeetingStep';
 import { TranscriptStep } from '../TranscriptStep/TranscriptStep';
 import { WizardPlaceholder } from '../WizardPlaceholder/WizardPlaceholder';
@@ -47,8 +49,12 @@ export const MeetingWizard = () => {
   const [analysisCost, setAnalysisCost] = useState<ClaudeCostEstimate | null>(
     null,
   );
+  const [analysisModelInfo, setAnalysisModelInfo] =
+    useState<ClaudeModelInfo | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [submitError, setSubmitError] = useState<string | null>(null);
+  const [submitError, setSubmitError] = useState<ApiError | string | null>(
+    null,
+  );
   const [showFieldErrors, setShowFieldErrors] = useState(false);
 
   const canGoNextFromStep0 = isTranscriptReady(transcript) && !isSubmitting;
@@ -99,14 +105,15 @@ export const MeetingWizard = () => {
       setAnalysisValidation(result.validation);
       setAnalysisUsage(result.usage);
       setAnalysisCost(result.cost);
+      setAnalysisModelInfo(result.modelInfo ?? null);
       setShowFieldErrors(false);
       setActiveStep(1);
     } catch (error) {
-      const message =
-        error instanceof ApiError
-          ? error.message
-          : 'Failed to submit transcript. Please try again.';
-      setSubmitError(message);
+      if (error instanceof ApiError) {
+        setSubmitError(error);
+      } else {
+        setSubmitError('Failed to submit transcript. Please try again.');
+      }
     } finally {
       setIsSubmitting(false);
     }
@@ -128,7 +135,13 @@ export const MeetingWizard = () => {
 
       <WizardStepper activeStep={activeStep} />
 
-      {activeStep === 0 && submitError && (
+      {activeStep === 0 && submitError instanceof ApiError && (
+        <AnalyzeErrorAlert
+          error={submitError}
+          onClose={() => setSubmitError(null)}
+        />
+      )}
+      {activeStep === 0 && typeof submitError === 'string' && (
         <Alert
           severity="error"
           sx={{ mb: 2 }}
@@ -158,6 +171,7 @@ export const MeetingWizard = () => {
               validation={analysisValidation}
               usage={analysisUsage}
               cost={analysisCost}
+              modelInfo={analysisModelInfo ?? undefined}
               showFieldErrors={showFieldErrors}
               onChange={setMeetingDraft}
             />

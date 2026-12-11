@@ -1,6 +1,6 @@
 # Meeting-to-Action Tracker — Backend
 
-Express API for accepting meeting transcripts and generating one Jira ticket draft with Claude Structured Outputs. Lives beside `frontend/` at the repo root.
+Express API for accepting meeting transcripts and returning a multi-category meeting analysis (actions, decisions, risks, open questions) via Claude Structured Outputs. Lives beside `frontend/` at the repo root.
 
 ## Prerequisites
 
@@ -19,16 +19,23 @@ cp .env.example .env
 
 Copy `.env.example` to `.env` and adjust as needed:
 
-| Variable | Description | Example |
+| Variable | Description | Default / example |
 | --- | --- | --- |
 | `NODE_ENV` | Runtime environment | `development` |
 | `PORT` | HTTP listen port | `3000` |
 | `FRONTEND_ORIGIN` | Allowed CORS origin (Vite default) | `http://localhost:5173` |
 | `ANTHROPIC_API_KEY` | Anthropic API key | `sk-ant-...` |
-| `CLAUDE_MODEL` | Claude model ID | `claude-sonnet-5-5` |
-| `CLAUDE_MAX_TOKENS` | Max output tokens (default `2048`) | `2048` |
+| `CLAUDE_MODEL` | Main analysis model ID | `claude-haiku-5-5` |
+| `CLAUDE_MAX_TOKENS` | Max output tokens for main analysis | `16000` |
+| `CLAUDE_ANALYSIS_EFFORT` | Adaptive thinking effort for main analysis | `high` |
+| `CLAUDE_PREVALIDATION_MODEL` | Pre-validation model ID | `claude-haiku-5-5` |
+| `CLAUDE_PREVALIDATION_MAX_TOKENS` | Max tokens for pre-validation | `256` |
+| `TRANSCRIPT_MAX_CHARACTERS` | Max transcript length | `100000` |
+| `TRANSCRIPT_MAX_FILE_SIZE_MB` | Max upload / JSON body budget | `1` |
 
 Do not commit `.env`. Do not expose these values to the Vite frontend.
+
+**Deployment note:** set `CLAUDE_MODEL`, `CLAUDE_MAX_TOKENS`, and `CLAUDE_ANALYSIS_EFFORT` in the host environment if values are managed outside this repository.
 
 ## Development
 
@@ -49,7 +56,7 @@ npm start
 | Method | Path | Description |
 | --- | --- | --- |
 | `GET` | `/api/health` | Liveness check → `{ "status": "ok" }` |
-| `POST` | `/api/meetings/analyze` | Validate/normalize transcript, analyze with Claude, return ticket draft + validation |
+| `POST` | `/api/meetings/analyze` | Normalize transcript, Haiku pre-validation, Haiku High analysis, business validation, usage/cost/model metadata |
 
 See [docs/api-contract.md](../docs/api-contract.md) for the full request/response contract.
 
@@ -73,7 +80,13 @@ curl -X POST http://localhost:3000/api/meetings/analyze \
 | `npm run dev` | Start with `--watch` |
 | `npm start` | Start without watch |
 | `npm run lint` | ESLint |
-| `npm test` | Node.js built-in test runner |
+| `npm test` | Health + basic analyze smoke tests |
+| `npm run test:unit:validator` | Business validator unit tests |
+| `npm run test:integration:mat01` | MAT-01 mocked integration |
+| `npm run test:integration:regression` | RR-01 regression |
+| `npm run test:integration:prevalidation` | Pre-validation pipeline |
+| `npm run evaluate:analyzer` | Real Claude analyzer benchmark (billable) |
+| `npm run evaluate:haiku-experiment` | Historical Haiku experiment runner (billable) |
 
 ## Testing
 
@@ -81,4 +94,4 @@ curl -X POST http://localhost:3000/api/meetings/analyze \
 npm test
 ```
 
-Tests cover the health endpoint and earlier analyze behavior. Prefer manual curls against the current contract while Claude remains out of scope.
+Prefer the focused integration scripts above for full mocked coverage. Real Anthropic evaluation scripts incur API cost.

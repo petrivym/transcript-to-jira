@@ -1,12 +1,14 @@
 import assert from 'node:assert/strict';
-import { afterEach, describe, it } from 'node:test';
+import { describe, it } from 'node:test';
 
+import { env } from '../../src/config/env.js';
 import { AnalysisSchema } from '../../src/schemas/analysis.schema.js';
 import { request } from '../helpers.js';
 import {
   createEmptyAnalysis,
   createParseResponse,
   createRichAnalysis,
+  withAnalyzePipelineMocks,
   withMockedClaudeParse,
 } from '../helpers/mock-anthropic.js';
 
@@ -14,37 +16,52 @@ const DISTINCTIVE_TRANSCRIPT =
   'MAT01-DISTINCTIVE-MARKER-7f3c9a: John will investigate the login issue by Friday.';
 
 describe('MAT-01 Phase 1 — mocked Claude /analyze integration', () => {
-  afterEach(() => {
-    // Ensure no leftover mock leaks between files when tests share the process.
-  });
-
   it('accepts a valid transcript and forwards the exact text to Claude', async () => {
-    let capturedContent = null;
+    let analysisContent = null;
+    let preValidationContent = null;
 
-    const calls = await withMockedClaudeParse(async (params) => {
-      capturedContent = params.messages?.[0]?.content;
-      return createParseResponse(createEmptyAnalysis(), {
-        usage: { input_tokens: 11, output_tokens: 7 },
-      });
-    }, async () => {
-      const response = await request({
-        method: 'POST',
-        path: '/api/meetings/analyze',
-        body: { transcript: DISTINCTIVE_TRANSCRIPT },
-      });
+    const calls = await withAnalyzePipelineMocks(
+      {
+        preValidation: (params) => {
+          preValidationContent = params.messages?.[0]?.content;
+          return {
+            id: 'msg_prevalidation_mock',
+            type: 'message',
+            role: 'assistant',
+            model: env.CLAUDE_PREVALIDATION_MODEL,
+            stop_reason: 'end_turn',
+            parsed_output: { status: 'valid', reason: null },
+            usage: { input_tokens: 5, output_tokens: 2 },
+          };
+        },
+        analysis: (params) => {
+          analysisContent = params.messages?.[0]?.content;
+          return createParseResponse(createEmptyAnalysis(), {
+            usage: { input_tokens: 11, output_tokens: 7 },
+          });
+        },
+      },
+      async () => {
+        const response = await request({
+          method: 'POST',
+          path: '/api/meetings/analyze',
+          body: { transcript: DISTINCTIVE_TRANSCRIPT },
+        });
 
-      assert.equal(response.status, 200);
-      assert.equal(response.body?.success, true);
-      assert.equal(response.body?.data?.transcript, DISTINCTIVE_TRANSCRIPT);
-      assert.equal(response.body?.data?.source, 'text');
-      assert.equal(
-        response.body?.data?.characterCount,
-        DISTINCTIVE_TRANSCRIPT.length,
-      );
-    });
+        assert.equal(response.status, 200);
+        assert.equal(response.body?.success, true);
+        assert.equal(response.body?.data?.transcript, DISTINCTIVE_TRANSCRIPT);
+        assert.equal(response.body?.data?.source, 'text');
+        assert.equal(
+          response.body?.data?.characterCount,
+          DISTINCTIVE_TRANSCRIPT.length,
+        );
+      },
+    );
 
-    assert.equal(calls.length, 1);
-    assert.equal(capturedContent, DISTINCTIVE_TRANSCRIPT);
+    assert.equal(calls.length, 2);
+    assert.equal(preValidationContent, DISTINCTIVE_TRANSCRIPT);
+    assert.equal(analysisContent, DISTINCTIVE_TRANSCRIPT);
   });
 
   it('rejects empty transcript before calling Claude', async () => {
@@ -82,35 +99,38 @@ describe('MAT-01 Phase 1 — mocked Claude /analyze integration', () => {
   });
 
   it('uses messages.parse with zodOutputFormat(AnalysisSchema) including new fields', async () => {
-    const calls = await withMockedClaudeParse(async () => {
-      return createParseResponse(createRichAnalysis());
-    }, async () => {
-      const response = await request({
-        method: 'POST',
-        path: '/api/meetings/analyze',
-        body: { transcript: DISTINCTIVE_TRANSCRIPT },
-      });
+    const calls = await withAnalyzePipelineMocks(
+      {
+        analysis: createRichAnalysis(),
+      },
+      async () => {
+        const response = await request({
+          method: 'POST',
+          path: '/api/meetings/analyze',
+          body: { transcript: DISTINCTIVE_TRANSCRIPT },
+        });
 
-      assert.equal(response.status, 200);
-    });
+        assert.equal(response.status, 200);
+      },
+    );
 
-    assert.equal(calls.length, 1);
-    const params = calls[0];
-    assert.equal(typeof params.model, 'string');
-    assert.ok(params.system);
-    assert.equal(params.output_config?.format?.type, 'json_schema');
+    assert.equal(calls.length, 2);
+    const analysisCall = calls.find((call) => call.model === env.CLAUDE_MODEL);
+    assert.ok(analysisCall);
+    assert.ok(analysisCall.system);
+    assert.equal(analysisCall.output_config?.format?.type, 'json_schema');
 
     const riskProps =
-      params.output_config.format.schema.properties.risks.items.properties;
+      analysisCall.output_config.format.schema.properties.risks.items
+        .properties;
     const questionProps =
-      params.output_config.format.schema.properties.openQuestions.items
+      analysisCall.output_config.format.schema.properties.openQuestions.items
         .properties;
 
     assert.ok(riskProps.mitigation);
     assert.ok(riskProps.ownerName);
     assert.ok(questionProps.ownerName);
 
-    // Same schema object shape as production AnalysisSchema.
     const schemaCheck = AnalysisSchema.safeParse(createRichAnalysis());
     assert.equal(schemaCheck.success, true);
   });
@@ -118,36 +138,39 @@ describe('MAT-01 Phase 1 — mocked Claude /analyze integration', () => {
   it('returns all four collections with new Risk/OpenQuestion fields preserved', async () => {
     const rich = createRichAnalysis();
 
-    await withMockedClaudeParse(async () => createParseResponse(rich), async () => {
-      const response = await request({
-        method: 'POST',
-        path: '/api/meetings/analyze',
-        body: {
-          transcript:
-            'John: I will investigate the login issue by Friday. Alex: Agreed. SQL Server it is. Sarah: We still do not have access to the payment gateway sandbox. Mike: Who owns the migration runbook?',
-        },
-      });
+    await withAnalyzePipelineMocks(
+      { analysis: rich },
+      async () => {
+        const response = await request({
+          method: 'POST',
+          path: '/api/meetings/analyze',
+          body: {
+            transcript:
+              'John: I will investigate the login issue by Friday. Alex: Agreed. SQL Server it is. Sarah: We still do not have access to the payment gateway sandbox. Mike: Who owns the migration runbook?',
+          },
+        });
 
-      assert.equal(response.status, 200);
-      assert.equal(response.body?.success, true);
+        assert.equal(response.status, 200);
+        assert.equal(response.body?.success, true);
 
-      const analysis = response.body.data.analysis;
-      assert.ok(Array.isArray(analysis.actions));
-      assert.ok(Array.isArray(analysis.decisions));
-      assert.ok(Array.isArray(analysis.risks));
-      assert.ok(Array.isArray(analysis.openQuestions));
+        const analysis = response.body.data.analysis;
+        assert.ok(Array.isArray(analysis.actions));
+        assert.ok(Array.isArray(analysis.decisions));
+        assert.ok(Array.isArray(analysis.risks));
+        assert.ok(Array.isArray(analysis.openQuestions));
 
-      assert.equal(analysis.actions[0].id, 'action-1');
-      assert.equal(analysis.decisions[0].id, 'decision-1');
-      assert.equal(analysis.risks[0].id, 'risk-1');
-      assert.equal(analysis.openQuestions[0].id, 'question-1');
+        assert.equal(analysis.actions[0].id, 'action-1');
+        assert.equal(analysis.decisions[0].id, 'decision-1');
+        assert.equal(analysis.risks[0].id, 'risk-1');
+        assert.equal(analysis.openQuestions[0].id, 'question-1');
 
-      assert.equal(analysis.risks[0].mitigation, 'Escalate to vendor support.');
-      assert.equal(analysis.risks[0].ownerName, 'Sarah');
-      assert.equal(analysis.openQuestions[0].ownerName, 'Mike');
-      assert.deepEqual(analysis.risks[0].relatedActionIds, ['action-1']);
-      assert.deepEqual(analysis.decisions[0].relatedActionIds, []);
-    });
+        assert.equal(analysis.risks[0].mitigation, 'Escalate to vendor support.');
+        assert.equal(analysis.risks[0].ownerName, 'Sarah');
+        assert.equal(analysis.openQuestions[0].ownerName, 'Mike');
+        assert.deepEqual(analysis.risks[0].relatedActionIds, ['action-1']);
+        assert.deepEqual(analysis.decisions[0].relatedActionIds, []);
+      },
+    );
   });
 
   it('accepts nullable fields and empty arrays from structured output', async () => {
@@ -190,8 +213,8 @@ describe('MAT-01 Phase 1 — mocked Claude /analyze integration', () => {
       ],
     };
 
-    await withMockedClaudeParse(
-      async () => createParseResponse(analysis),
+    await withAnalyzePipelineMocks(
+      { analysis },
       async () => {
         const response = await request({
           method: 'POST',
@@ -216,13 +239,14 @@ describe('MAT-01 Phase 1 — mocked Claude /analyze integration', () => {
 
   it('returns validation findings, usage, and cost in the API contract', async () => {
     const analysis = createRichAnalysis();
-    // Force a soft validation warning path by keeping valid evidence substrings.
-    await withMockedClaudeParse(
-      async () =>
-        createParseResponse(analysis, {
-          model: 'claude-mock-test',
-          usage: { input_tokens: 42, output_tokens: 21 },
-        }),
+
+    await withAnalyzePipelineMocks(
+      {
+        preValidationUsage: { input_tokens: 8, output_tokens: 4 },
+        analysis,
+        analysisModel: 'claude-mock-test',
+        analysisUsage: { input_tokens: 42, output_tokens: 21 },
+      },
       async () => {
         const response = await request({
           method: 'POST',
@@ -236,7 +260,7 @@ describe('MAT-01 Phase 1 — mocked Claude /analyze integration', () => {
         assert.equal(response.status, 200);
         assert.equal(response.body.success, true);
 
-        const { validation, usage, cost, analysis: returned } =
+        const { validation, usage, cost, analysis: returned, usageBreakdown } =
           response.body.data;
 
         assert.equal(typeof validation.isValid, 'boolean');
@@ -244,9 +268,10 @@ describe('MAT-01 Phase 1 — mocked Claude /analyze integration', () => {
         assert.ok(Array.isArray(validation.warnings));
 
         assert.equal(usage.model, 'claude-mock-test');
-        assert.equal(usage.inputTokens, 42);
-        assert.equal(usage.outputTokens, 21);
-        assert.equal(typeof usage.totalTokens, 'number');
+        assert.equal(usage.inputTokens, 50);
+        assert.equal(usage.outputTokens, 25);
+        assert.equal(usageBreakdown.preValidation.inputTokens, 8);
+        assert.equal(usageBreakdown.analysis.inputTokens, 42);
 
         assert.equal(cost.currency, 'USD');
         assert.equal(typeof cost.isEstimated, 'boolean');
@@ -255,7 +280,6 @@ describe('MAT-01 Phase 1 — mocked Claude /analyze integration', () => {
           'cost.amount must be number or null',
         );
 
-        // Frontend AnalyzeTranscriptResult compatibility (required keys).
         assert.deepEqual(
           Object.keys(returned).sort(),
           ['actions', 'decisions', 'openQuestions', 'risks'].sort(),
@@ -293,8 +317,8 @@ describe('MAT-01 Phase 1 — mocked Claude /analyze integration', () => {
       openQuestions: [],
     };
 
-    await withMockedClaudeParse(
-      async () => createParseResponse(invalidRelationships),
+    await withAnalyzePipelineMocks(
+      { analysis: invalidRelationships },
       async () => {
         const response = await request({
           method: 'POST',

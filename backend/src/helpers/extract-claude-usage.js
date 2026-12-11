@@ -11,7 +11,25 @@ const toNonNegativeInt = (value) => {
 };
 
 /**
+ * Total prompt input Anthropic bills across uncached + cache write + cache read.
+ *
+ * @param {number} uncachedInputTokens
+ * @param {number} cacheCreationInputTokens
+ * @param {number} cacheReadInputTokens
+ * @returns {number}
+ */
+export const sumTotalInputTokens = (
+  uncachedInputTokens,
+  cacheCreationInputTokens,
+  cacheReadInputTokens,
+) => uncachedInputTokens + cacheCreationInputTokens + cacheReadInputTokens;
+
+/**
  * Normalize Claude `response.usage` into a stable usage object.
+ *
+ * Anthropic `input_tokens` are uncached only. Total input processed is
+ * uncached + cache_creation + cache_read. `output_tokens` already includes
+ * thinking tokens; `thinkingTokens` is observability-only.
  *
  * @param {{
  *   model?: string,
@@ -23,6 +41,9 @@ const toNonNegativeInt = (value) => {
  *     cache_creation?: {
  *       ephemeral_5m_input_tokens?: number,
  *       ephemeral_1h_input_tokens?: number,
+ *     } | null,
+ *     output_tokens_details?: {
+ *       thinking_tokens?: number,
  *     } | null,
  *   },
  * }} response
@@ -43,9 +64,15 @@ export const extractClaudeUsage = (response, fallbackModel) => {
   const cacheCreationEphemeral1hInputTokens = toNonNegativeInt(
     cacheCreation?.ephemeral_1h_input_tokens,
   );
+  const thinkingTokens = toNonNegativeInt(
+    usage.output_tokens_details?.thinking_tokens,
+  );
 
-  const totalInputTokens =
-    uncachedInputTokens + cacheCreationInputTokens + cacheReadInputTokens;
+  const totalInputTokens = sumTotalInputTokens(
+    uncachedInputTokens,
+    cacheCreationInputTokens,
+    cacheReadInputTokens,
+  );
   const totalTokens = totalInputTokens + outputTokens;
 
   return {
@@ -56,6 +83,7 @@ export const extractClaudeUsage = (response, fallbackModel) => {
     inputTokens: totalInputTokens,
     uncachedInputTokens,
     outputTokens,
+    thinkingTokens,
     cacheCreationInputTokens,
     cacheReadInputTokens,
     cacheCreationEphemeral5mInputTokens,

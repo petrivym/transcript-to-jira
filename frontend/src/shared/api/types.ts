@@ -68,16 +68,52 @@ export interface ClaudeUsageStats {
   inputTokens: number;
   uncachedInputTokens: number;
   outputTokens: number;
+  /** Informational subset of outputTokens; not billed separately. */
+  thinkingTokens?: number;
   cacheCreationInputTokens: number;
   cacheReadInputTokens: number;
   totalInputTokens: number;
   totalTokens: number;
 }
 
+export type ClaudeCostStatus = 'complete' | 'incomplete' | 'unavailable';
+
 export interface ClaudeCostEstimate {
   amount: number | null;
   currency: 'USD';
   isEstimated: boolean;
+  /** Present on newer responses; treat missing as complete when amount is set. */
+  status?: ClaudeCostStatus;
+}
+
+export type TranscriptPrevalidationStatus = 'valid' | 'invalid' | 'uncertain';
+
+export interface TranscriptPrevalidationResult {
+  status: TranscriptPrevalidationStatus;
+  reason: string | null;
+}
+
+export interface ClaudeUsageBreakdown {
+  preValidation: ClaudeUsageStats;
+  analysis: ClaudeUsageStats;
+}
+
+export interface ClaudeCostBreakdown {
+  preValidation: ClaudeCostEstimate;
+  analysis: ClaudeCostEstimate;
+}
+
+export type ClaudeStageStatus = 'completed' | 'failed' | 'not_started';
+
+export interface ClaudeStageModelInfo {
+  modelId: string;
+  effort?: string | null;
+  status: ClaudeStageStatus;
+}
+
+export interface ClaudeModelInfo {
+  preValidation: ClaudeStageModelInfo;
+  analysis: ClaudeStageModelInfo;
 }
 
 export interface AnalyzeTranscriptResult {
@@ -86,8 +122,15 @@ export interface AnalyzeTranscriptResult {
   characterCount: number;
   analysis: MeetingAnalysis;
   validation: AnalysisValidation;
+  /** Present on successful analyzes after Haiku pre-validation. */
+  preValidation?: TranscriptPrevalidationResult;
   usage: ClaudeUsageStats;
   cost: ClaudeCostEstimate;
+  /** Per-stage usage; totals remain in `usage` for backward compatibility. */
+  usageBreakdown?: ClaudeUsageBreakdown;
+  costBreakdown?: ClaudeCostBreakdown;
+  /** Actual model IDs / effort used for each AI stage. */
+  modelInfo?: ClaudeModelInfo;
 }
 
 export interface AnalyzeSuccessResponse {
@@ -100,4 +143,20 @@ export interface AnalyzeErrorResponse {
     code?: string;
     message?: string;
   };
+  /**
+   * Optional AI usage from completed stages (Haiku invalid, Sonnet failure
+   * after Haiku, refusal/max_tokens with billable usage, etc.).
+   */
+  usage?: ClaudeUsageStats;
+  cost?: ClaudeCostEstimate;
+  usageBreakdown?: {
+    preValidation: ClaudeUsageStats | null;
+    analysis: ClaudeUsageStats | null;
+  };
+  costBreakdown?: {
+    preValidation: ClaudeCostEstimate | null;
+    analysis: ClaudeCostEstimate | null;
+  };
+  preValidation?: TranscriptPrevalidationResult;
+  modelInfo?: ClaudeModelInfo;
 }

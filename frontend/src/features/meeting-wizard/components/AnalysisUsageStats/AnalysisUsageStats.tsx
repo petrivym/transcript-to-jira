@@ -4,8 +4,8 @@ import type {
   ClaudeUsageStats,
 } from '../../../../shared/api';
 import {
-  formatEstimatedCost,
-  formatTokenCount,
+  buildAnalysisUsageRows,
+  getEstimatedCostCaption,
 } from '../../helpers/formatAnalysisStats';
 
 interface AnalysisUsageStatsProps {
@@ -17,24 +17,8 @@ export const AnalysisUsageStats = ({
   usage,
   cost,
 }: AnalysisUsageStatsProps) => {
-  const rows = [
-    {
-      label: 'Input Tokens',
-      value: formatTokenCount(usage.inputTokens),
-    },
-    {
-      label: 'Output Tokens',
-      value: formatTokenCount(usage.outputTokens),
-    },
-    {
-      label: 'Total Tokens',
-      value: formatTokenCount(usage.totalTokens),
-    },
-    {
-      label: 'Estimated Cost',
-      value: formatEstimatedCost(cost.amount, cost.currency),
-    },
-  ];
+  const rows = buildAnalysisUsageRows(usage, cost);
+  const caption = getEstimatedCostCaption(cost);
 
   return (
     <Paper
@@ -65,13 +49,13 @@ export const AnalysisUsageStats = ({
           </Box>
         ))}
       </Box>
-      {cost.isEstimated && cost.amount != null && (
+      {caption && (
         <Typography
           variant="caption"
           color="text.secondary"
           sx={{ display: 'block', mt: 1.5 }}
         >
-          Estimated API cost based on configured model pricing.
+          {caption}
         </Typography>
       )}
     </Paper>
