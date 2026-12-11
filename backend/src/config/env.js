@@ -9,11 +9,15 @@ const envSchema = z.object({
     .default('development'),
   PORT: z.coerce.number().int().positive().default(3000),
   FRONTEND_ORIGIN: z.string().url(),
-  ANTHROPIC_API_KEY: z
-    .string()
-    .min(1, 'ANTHROPIC_API_KEY is required.'),
+  ANTHROPIC_API_KEY: z.string().min(1, 'ANTHROPIC_API_KEY is required.'),
   CLAUDE_MODEL: z.string().min(1, 'CLAUDE_MODEL is required.'),
-  CLAUDE_MAX_TOKENS: z.coerce.number().int().positive().default(2048),
+  CLAUDE_MAX_TOKENS: z.coerce.number().int().positive().default(8192),
+  TRANSCRIPT_MAX_CHARACTERS: z.coerce
+    .number()
+    .int()
+    .positive()
+    .default(100_000),
+  TRANSCRIPT_MAX_FILE_SIZE_MB: z.coerce.number().positive().default(1),
 });
 
 const parsed = envSchema.safeParse(process.env);
@@ -25,4 +29,11 @@ if (!parsed.success) {
   throw new Error(`Invalid environment configuration: ${details}`);
 }
 
-export const env = parsed.data;
+const transcriptMaxFileSizeBytes = Math.round(
+  parsed.data.TRANSCRIPT_MAX_FILE_SIZE_MB * 1024 * 1024,
+);
+
+export const env = {
+  ...parsed.data,
+  TRANSCRIPT_MAX_FILE_SIZE_BYTES: transcriptMaxFileSizeBytes,
+};

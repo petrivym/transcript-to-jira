@@ -45,7 +45,7 @@ Backend (from `backend/`):
 - `npm test`
 - `npm run lint`
 
-API contract: `docs/api-contract.md`. Backend setup: `backend/README.md`.
+API contract: `docs/api-contract.md`. How the app and AI integration work: `docs/how-it-works.md`. Backend setup: `backend/README.md`.
 
 ## Secrets
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { TRANSCRIPT_WORD_LIMIT } from '../constants/transcript';
+import { TRANSCRIPT_CHAR_LIMIT } from '../constants/transcript';
 import { createEmptyTranscript } from './createEmptyTranscript';
 import { isTranscriptReady } from './isTranscriptReady';
 
@@ -8,7 +8,7 @@ describe('isTranscriptReady', () => {
     expect(isTranscriptReady(createEmptyTranscript())).toBe(false);
   });
 
-  it('returns true for valid manual input within the word limit', () => {
+  it('returns true for valid manual input within the character limit', () => {
     expect(
       isTranscriptReady({
         ...createEmptyTranscript(),
@@ -20,28 +20,26 @@ describe('isTranscriptReady', () => {
     ).toBe(true);
   });
 
-  it('returns false when manual input exceeds the word limit', () => {
-    const words = Array.from(
-      { length: TRANSCRIPT_WORD_LIMIT + 1 },
-      (_, index) => `word${index}`,
-    ).join(' ');
+  it('returns false when manual input exceeds the character limit', () => {
+    const text = 'a'.repeat(TRANSCRIPT_CHAR_LIMIT + 1);
 
     expect(
       isTranscriptReady({
         ...createEmptyTranscript(),
         mode: 'manual-input',
         source: 'manual',
-        manualText: words,
-        content: words,
+        manualText: text,
+        content: text,
       }),
     ).toBe(false);
   });
 
-  it('returns true for a loaded non-empty file without applying the word limit', () => {
+  it('returns true for a loaded .txt file without applying the character limit', () => {
     const words = Array.from(
-      { length: TRANSCRIPT_WORD_LIMIT + 50 },
+      { length: TRANSCRIPT_CHAR_LIMIT + 50 },
       (_, index) => `word${index}`,
     ).join(' ');
+    const file = new File([words], 'long.txt', { type: 'text/plain' });
 
     expect(
       isTranscriptReady({
@@ -49,12 +47,13 @@ describe('isTranscriptReady', () => {
         mode: 'file-loaded',
         source: 'file',
         fileName: 'long.txt',
+        file,
         content: words,
       }),
     ).toBe(true);
   });
 
-  it('returns false for an empty file content', () => {
+  it('returns false for a file source without a File object', () => {
     expect(
       isTranscriptReady({
         ...createEmptyTranscript(),

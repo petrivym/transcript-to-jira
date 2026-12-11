@@ -4,7 +4,9 @@ export type {
   TranscriptSource,
 } from './transcript';
 export type {
+  ActionStatus,
   AnalysisValidation,
-  TicketDraft,
+  EditableActionDraft,
+  MeetingAnalysisDraft,
   TicketPriority,
-} from './ticketDraft';
+} from './meetingDraft';

@@ -16,25 +16,30 @@ Health check for the backend service.
 
 ## POST /api/meetings/analyze
 
-Accept a meeting transcript, normalize it, analyze it with Claude Structured Outputs, and return one Jira ticket draft plus validation metadata.
+Accept a meeting transcript, normalize it, analyze it with Claude Structured Outputs, and return a multi-category meeting analysis plus validation and usage metadata.
+
+Configured limits (defaults; overridable via env):
+
+- `TRANSCRIPT_MAX_CHARACTERS` — default `100000`
+- `TRANSCRIPT_MAX_FILE_SIZE_MB` — default `1` (also used as the JSON body size budget)
 
 ### JSON request (`application/json`)
 
 ```json
 {
-  "transcript": "John will prepare the deployment by Friday. This is a high priority."
+  "transcript": "John: I'll fix the authentication bug by Thursday."
 }
 ```
 
 | Field | Type | Rules |
 | --- | --- | --- |
-| `transcript` | `string` | Required. Must not be empty or whitespace-only. Maximum **300 characters**. Content is otherwise left unchanged (no trim of the stored value). |
+| `transcript` | `string` | Required. Must not be empty or whitespace-only. Maximum length from `TRANSCRIPT_MAX_CHARACTERS`. Content is otherwise left unchanged (no trim of the stored value). |
 
 ### Multipart request (`multipart/form-data`)
 
 | Field | Type | Rules |
 | --- | --- | --- |
-| `file` | file | Exactly one file. Extension must be `.txt` (case-insensitive). UTF-8 text; BOM is stripped if present. Same emptiness and 300-character rules as JSON. Technical max file size: 16 KiB. |
+| `file` | file | Exactly one file. Extension must be `.txt` (case-insensitive). UTF-8 text; BOM is stripped if present. Same emptiness and character rules as JSON. Technical max file size from `TRANSCRIPT_MAX_FILE_SIZE_MB`. |
 
 Unsupported `Content-Type` values return HTTP 415.
 
@@ -44,17 +49,27 @@ Unsupported `Content-Type` values return HTTP 415.
 {
   "success": true,
   "data": {
-    "transcript": "John will prepare the deployment by Friday. This is a high priority.",
+    "transcript": "John: I'll fix the authentication bug by Thursday.",
     "source": "text",
-    "characterCount": 68,
+    "characterCount": 49,
     "analysis": {
-      "summary": "Prepare the deployment",
-      "description": "Prepare the deployment and ensure it is ready for release.",
-      "dueDateText": "Friday",
-      "priority": "High",
-      "evidence": {
-        "quote": "John will prepare the deployment by Friday. This is a high priority."
-      }
+      "actions": [
+        {
+          "summary": "Fix the authentication bug",
+          "description": "Investigate and fix the authentication bug.",
+          "ownerName": "John",
+          "dueDateText": "Thursday",
+          "priority": null,
+          "status": "confirmed",
+          "missingInformation": [],
+          "evidence": {
+            "quote": "John: I'll fix the authentication bug by Thursday."
+          }
+        }
+      ],
+      "decisions": [],
+      "risks": [],
+      "openQuestions": []
     },
     "validation": {
       "isValid": true,
@@ -85,10 +100,10 @@ Unsupported `Content-Type` values return HTTP 415.
 | `data.transcript` | Canonical transcript string. |
 | `data.source` | `"text"` or `"file"`. |
 | `data.characterCount` | `data.transcript.length`. |
-| `data.analysis` | Ticket draft when business validation passes; `null` when evidence validation fails. No owner/assignee fields. |
-| `data.validation.isValid` | `true` only when evidence validation passes. |
-| `data.validation.errors` | Blocking business-validation issues. |
-| `data.validation.warnings` | Non-blocking adjustments (for example unsupported deadline/priority cleared to `null`). |
+| `data.analysis` | Always an object with `actions`, `decisions`, `risks`, and `openQuestions` arrays. Items with invalid evidence are dropped. Unsupported owner/due/priority values are nulled with warnings. |
+| `data.validation.isValid` | `true` when `errors.length === 0`. |
+| `data.validation.errors` | Blocking business-validation issues (for example dropped items with invalid evidence). |
+| `data.validation.warnings` | Non-blocking adjustments (owner/deadline/priority cleared, duplicates folded). |
 | `data.usage` | Token usage from Claude `response.usage`. `inputTokens`/`totalInputTokens` include uncached + cache creation + cache read tokens. |
 | `data.cost` | Estimated USD cost from configured model pricing. `amount` is `null` when pricing is unavailable or cache breakdown is unreliable. |
 
@@ -108,6 +123,7 @@ Unsupported `Content-Type` values return HTTP 415.
 | `VALIDATION_ERROR` | 400 |
 | `UNSUPPORTED_MEDIA_TYPE` | 415 |
 | `PAYLOAD_TOO_LARGE` | 413 |
+| `CLAUDE_CONTEXT_LENGTH` | 413 |
 | `CLAUDE_REFUSAL` | 422 |
 | `CLAUDE_MAX_TOKENS` | 422 |
 | `CLAUDE_API_ERROR` | 429 / 502 |

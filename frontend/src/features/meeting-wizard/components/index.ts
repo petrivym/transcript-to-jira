@@ -1,6 +1,6 @@
 export { AnalysisUsageStats } from './AnalysisUsageStats';
 export { MeetingWizard } from './MeetingWizard';
-export { ReviewTicketStep } from './ReviewTicketStep';
+export { ReviewMeetingStep } from './ReviewMeetingStep';
 export { TranscriptFileUpload } from './TranscriptFileUpload';
 export { TranscriptInput } from './TranscriptInput';
 export { TranscriptStep } from './TranscriptStep';

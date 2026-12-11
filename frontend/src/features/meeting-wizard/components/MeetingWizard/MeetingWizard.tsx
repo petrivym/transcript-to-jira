@@ -7,19 +7,26 @@ import {
   Heading,
   Stack,
 } from '@eleks-ui/components';
-import { ApiError, type ClaudeCostEstimate, type ClaudeUsageStats } from '../../../../shared/api';
+import {
+  ApiError,
+  type ClaudeCostEstimate,
+  type ClaudeUsageStats,
+} from '../../../../shared/api';
 import {
   analyzeTranscriptFile,
   analyzeTranscriptText,
 } from '../../../../shared/services';
 import { WIZARD_STEPS } from '../../constants/transcript';
 import { createEmptyTranscript } from '../../helpers/createEmptyTranscript';
-import { createTicketDraftFromAnalysis } from '../../helpers/createTicketDraft';
-import { isTicketDraftReady } from '../../helpers/isTicketDraftReady';
+import { createMeetingAnalysisDraft } from '../../helpers/createMeetingAnalysisDraft';
+import { isMeetingDraftReady } from '../../helpers/isMeetingDraftReady';
 import { isTranscriptReady } from '../../helpers/isTranscriptReady';
-import type { AnalysisValidation, TicketDraft } from '../../types/ticketDraft';
+import type {
+  AnalysisValidation,
+  MeetingAnalysisDraft,
+} from '../../types/meetingDraft';
 import type { TranscriptData } from '../../types/transcript';
-import { ReviewTicketStep } from '../ReviewTicketStep/ReviewTicketStep';
+import { ReviewMeetingStep } from '../ReviewMeetingStep/ReviewMeetingStep';
 import { TranscriptStep } from '../TranscriptStep/TranscriptStep';
 import { WizardPlaceholder } from '../WizardPlaceholder/WizardPlaceholder';
 import { WizardStepper } from '../WizardStepper/WizardStepper';
@@ -29,7 +36,9 @@ export const MeetingWizard = () => {
   const [transcript, setTranscript] = useState<TranscriptData>(
     createEmptyTranscript,
   );
-  const [ticketDraft, setTicketDraft] = useState<TicketDraft | null>(null);
+  const [meetingDraft, setMeetingDraft] = useState<MeetingAnalysisDraft | null>(
+    null,
+  );
   const [analysisValidation, setAnalysisValidation] =
     useState<AnalysisValidation | null>(null);
   const [analysisUsage, setAnalysisUsage] = useState<ClaudeUsageStats | null>(
@@ -42,10 +51,9 @@ export const MeetingWizard = () => {
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [showFieldErrors, setShowFieldErrors] = useState(false);
 
-  const canGoNextFromStep0 =
-    isTranscriptReady(transcript) && !isSubmitting;
-  const canGoNextFromStep1 = isTicketDraftReady(
-    ticketDraft,
+  const canGoNextFromStep0 = isTranscriptReady(transcript) && !isSubmitting;
+  const canGoNextFromStep1 = isMeetingDraftReady(
+    meetingDraft,
     analysisValidation,
   );
 
@@ -87,7 +95,7 @@ export const MeetingWizard = () => {
         ...prev,
         content: result.transcript,
       }));
-      setTicketDraft(createTicketDraftFromAnalysis(result.analysis));
+      setMeetingDraft(createMeetingAnalysisDraft(result.analysis));
       setAnalysisValidation(result.validation);
       setAnalysisUsage(result.usage);
       setAnalysisCost(result.cost);
@@ -141,17 +149,17 @@ export const MeetingWizard = () => {
           />
         )}
         {activeStep === 1 &&
-          ticketDraft &&
+          meetingDraft &&
           analysisValidation &&
           analysisUsage &&
           analysisCost && (
-            <ReviewTicketStep
-              draft={ticketDraft}
+            <ReviewMeetingStep
+              draft={meetingDraft}
               validation={analysisValidation}
               usage={analysisUsage}
               cost={analysisCost}
               showFieldErrors={showFieldErrors}
-              onChange={setTicketDraft}
+              onChange={setMeetingDraft}
             />
           )}
         {activeStep === 2 && <WizardPlaceholder title="Export results" />}

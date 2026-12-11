@@ -1,15 +1,32 @@
 /**
- * Business validation for Claude analysis results.
- *
- * Owner/assignee validation is intentionally deferred: AnalysisSchema does not
- * include owner or assigneeName fields, and this project must not invent assignees.
+ * Business validation for multi-category Claude meeting analysis.
+ * Deterministic grounding checks only — no Jira lookup and no second LLM call.
  */
+
+/** Validation finding codes (embedded in error/warning message strings). */
+export const ANALYSIS_VALIDATION_CODES = {
+  MISSING_ITEM_ID: "MISSING_ITEM_ID",
+  DUPLICATE_ITEM_ID: "DUPLICATE_ITEM_ID",
+  INVALID_RELATED_ACTION_IDS: "INVALID_RELATED_ACTION_IDS",
+  UNKNOWN_RELATED_ACTION_ID: "UNKNOWN_RELATED_ACTION_ID",
+  INVALID_EVIDENCE: "INVALID_EVIDENCE",
+  RELATIONSHIP_REMAPPED: "RELATIONSHIP_REMAPPED",
+  RELATIONSHIP_DROPPED_EVIDENCE: "RELATIONSHIP_DROPPED_EVIDENCE",
+  RELATIONSHIP_DROPPED_UNAVAILABLE: "RELATIONSHIP_DROPPED_UNAVAILABLE",
+};
+
+/**
+ * @param {string} code
+ * @param {string} message
+ * @returns {string}
+ */
+const formatFinding = (code, message) => `[${code}] ${message}`;
 
 /**
  * @param {string} value
  * @returns {string}
  */
-const normalizeUnicode = (value) => value.normalize('NFC');
+const normalizeUnicode = (value) => value.normalize("NFC");
 
 /**
  * @param {string} haystack
@@ -18,6 +35,13 @@ const normalizeUnicode = (value) => value.normalize('NFC');
  */
 const includesExact = (haystack, needle) =>
   normalizeUnicode(haystack).includes(normalizeUnicode(needle));
+
+/**
+ * @param {string} value
+ * @returns {string}
+ */
+const normalizeForCompare = (value) =>
+  normalizeUnicode(value).trim().toLowerCase().replace(/\s+/g, " ");
 
 /**
  * @param {string | null} priority
@@ -33,13 +57,13 @@ const isPrioritySupported = (priority, transcript, quote) => {
   const source = `${transcript}\n${quote}`.toLowerCase();
 
   switch (priority) {
-    case 'Highest':
+    case "Highest":
       return /\b(highest|critical|urgent|blocker)\b/.test(source);
-    case 'High':
+    case "High":
       return /\b(high(\s+priority)?|highest|critical|urgent)\b/.test(source);
-    case 'Medium':
+    case "Medium":
       return /\b(medium(\s+priority)?|moderate)\b/.test(source);
-    case 'Low':
+    case "Low":
       return /\b(low(\s+priority)?|minor)\b/.test(source);
     default:
       return false;
@@ -47,93 +71,590 @@ const isPrioritySupported = (priority, transcript, quote) => {
 };
 
 /**
- * @typedef {{
- *   summary: string,
- *   description: string,
- *   dueDateText: string | null,
- *   priority: 'Highest' | 'High' | 'Medium' | 'Low' | null,
- *   evidence: { quote: string },
- * }} Analysis
+ * @param {string} quote
+ * @returns {boolean}
  */
+const hasValidEvidenceQuote = (quote) =>
+  typeof quote === "string" && quote.trim().length > 0;
+
+/**
+ * @param {unknown} id
+ * @returns {id is string}
+ */
+const isValidItemId = (id) => typeof id === "string" && id.trim().length > 0;
+
+/**
+ * Commitment / assignment cues near an owner name in evidence or transcript.
+ * @param {string} ownerName
+ * @param {string} source
+ * @returns {boolean}
+ */
+const hasOwnershipCommitmentCue = (ownerName, source) => {
+  const escaped = ownerName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const patterns = [
+    new RegExp(
+      `\\b${escaped}\\b\\s*[:,]?\\s*(please\\s+)?(will|can|should|must|needs?\\s+to)\\b`,
+      "i",
+    ),
+    new RegExp(
+      `\\b(please\\s+)?(ask\\s+)?${escaped}\\b\\s+(to|please)\\b`,
+      "i",
+    ),
+    new RegExp(`\\b${escaped}\\b\\s+will\\b`, "i"),
+    new RegExp(`^\\s*${escaped}\\s*:`, "im"),
+  ];
+
+  return patterns.some((pattern) => pattern.test(source));
+};
+
+/**
+ * First-person commitment with speaker label matching ownerName.
+ * @param {string} ownerName
+ * @param {string} source
+ * @returns {boolean}
+ */
+const hasSpeakerFirstPersonCommitment = (ownerName, source) => {
+  const escaped = ownerName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const speakerCommitment = new RegExp(
+    `^\\s*${escaped}\\s*:.*\\b(I(?:'ll| will| can| am going to)|I'll)\\b`,
+    "im",
+  );
+  return speakerCommitment.test(source);
+};
+
+/**
+ * @param {string | null} ownerName
+ * @param {string} transcript
+ * @param {string} quote
+ * @returns {{ ownerName: string | null, warning: string | null }}
+ */
+const validateOwnerName = (ownerName, transcript, quote) => {
+  if (ownerName == null) {
+    return { ownerName: null, warning: null };
+  }
+
+  if (typeof ownerName !== "string" || ownerName.trim().length === 0) {
+    return {
+      ownerName: null,
+      warning: "Owner was cleared because it was empty.",
+    };
+  }
+
+  const trimmedOwner = ownerName.trim();
+  if (!includesExact(transcript, trimmedOwner)) {
+    return {
+      ownerName: null,
+      warning: `Owner "${trimmedOwner}" was cleared because the name does not appear in the transcript.`,
+    };
+  }
+
+  const evidenceSource =
+    typeof quote === "string" && quote.trim().length > 0 ? quote : "";
+  const combined = `${transcript}\n${evidenceSource}`;
+
+  const supported =
+    hasOwnershipCommitmentCue(trimmedOwner, evidenceSource) ||
+    hasSpeakerFirstPersonCommitment(trimmedOwner, evidenceSource) ||
+    hasOwnershipCommitmentCue(trimmedOwner, combined) ||
+    hasSpeakerFirstPersonCommitment(trimmedOwner, combined);
+
+  if (!supported) {
+    return {
+      ownerName: null,
+      warning: `Owner "${trimmedOwner}" was cleared because ownership is not supported by commitment or assignment cues.`,
+    };
+  }
+
+  return { ownerName: trimmedOwner, warning: null };
+};
+
+/**
+ * @param {string | null} dueDateText
+ * @param {string} transcript
+ * @param {string} quote
+ * @returns {{ dueDateText: string | null, warning: string | null }}
+ */
+const validateDueDateText = (dueDateText, transcript, quote) => {
+  if (dueDateText == null) {
+    return { dueDateText: null, warning: null };
+  }
+
+  if (typeof dueDateText !== "string" || dueDateText.trim().length === 0) {
+    return {
+      dueDateText: null,
+      warning: "Deadline was cleared because it was empty.",
+    };
+  }
+
+  if (!includesExact(transcript, dueDateText)) {
+    return {
+      dueDateText: null,
+      warning:
+        "Deadline was cleared because it is not supported by the transcript.",
+    };
+  }
+
+  if (
+    typeof quote === "string" &&
+    quote.trim().length > 0 &&
+    !includesExact(quote, dueDateText)
+  ) {
+    return {
+      dueDateText: null,
+      warning:
+        "Deadline was cleared because it does not appear in the evidence quote.",
+    };
+  }
+
+  return { dueDateText, warning: null };
+};
+
+/**
+ * Deduplicate actions by normalized summary + owner, mapping removed IDs to retained IDs.
+ *
+ * @param {Array<{ id: string, summary: string, ownerName: string | null }>} actions
+ * @returns {{
+ *   actions: typeof actions,
+ *   remappedIds: Map<string, string>,
+ * }}
+ */
+const dedupeActionsWithRemap = (actions) => {
+  /** @type {Map<string, { id: string, summary: string, ownerName: string | null }>} */
+  const retainedByKey = new Map();
+  /** @type {typeof actions} */
+  const result = [];
+  /** @type {Map<string, string>} */
+  const remappedIds = new Map();
+
+  for (const action of actions) {
+    const key = `${normalizeForCompare(action.summary)}::${normalizeForCompare(action.ownerName ?? "")}`;
+    const retained = retainedByKey.get(key);
+
+    if (retained) {
+      remappedIds.set(action.id, retained.id);
+      continue;
+    }
+
+    retainedByKey.set(key, action);
+    result.push(action);
+  }
+
+  return { actions: result, remappedIds };
+};
+
+/**
+ * @param {Array<Record<string, unknown>>} items
+ * @param {string} categoryLabel
+ * @param {string[]} errors
+ * @returns {Set<string>}
+ */
+const collectUniqueIdsOrReport = (items, categoryLabel, errors) => {
+  /** @type {Set<string>} */
+  const seen = new Set();
+  /** @type {Set<string>} */
+  const duplicates = new Set();
+
+  for (const [index, item] of items.entries()) {
+    if (!isValidItemId(item.id)) {
+      errors.push(
+        formatFinding(
+          ANALYSIS_VALIDATION_CODES.MISSING_ITEM_ID,
+          `${categoryLabel} ${index + 1} is missing a valid non-empty id.`,
+        ),
+      );
+      continue;
+    }
+
+    const id = item.id.trim();
+    if (seen.has(id)) {
+      duplicates.add(id);
+    } else {
+      seen.add(id);
+    }
+  }
+
+  for (const id of duplicates) {
+    errors.push(
+      formatFinding(
+        ANALYSIS_VALIDATION_CODES.DUPLICATE_ITEM_ID,
+        `${categoryLabel} id "${id}" is duplicated within its category.`,
+      ),
+    );
+  }
+
+  return seen;
+};
+
+/**
+ * @param {unknown} relatedActionIds
+ * @param {string} categoryLabel
+ * @param {string} itemIdOrIndex
+ * @param {string[]} errors
+ * @returns {string[] | null}
+ */
+const requireRelatedActionIds = (
+  relatedActionIds,
+  categoryLabel,
+  itemIdOrIndex,
+  errors,
+) => {
+  if (!Array.isArray(relatedActionIds)) {
+    errors.push(
+      formatFinding(
+        ANALYSIS_VALIDATION_CODES.INVALID_RELATED_ACTION_IDS,
+        `${categoryLabel} ${itemIdOrIndex} has missing or invalid relatedActionIds (expected an array; empty [] is valid for meeting-level items).`,
+      ),
+    );
+    return null;
+  }
+
+  return relatedActionIds.map((value) => String(value));
+};
+
+/**
+ * Apply duplicate remapping, drop evidence-rejected refs, and flag unknown IDs.
+ *
+ * @param {string[]} relatedActionIds
+ * @param {{
+ *   categoryLabel: string,
+ *   itemId: string,
+ *   remappedIds: Map<string, string>,
+ *   evidenceRejectedActionIds: Set<string>,
+ *   originalActionIds: Set<string>,
+ *   survivingActionIds: Set<string>,
+ *   actionIdsAreUnique: boolean,
+ *   errors: string[],
+ *   warnings: string[],
+ * }} ctx
+ * @returns {string[]}
+ */
+const resolveRelatedActionIds = (relatedActionIds, ctx) => {
+  const {
+    categoryLabel,
+    itemId,
+    remappedIds,
+    evidenceRejectedActionIds,
+    originalActionIds,
+    survivingActionIds,
+    actionIdsAreUnique,
+    errors,
+    warnings,
+  } = ctx;
+
+  /** @type {string[]} */
+  let resolved = [];
+
+  for (const relatedId of relatedActionIds) {
+    if (actionIdsAreUnique && remappedIds.has(relatedId)) {
+      const retainedId = remappedIds.get(relatedId);
+      resolved.push(retainedId);
+      warnings.push(
+        formatFinding(
+          ANALYSIS_VALIDATION_CODES.RELATIONSHIP_REMAPPED,
+          `${categoryLabel} "${itemId}" relationship remapped from "${relatedId}" to "${retainedId}" because of Action Item deduplication.`,
+        ),
+      );
+      continue;
+    }
+
+    resolved.push(relatedId);
+  }
+
+  // Deduplicate after remapping while preserving order.
+  resolved = [...new Set(resolved)];
+
+  /** @type {string[]} */
+  const afterEvidenceFilter = [];
+  for (const relatedId of resolved) {
+    if (evidenceRejectedActionIds.has(relatedId)) {
+      warnings.push(
+        formatFinding(
+          ANALYSIS_VALIDATION_CODES.RELATIONSHIP_DROPPED_EVIDENCE,
+          `${categoryLabel} "${itemId}" relationship to "${relatedId}" was removed because that Action Item was rejected by evidence validation.`,
+        ),
+      );
+      continue;
+    }
+    afterEvidenceFilter.push(relatedId);
+  }
+
+  /** @type {string[]} */
+  const survivingRelated = [];
+  for (const relatedId of afterEvidenceFilter) {
+    if (!originalActionIds.has(relatedId)) {
+      // Hard error: never existed in the Analyzer action collection.
+      // Exclude from normalized payload (not silently treated as meeting-level).
+      errors.push(
+        formatFinding(
+          ANALYSIS_VALIDATION_CODES.UNKNOWN_RELATED_ACTION_ID,
+          `${categoryLabel} "${itemId}" references nonexistent Action Item id "${relatedId}".`,
+        ),
+      );
+      continue;
+    }
+
+    if (!survivingActionIds.has(relatedId)) {
+      // Present originally and not evidence-rejected, but not in the final action
+      // list (e.g. deduped while remapping was skipped due to ambiguous duplicate IDs).
+      warnings.push(
+        formatFinding(
+          ANALYSIS_VALIDATION_CODES.RELATIONSHIP_DROPPED_UNAVAILABLE,
+          `${categoryLabel} "${itemId}" relationship to "${relatedId}" was removed because that Action Item is not present after validation.`,
+        ),
+      );
+      continue;
+    }
+
+    survivingRelated.push(relatedId);
+  }
+
+  return survivingRelated;
+};
 
 /**
  * @param {string} transcript
- * @param {Analysis} analysis
+ * @param {{
+ *   actions: Array<Record<string, unknown>>,
+ *   decisions: Array<Record<string, unknown>>,
+ *   risks: Array<Record<string, unknown>>,
+ *   openQuestions: Array<Record<string, unknown>>,
+ * }} analysis
  * @returns {{
  *   isValid: boolean,
  *   errors: string[],
  *   warnings: string[],
- *   analysis: Analysis | null,
+ *   analysis: {
+ *     actions: Array<Record<string, unknown>>,
+ *     decisions: Array<Record<string, unknown>>,
+ *     risks: Array<Record<string, unknown>>,
+ *     openQuestions: Array<Record<string, unknown>>,
+ *   },
  * }}
  */
 export const validateAnalysisBusinessRules = (transcript, analysis) => {
   const errors = [];
   const warnings = [];
 
-  const quote = analysis.evidence?.quote;
-  if (typeof quote !== 'string' || quote.trim().length === 0) {
-    errors.push('Evidence quote must be a non-empty string.');
-  } else if (!includesExact(transcript, quote)) {
-    errors.push(
-      'Evidence quote must be an exact substring of the original transcript.',
+  // Work from shallow copies of collections so the original analysis object is not mutated.
+  const sourceActions = [...(analysis.actions ?? [])];
+  const sourceDecisions = [...(analysis.decisions ?? [])];
+  const sourceRisks = [...(analysis.risks ?? [])];
+  const sourceOpenQuestions = [...(analysis.openQuestions ?? [])];
+
+  // 1. Validate IDs and uniqueness within each category.
+  const actionIds = collectUniqueIdsOrReport(
+    sourceActions,
+    "Action item",
+    errors,
+  );
+  collectUniqueIdsOrReport(sourceDecisions, "Decision", errors);
+  collectUniqueIdsOrReport(sourceRisks, "Risk", errors);
+  collectUniqueIdsOrReport(sourceOpenQuestions, "Open question", errors);
+
+  const actionIdsAreUnique = !errors.some((message) =>
+    message.startsWith(
+      `[${ANALYSIS_VALIDATION_CODES.DUPLICATE_ITEM_ID}] Action item`,
+    ),
+  );
+
+  // 2. Record original Action Item IDs (valid ones only).
+  const originalActionIds = new Set(actionIds);
+
+  // 3–4. Validate Action Item evidence; track evidence-rejected IDs.
+  /** @type {Set<string>} */
+  const evidenceRejectedActionIds = new Set();
+  /** @type {Array<Record<string, unknown>>} */
+  const validatedActions = [];
+
+  for (const [index, action] of sourceActions.entries()) {
+    const itemLabel = isValidItemId(action.id)
+      ? `"${action.id}"`
+      : String(index + 1);
+
+    if (!isValidItemId(action.id)) {
+      // ID error already recorded; do not invent an id or include the item.
+      continue;
+    }
+
+    const actionId = action.id.trim();
+    const quote = action.evidence?.quote;
+
+    if (!hasValidEvidenceQuote(quote) || !includesExact(transcript, quote)) {
+      evidenceRejectedActionIds.add(actionId);
+      errors.push(
+        formatFinding(
+          ANALYSIS_VALIDATION_CODES.INVALID_EVIDENCE,
+          `Action item ${itemLabel} was dropped because its evidence quote is missing or not an exact transcript substring.`,
+        ),
+      );
+      continue;
+    }
+
+    const ownerResult = validateOwnerName(action.ownerName, transcript, quote);
+    if (ownerResult.warning) {
+      warnings.push(`Action item ${itemLabel}: ${ownerResult.warning}`);
+    }
+
+    const dueResult = validateDueDateText(
+      action.dueDateText,
+      transcript,
+      quote,
+    );
+    if (dueResult.warning) {
+      warnings.push(`Action item ${itemLabel}: ${dueResult.warning}`);
+    }
+
+    let priority = action.priority;
+    if (priority != null && !isPrioritySupported(priority, transcript, quote)) {
+      priority = null;
+      warnings.push(
+        `Action item ${itemLabel}: Priority was cleared because it is not explicitly supported by the transcript.`,
+      );
+    }
+
+    validatedActions.push({
+      id: actionId,
+      summary: action.summary,
+      description: action.description,
+      ownerName: ownerResult.ownerName,
+      dueDateText: dueResult.dueDateText,
+      priority,
+      status: action.status,
+      missingInformation: Array.isArray(action.missingInformation)
+        ? action.missingInformation
+        : [],
+      evidence: { quote },
+    });
+  }
+
+  // 5–6. Deduplicate remaining actions and build removed -> retained remap.
+  const { actions, remappedIds } = dedupeActionsWithRemap(validatedActions);
+  if (remappedIds.size > 0) {
+    warnings.push(
+      "Duplicate action items with the same summary and owner were folded together.",
     );
   }
 
-  let dueDateText = analysis.dueDateText;
-  if (dueDateText != null) {
-    if (typeof dueDateText !== 'string' || dueDateText.trim().length === 0) {
-      dueDateText = null;
-      warnings.push('Deadline was cleared because it was empty.');
-    } else if (!includesExact(transcript, dueDateText)) {
-      dueDateText = null;
-      warnings.push(
-        'Deadline was cleared because it is not supported by the transcript.',
-      );
-    } else if (
-      typeof quote === 'string' &&
-      quote.trim().length > 0 &&
-      !includesExact(quote, dueDateText)
-    ) {
-      dueDateText = null;
-      warnings.push(
-        'Deadline was cleared because it does not appear in the evidence quote.',
-      );
-    }
-  }
+  // When action IDs are not unique, remapping is ambiguous — do not remap.
+  const effectiveRemappedIds = actionIdsAreUnique ? remappedIds : new Map();
+  const survivingActionIds = new Set(actions.map((action) => action.id));
 
-  let priority = analysis.priority;
-  if (priority != null) {
-    const quoteForPriority =
-      typeof quote === 'string' && quote.trim().length > 0 ? quote : '';
-    if (!isPrioritySupported(priority, transcript, quoteForPriority)) {
-      priority = null;
-      warnings.push(
-        'Priority was cleared because it is not explicitly supported by the transcript.',
-      );
-    }
-  }
+  /**
+   * @param {Array<Record<string, unknown>>} items
+   * @param {string} categoryLabel
+   * @param {(item: Record<string, unknown>, relatedActionIds: string[]) => Record<string, unknown>} buildItem
+   * @returns {Array<Record<string, unknown>>}
+   */
+  const processRelatedCollection = (items, categoryLabel, buildItem) => {
+    /** @type {Array<Record<string, unknown>>} */
+    const result = [];
 
-  if (errors.length > 0) {
-    return {
-      isValid: false,
-      errors,
-      warnings,
-      analysis: null,
-    };
-  }
+    for (const [index, item] of items.entries()) {
+      const itemIdOrIndex = isValidItemId(item.id)
+        ? `"${item.id}"`
+        : String(index + 1);
+
+      if (!isValidItemId(item.id)) {
+        continue;
+      }
+
+      const itemId = item.id.trim();
+      const quote = item.evidence?.quote;
+
+      if (!hasValidEvidenceQuote(quote) || !includesExact(transcript, quote)) {
+        errors.push(
+          formatFinding(
+            ANALYSIS_VALIDATION_CODES.INVALID_EVIDENCE,
+            `${categoryLabel} ${itemIdOrIndex} was dropped because its evidence quote is missing or not an exact transcript substring.`,
+          ),
+        );
+        continue;
+      }
+
+      const relatedActionIds = requireRelatedActionIds(
+        item.relatedActionIds,
+        categoryLabel,
+        itemIdOrIndex,
+        errors,
+      );
+
+      if (relatedActionIds == null) {
+        // Malformed relationship field — hard error, do not invent [].
+        continue;
+      }
+
+      // 7–9. Remap duplicates, drop evidence-rejected refs, flag unknown IDs.
+      const resolvedRelatedActionIds = resolveRelatedActionIds(
+        relatedActionIds,
+        {
+          categoryLabel,
+          itemId,
+          remappedIds: effectiveRemappedIds,
+          evidenceRejectedActionIds,
+          originalActionIds,
+          survivingActionIds,
+          actionIdsAreUnique,
+          errors,
+          warnings,
+        },
+      );
+
+      result.push(buildItem(item, resolvedRelatedActionIds));
+    }
+
+    return result;
+  };
+
+  const decisions = processRelatedCollection(
+    sourceDecisions,
+    "Decision",
+    (item, relatedActionIds) => ({
+      id: item.id.trim(),
+      summary: item.summary,
+      description: item.description,
+      context: item.context ?? null,
+      relatedActionIds,
+      evidence: { quote: item.evidence.quote },
+    }),
+  );
+
+  const risks = processRelatedCollection(
+    sourceRisks,
+    "Risk",
+    (item, relatedActionIds) => ({
+      id: item.id.trim(),
+      description: item.description,
+      impact: item.impact ?? null,
+      relatedActionIds,
+      evidence: { quote: item.evidence.quote },
+    }),
+  );
+
+  const openQuestions = processRelatedCollection(
+    sourceOpenQuestions,
+    "Open question",
+    (item, relatedActionIds) => ({
+      id: item.id.trim(),
+      question: item.question,
+      context: item.context ?? null,
+      relatedActionSummary: item.relatedActionSummary ?? null,
+      relatedActionIds,
+      evidence: { quote: item.evidence.quote },
+    }),
+  );
+
+  // Final actions should only keep relationships that still exist after evidence + dedupe.
+  // (Actions themselves do not carry relatedActionIds.)
 
   return {
-    isValid: true,
+    isValid: errors.length === 0,
     errors,
     warnings,
     analysis: {
-      summary: analysis.summary,
-      description: analysis.description,
-      dueDateText,
-      priority,
-      evidence: {
-        quote,
-      },
+      actions,
+      decisions,
+      risks,
+      openQuestions,
     },
   };
 };

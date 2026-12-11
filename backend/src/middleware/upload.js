@@ -1,11 +1,11 @@
-import multer from 'multer';
+import multer from "multer";
 
-const MAX_FILE_SIZE_BYTES = 16 * 1024;
+import { TRANSCRIPT_MAX_FILE_SIZE_BYTES } from "../constants/transcript.js";
 
 export const uploadTranscriptFile = multer({
   storage: multer.memoryStorage(),
   limits: {
-    fileSize: MAX_FILE_SIZE_BYTES,
+    fileSize: TRANSCRIPT_MAX_FILE_SIZE_BYTES,
     files: 1,
   },
-}).single('file');
+}).single("file");

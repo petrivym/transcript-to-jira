@@ -7,6 +7,7 @@ import type {
   AnalyzeErrorResponse,
   AnalyzeSuccessResponse,
   AnalyzeTranscriptResult,
+  MeetingAnalysis,
 } from './types';
 
 export const parseApiError = async (response: Response): Promise<ApiError> => {
@@ -28,6 +29,20 @@ export const parseApiError = async (response: Response): Promise<ApiError> => {
   return new ApiError(response.status, code, message);
 };
 
+const isMeetingAnalysis = (value: unknown): value is MeetingAnalysis => {
+  if (value == null || typeof value !== 'object') {
+    return false;
+  }
+
+  const analysis = value as MeetingAnalysis;
+  return (
+    Array.isArray(analysis.actions) &&
+    Array.isArray(analysis.decisions) &&
+    Array.isArray(analysis.risks) &&
+    Array.isArray(analysis.openQuestions)
+  );
+};
+
 export const parseAnalyzeSuccess = async (
   response: Response,
 ): Promise<AnalyzeTranscriptResult> => {
@@ -38,7 +53,8 @@ export const parseAnalyzeSuccess = async (
     !body.data?.transcript ||
     !body.data.validation ||
     !body.data.usage ||
-    !body.data.cost
+    !body.data.cost ||
+    !isMeetingAnalysis(body.data.analysis)
   ) {
     throw new ApiError(
       response.status,

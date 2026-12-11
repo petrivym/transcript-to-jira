@@ -1,14 +1,58 @@
 export type TicketPriority = 'Highest' | 'High' | 'Medium' | 'Low';
 
-export interface TicketAnalysis {
+export type ActionStatus = 'confirmed' | 'candidate';
+
+export interface EvidenceQuote {
+  quote: string;
+}
+
+export interface MeetingAction {
+  id: string;
   summary: string;
   description: string;
+  ownerName: string | null;
   dueDateText: string | null;
   priority: TicketPriority | null;
-  evidence: {
-    quote: string;
-  };
+  status: ActionStatus;
+  missingInformation: string[];
+  evidence: EvidenceQuote;
 }
+
+export interface MeetingDecision {
+  id: string;
+  summary: string;
+  description: string;
+  context: string | null;
+  relatedActionIds: string[];
+  evidence: EvidenceQuote;
+}
+
+export interface MeetingRisk {
+  id: string;
+  description: string;
+  impact: string | null;
+  relatedActionIds: string[];
+  evidence: EvidenceQuote;
+}
+
+export interface MeetingOpenQuestion {
+  id: string;
+  question: string;
+  context: string | null;
+  relatedActionSummary: string | null;
+  relatedActionIds: string[];
+  evidence: EvidenceQuote;
+}
+
+export interface MeetingAnalysis {
+  actions: MeetingAction[];
+  decisions: MeetingDecision[];
+  risks: MeetingRisk[];
+  openQuestions: MeetingOpenQuestion[];
+}
+
+/** @deprecated Use MeetingAnalysis. Kept temporarily for migration clarity. */
+export type TicketAnalysis = MeetingAnalysis;
 
 export interface AnalysisValidation {
   isValid: boolean;
@@ -37,7 +81,7 @@ export interface AnalyzeTranscriptResult {
   transcript: string;
   source: 'text' | 'file';
   characterCount: number;
-  analysis: TicketAnalysis | null;
+  analysis: MeetingAnalysis;
   validation: AnalysisValidation;
   usage: ClaudeUsageStats;
   cost: ClaudeCostEstimate;

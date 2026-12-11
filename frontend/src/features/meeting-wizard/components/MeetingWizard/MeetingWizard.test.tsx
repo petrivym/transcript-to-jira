@@ -1,7 +1,8 @@
-import { screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it } from 'vitest';
-import { TRANSCRIPT_WORD_LIMIT } from '../../constants/transcript';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { TRANSCRIPT_MAX_FILE_SIZE_BYTES } from '../../../../shared/constants/transcript';
+import { TRANSCRIPT_CHAR_LIMIT } from '../../constants/transcript';
 import { renderWithProviders } from '../../../../test/renderWithProviders';
 import { MeetingWizard } from './MeetingWizard';
 
@@ -19,7 +20,73 @@ const getFileInput = () => {
   return input;
 };
 
+const mockAnalyzeSuccess = () => {
+  vi.stubGlobal(
+    'fetch',
+    vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => ({
+        success: true,
+        data: {
+          transcript: 'Action items from standup',
+          source: 'text',
+          characterCount: 25,
+          analysis: {
+            actions: [
+              {
+                summary: 'Follow up on standup items',
+                description: 'Capture and track standup action items.',
+                ownerName: null,
+                dueDateText: null,
+                priority: null,
+                status: 'candidate',
+                missingInformation: ['owner'],
+                evidence: {
+                  quote: 'Action items from standup',
+                },
+              },
+            ],
+            decisions: [],
+            risks: [],
+            openQuestions: [],
+          },
+          validation: {
+            isValid: true,
+            errors: [],
+            warnings: [],
+          },
+          usage: {
+            model: 'claude-sonnet-5-5',
+            inputTokens: 10,
+            uncachedInputTokens: 10,
+            outputTokens: 5,
+            cacheCreationInputTokens: 0,
+            cacheReadInputTokens: 0,
+            totalInputTokens: 10,
+            totalTokens: 15,
+          },
+          cost: {
+            amount: 0.001,
+            currency: 'USD',
+            isEstimated: true,
+          },
+        },
+      }),
+    }),
+  );
+};
+
 describe('MeetingWizard', () => {
+  beforeEach(() => {
+    mockAnalyzeSuccess();
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
   it('keeps Next disabled until valid manual transcript is entered', async () => {
     const user = userEvent.setup();
     renderWithProviders(<MeetingWizard />);
@@ -28,39 +95,57 @@ describe('MeetingWizard', () => {
 
     await user.type(getTranscriptField(), 'Kickoff meeting notes');
 
-    expect(screen.getByText(/3 \/ 300 words/i)).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        new RegExp(`21\\s*/\\s*${TRANSCRIPT_CHAR_LIMIT}\\s*characters`, 'i'),
+      ),
+    ).toBeInTheDocument();
     expect(getNextButton()).toBeEnabled();
   });
 
-  it('shows inline validation when manual input exceeds 300 words', async () => {
-    const user = userEvent.setup();
+  it('caps manual input at the configured character limit', () => {
     renderWithProviders(<MeetingWizard />);
 
-    const oversized = Array.from(
-      { length: TRANSCRIPT_WORD_LIMIT + 1 },
-      (_, index) => `w${index}`,
-    ).join(' ');
+    const oversized = 'a'.repeat(TRANSCRIPT_CHAR_LIMIT + 25);
+    fireEvent.change(getTranscriptField(), {
+      target: { value: oversized },
+    });
 
-    await user.click(getTranscriptField());
-    await user.paste(oversized);
-
-    expect(screen.getByText(/maximum 300 words allowed/i)).toBeInTheDocument();
-    expect(getNextButton()).toBeDisabled();
+    expect(getTranscriptField()).toHaveValue('a'.repeat(TRANSCRIPT_CHAR_LIMIT));
+    expect(
+      screen.getByText(
+        new RegExp(
+          `${TRANSCRIPT_CHAR_LIMIT}\\s*/\\s*${TRANSCRIPT_CHAR_LIMIT}\\s*characters`,
+          'i',
+        ),
+      ),
+    ).toBeInTheDocument();
+    expect(getNextButton()).toBeEnabled();
   });
 
-  it('navigates to the Review outcomes placeholder and back', async () => {
+  it('navigates to Meeting Analysis after analyze and then to Export', async () => {
     const user = userEvent.setup();
     renderWithProviders(<MeetingWizard />);
 
     await user.type(getTranscriptField(), 'Action items from standup');
     await user.click(getNextButton());
 
+    expect(
+      await screen.findByRole('heading', { name: /meeting analysis/i }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByDisplayValue(/follow up on standup items/i),
+    ).toBeInTheDocument();
+
+    await user.click(getNextButton());
+
     expect(screen.getByText(/coming soon/i)).toBeInTheDocument();
-    expect(getNextButton()).toBeEnabled();
 
     await user.click(screen.getByRole('button', { name: /^back$/i }));
 
-    expect(getTranscriptField()).toBeInTheDocument();
+    expect(
+      screen.getByRole('heading', { name: /meeting analysis/i }),
+    ).toBeInTheDocument();
   });
 
   it('enables Next after a valid .txt upload and disables the textarea', async () => {
@@ -78,17 +163,20 @@ describe('MeetingWizard', () => {
     expect(getNextButton()).toBeEnabled();
   });
 
-  it('shows an error toast for an empty uploaded file', async () => {
+  it('shows an error toast for an oversized uploaded file', async () => {
     const user = userEvent.setup();
     renderWithProviders(<MeetingWizard />);
 
-    const file = new File(['   '], 'empty.txt', {
+    const file = new File(['Meeting transcript content'], 'large.txt', {
       type: 'text/plain',
+    });
+    Object.defineProperty(file, 'size', {
+      value: TRANSCRIPT_MAX_FILE_SIZE_BYTES + 1,
     });
 
     await user.upload(getFileInput(), file);
 
-    expect(await screen.findByRole('alert')).toHaveTextContent(/empty/i);
+    expect(await screen.findByRole('alert')).toHaveTextContent(/maximum size/i);
     expect(getNextButton()).toBeDisabled();
   });
 

@@ -1,5 +1,6 @@
 import { useCallback, useMemo } from 'react';
 import type { FileUploadItemData } from '@eleks-ui/components';
+import { TRANSCRIPT_MAX_FILE_SIZE_BYTES } from '../../../shared/constants/transcript';
 import { useAppToast } from '../../../shared/hooks/useAppToast';
 import { formatFileSize } from '../helpers/formatFileSize';
 import { isTxtFile } from '../helpers/isTxtFile';
@@ -48,6 +49,14 @@ export const useTranscriptFile = ({
 
       if (!isTxtFile(file)) {
         showError('Unsupported file format. Please upload a .txt file.');
+        onError();
+        return;
+      }
+
+      if (file.size > TRANSCRIPT_MAX_FILE_SIZE_BYTES) {
+        showError(
+          `File exceeds the maximum size of ${formatFileSize(TRANSCRIPT_MAX_FILE_SIZE_BYTES)}.`,
+        );
         onError();
         return;
       }

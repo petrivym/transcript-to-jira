@@ -4,3 +4,8 @@ export {
   API_PATHS,
   DEFAULT_API_BASE_URL,
 } from './api';
+export {
+  TRANSCRIPT_MAX_CHARACTERS,
+  TRANSCRIPT_MAX_FILE_SIZE_BYTES,
+  TRANSCRIPT_MAX_FILE_SIZE_MB,
+} from './transcript';

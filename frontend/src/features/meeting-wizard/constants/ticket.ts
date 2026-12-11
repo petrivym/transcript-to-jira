@@ -1,4 +1,4 @@
-import type { TicketPriority } from '../types/ticketDraft';
+import type { TicketPriority } from '../../../shared/api';
 
 export const PRIORITY_OPTIONS: Array<{
   label: string;

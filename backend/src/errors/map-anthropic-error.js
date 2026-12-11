@@ -47,6 +47,18 @@ export const mapAnthropicError = (error) => {
       );
     }
 
+    const message = String(error.message ?? '').toLowerCase();
+    const isContextLimit =
+      error.status === 400 &&
+      (message.includes('context') ||
+        message.includes('too long') ||
+        message.includes('token') ||
+        message.includes('maximum'));
+
+    if (isContextLimit) {
+      throw createAppError(ERROR_CODES.CLAUDE_CONTEXT_LENGTH);
+    }
+
     throw createAppError(ERROR_CODES.CLAUDE_API_ERROR);
   }
 
