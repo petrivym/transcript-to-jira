@@ -1,47 +1,23 @@
 import CheckCircleOutlineIcon from '@mui/icons-material/CheckCircleOutline'
 import EditNoteIcon from '@mui/icons-material/EditNote'
 import RestartAltIcon from '@mui/icons-material/RestartAlt'
+import { useState } from 'react'
 import {
   Alert,
-  Box,
   Button,
   Card,
   CardContent,
-  Chip,
   Divider,
   Heading,
-  List,
-  ListItem,
-  ListItemText,
   NoResultState,
   Skeleton,
   Stack,
   Typography,
 } from '@eleks-ui/components'
-import type {
-  DraftTicket,
-  TicketPriority,
-  TicketType,
-} from '../../../shared/ticket.types'
-
-interface ChipBadgeConfig {
-  readonly label: string
-  readonly color: 'default' | 'primary' | 'secondary' | 'info' | 'success' | 'warning' | 'error'
-}
-
-const PRIORITY_BADGE_MAP: Record<TicketPriority, ChipBadgeConfig> = {
-  Highest: { label: 'Highest Priority', color: 'error' },
-  High: { label: 'High Priority', color: 'warning' },
-  Medium: { label: 'Medium Priority', color: 'info' },
-  Low: { label: 'Low Priority', color: 'default' },
-  Lowest: { label: 'Lowest Priority', color: 'default' },
-}
-
-const ISSUE_TYPE_BADGE_MAP: Record<TicketType, ChipBadgeConfig> = {
-  Story: { label: 'Story', color: 'primary' },
-  Task: { label: 'Task', color: 'info' },
-  Bug: { label: 'Bug', color: 'error' },
-}
+import type { DraftTicket } from '../../../shared/ticket.types'
+import { useTicketReviewDecisions } from '../hooks/useTicketReviewDecisions'
+import { EditTicketDialog } from './EditTicketDialog'
+import { TicketReviewCard } from './TicketReviewCard'
 
 export interface TicketReviewSkeletonProps {
   readonly label: string
@@ -64,15 +40,32 @@ export function TicketReviewSkeleton({ label }: TicketReviewSkeletonProps) {
   )
 }
 
+function approveButtonLabel(isCreating: boolean, includedCount: number): string {
+  if (isCreating) {
+    return 'Creating tickets in Jira...'
+  }
+  if (includedCount === 0) {
+    return 'Approve & Create in Jira'
+  }
+  return `Approve & Create ${includedCount} Ticket(s) in Jira`
+}
+
+interface TicketEditorSession {
+  readonly open: boolean
+  readonly sessionId: number
+  readonly ticket: DraftTicket
+}
+
 export interface TicketReviewListProps {
   readonly tickets: readonly DraftTicket[]
   readonly sourceFileName?: string
   readonly extractedCharacters?: number
   readonly isCreating: boolean
   readonly errorMessage?: string
-  readonly onApproveAll: () => void
+  readonly onApproveAll: (tickets: readonly DraftTicket[]) => void
   readonly onRejectAndEdit: () => void
   readonly onDiscardAll: () => void
+  readonly onUpdateTicket: (ticket: DraftTicket) => void
 }
 
 export function TicketReviewList({
@@ -84,10 +77,39 @@ export function TicketReviewList({
   onApproveAll,
   onRejectAndEdit,
   onDiscardAll,
+  onUpdateTicket,
 }: TicketReviewListProps) {
+  const [editor, setEditor] = useState<TicketEditorSession | null>(null)
+  const { isRejected, rejectTicket, restoreTicket, includedTickets, rejectedCount } =
+    useTicketReviewDecisions(tickets)
+  const allTicketsRejected = tickets.length > 0 && includedTickets.length === 0
+
+  const openEditor = (ticket: DraftTicket) => {
+    if (isCreating || isRejected(ticket.id)) {
+      return
+    }
+    setEditor((current) => ({
+      open: true,
+      sessionId: (current?.sessionId ?? 0) + 1,
+      ticket,
+    }))
+  }
+
+  const closeEditor = () => {
+    setEditor((current) => (current ? { ...current, open: false } : current))
+  }
+
+  const saveEditor = (ticket: DraftTicket) => {
+    onUpdateTicket(ticket)
+    closeEditor()
+  }
   const subtitleParts: string[] = [
     `${tickets.length} ticket(s) extracted by Transcript Parser Claude Agent`,
   ]
+  if (rejectedCount > 0) {
+    subtitleParts.push(`${rejectedCount} rejected`)
+    subtitleParts.push(`${includedTickets.length} ready to create`)
+  }
   if (sourceFileName) {
     subtitleParts.push(`Source file: ${sourceFileName}`)
   }
@@ -143,87 +165,25 @@ export function TicketReviewList({
               </Stack>
             ) : (
               <Stack spacing={2}>
-                {tickets.map((ticket, index) => {
-                  const typeBadge = ISSUE_TYPE_BADGE_MAP[ticket.issueType]
-                  const priorityBadge = PRIORITY_BADGE_MAP[ticket.priority]
-
-                  return (
-                    <Card
-                      key={ticket.id}
-                      variant="outlined"
-                      data-testid={`draft-ticket-card-${ticket.id}`}
-                    >
-                      <CardContent>
-                        <Stack spacing={2}>
-                          <Stack
-                            spacing={1}
-                            useFlexGap
-                            sx={(theme) => ({
-                              flexDirection: 'column',
-                              [theme.breakpoints.up('sm')]: {
-                                flexDirection: 'row',
-                                justifyContent: 'space-between',
-                                alignItems: 'flex-start',
-                              },
-                            })}
-                          >
-                            <Typography variant="h6" component="h3">
-                              #{index + 1} — {ticket.summary}
-                            </Typography>
-
-                            <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: 'wrap' }}>
-                              <Chip
-                                label={typeBadge.label}
-                                color={typeBadge.color}
-                                size="small"
-                              />
-                              <Chip
-                                label={priorityBadge.label}
-                                color={priorityBadge.color}
-                                size="small"
-                                variant="outlined"
-                              />
-                            </Stack>
-                          </Stack>
-
-                          <Typography variant="body1" color="text.primary">
-                            {ticket.description}
-                          </Typography>
-
-                          {ticket.acceptanceCriteria.length > 0 && (
-                            <Box>
-                              <Typography variant="subtitle2" component="h4" sx={{ mb: 0.5 }}>
-                                Acceptance Criteria
-                              </Typography>
-                              <List dense disablePadding>
-                                {ticket.acceptanceCriteria.map((criterion) => (
-                                  <ListItem key={criterion} disableGutters sx={{ py: 0.25 }}>
-                                    <ListItemText primary={`• ${criterion}`} />
-                                  </ListItem>
-                                ))}
-                              </List>
-                            </Box>
-                          )}
-
-                          <Box
-                            sx={{
-                              p: 1.5,
-                              bgcolor: 'action.hover',
-                              borderRadius: 1,
-                              borderLeft: 3,
-                              borderColor: 'primary.main',
-                            }}
-                          >
-                            <Typography variant="caption" color="text.secondary" component="p">
-                              Source Transcript Quote: &ldquo;{ticket.sourceQuote}&rdquo;
-                            </Typography>
-                          </Box>
-                        </Stack>
-                      </CardContent>
-                    </Card>
-                  )
-                })}
+                {tickets.map((ticket, index) => (
+                  <TicketReviewCard
+                    key={ticket.id}
+                    ticket={ticket}
+                    index={index}
+                    isRejected={isRejected(ticket.id)}
+                    isCreating={isCreating}
+                    onEdit={openEditor}
+                    onReject={rejectTicket}
+                    onRestore={restoreTicket}
+                  />
+                ))}
               </Stack>
+            )}
+
+            {allTicketsRejected && (
+              <Alert severity="info" title="All tickets rejected">
+                Restore at least one ticket to create it in Jira, or discard this review.
+              </Alert>
             )}
 
             {tickets.length > 0 && (
@@ -273,12 +233,10 @@ export function TicketReviewList({
                     <Button
                       variant="contained"
                       startIcon={<CheckCircleOutlineIcon />}
-                      disabled={isCreating}
-                      onClick={onApproveAll}
+                      disabled={isCreating || includedTickets.length === 0}
+                      onClick={() => onApproveAll(includedTickets)}
                     >
-                      {isCreating
-                        ? 'Creating tickets in Jira...'
-                        : `Approve & Create ${tickets.length} Ticket(s) in Jira`}
+                      {approveButtonLabel(isCreating, includedTickets.length)}
                     </Button>
                   </Stack>
                 </Stack>
@@ -287,6 +245,16 @@ export function TicketReviewList({
           </Stack>
         </CardContent>
       </Card>
+
+      {editor && (
+        <EditTicketDialog
+          key={editor.sessionId}
+          open={editor.open}
+          ticket={editor.ticket}
+          onClose={closeEditor}
+          onSave={saveEditor}
+        />
+      )}
     </Stack>
   )
 }

@@ -45,6 +45,10 @@ describe('Option B — Deterministic Jira Ticket Creator Service', () => {
     expect(adf.type).toBe('doc')
     expect(adf.version).toBe(1)
     expect(adf.content).toHaveLength(4)
+    expect(adf.content?.[1]).toMatchObject({
+      type: 'heading',
+      attrs: { level: 3 },
+    })
   })
 
   it('creates every approved ticket with exact field fidelity and zero LLM involvement', async () => {

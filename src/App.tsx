@@ -25,6 +25,7 @@ function App() {
     handleRemoveFile,
     parseTranscript,
     approveAndCreateTickets,
+    updateReviewedTicket,
     rejectAndEditTranscript,
     discardAndReset,
     clearParseCosts,
@@ -74,9 +75,10 @@ function App() {
             sourceFileName={phase.sourceFileName}
             extractedCharacters={phase.extractedCharacters}
             isCreating={false}
-            onApproveAll={() => approveAndCreateTickets(phase.tickets)}
+            onApproveAll={approveAndCreateTickets}
             onRejectAndEdit={rejectAndEditTranscript}
             onDiscardAll={discardAndReset}
+            onUpdateTicket={updateReviewedTicket}
           />
         )
 
@@ -103,9 +105,10 @@ function App() {
               tickets={phase.previousTickets}
               isCreating={false}
               errorMessage={phase.message}
-              onApproveAll={() => approveAndCreateTickets(phase.previousTickets)}
+              onApproveAll={approveAndCreateTickets}
               onRejectAndEdit={rejectAndEditTranscript}
               onDiscardAll={discardAndReset}
+              onUpdateTicket={updateReviewedTicket}
             />
           )
         }

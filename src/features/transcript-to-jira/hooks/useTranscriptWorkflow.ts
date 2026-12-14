@@ -187,6 +187,26 @@ export function useTranscriptWorkflow() {
     [phase],
   )
 
+  const updateReviewedTicket = useCallback((updatedTicket: DraftTicket) => {
+    setPhase((current) => {
+      if (current.status === 'review') {
+        return {
+          ...current,
+          tickets: replaceDraftTicket(current.tickets, updatedTicket),
+        }
+      }
+
+      if (current.status === 'error' && current.stage === 'create' && current.previousTickets) {
+        return {
+          ...current,
+          previousTickets: replaceDraftTicket(current.previousTickets, updatedTicket),
+        }
+      }
+
+      return current
+    })
+  }, [])
+
   const rejectAndEditTranscript = useCallback(() => {
     setPhase({ status: 'idle' })
   }, [])
@@ -212,8 +232,16 @@ export function useTranscriptWorkflow() {
     handleRemoveFile,
     parseTranscript,
     approveAndCreateTickets,
+    updateReviewedTicket,
     rejectAndEditTranscript,
     discardAndReset,
     clearParseCosts,
   }
+}
+
+function replaceDraftTicket(
+  tickets: readonly DraftTicket[],
+  updatedTicket: DraftTicket,
+): readonly DraftTicket[] {
+  return tickets.map((ticket) => (ticket.id === updatedTicket.id ? updatedTicket : ticket))
 }

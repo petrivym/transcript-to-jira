@@ -40,7 +40,20 @@ export interface AdfNode {
   readonly type: string
   readonly version?: number
   readonly text?: string
+  readonly attrs?: { readonly level: number }
   readonly content?: readonly AdfNode[]
+}
+
+export interface ProjectIssueType {
+  readonly name: string
+  readonly subtask: boolean
+  readonly hierarchyLevel: number
+}
+
+export interface ResolvedIssueType {
+  readonly name: string
+  readonly requestedName: string
+  readonly substituted: boolean
 }
 
 export class JiraClientError extends Error {
@@ -51,6 +64,37 @@ export class JiraClientError extends Error {
     this.name = 'JiraClientError'
     this.statusCode = statusCode
   }
+}
+
+/**
+ * Team-managed boards often only expose Story (plus Epic and Subtask).
+ * Use the requested type when it exists; otherwise the project's standard
+ * level-0 type so the work item can still be created and placed on the board.
+ */
+export function resolveProjectIssueType(
+  requestedName: string,
+  available: readonly ProjectIssueType[],
+): ResolvedIssueType {
+  const exact = available.find(
+    (type) =>
+      !type.subtask &&
+      type.hierarchyLevel === 0 &&
+      type.name.localeCompare(requestedName, undefined, { sensitivity: 'accent' }) === 0,
+  )
+  if (exact) {
+    return { name: exact.name, requestedName, substituted: false }
+  }
+
+  const fallback = available.find((type) => !type.subtask && type.hierarchyLevel === 0)
+  if (!fallback) {
+    const names = available.map((type) => type.name).join(', ') || 'none'
+    throw new JiraClientError(
+      `Jira project has no standard issue type that can represent "${requestedName}". Available types: ${names}.`,
+      400,
+    )
+  }
+
+  return { name: fallback.name, requestedName, substituted: true }
 }
 
 export function draftTicketToCreateInput(ticket: DraftTicket): CreateJiraIssueInput {
@@ -65,7 +109,10 @@ export function draftTicketToCreateInput(ticket: DraftTicket): CreateJiraIssueIn
   }
 }
 
-export function buildAtlassianDocumentDescription(ticket: CreateJiraIssueInput): AdfNode {
+export function buildAtlassianDocumentDescription(
+  ticket: CreateJiraIssueInput,
+  options?: { readonly issueTypeNote?: string },
+): AdfNode {
   const content: AdfNode[] = [
     {
       type: 'paragraph',
@@ -76,6 +123,7 @@ export function buildAtlassianDocumentDescription(ticket: CreateJiraIssueInput):
   if (ticket.acceptanceCriteria.length > 0) {
     content.push({
       type: 'heading',
+      attrs: { level: 3 },
       content: [{ type: 'text', text: 'Acceptance Criteria' }],
     })
     content.push({
@@ -89,6 +137,13 @@ export function buildAtlassianDocumentDescription(ticket: CreateJiraIssueInput):
           },
         ],
       })),
+    })
+  }
+
+  if (options?.issueTypeNote) {
+    content.push({
+      type: 'paragraph',
+      content: [{ type: 'text', text: options.issueTypeNote }],
     })
   }
 
@@ -114,9 +169,135 @@ export function buildAtlassianDocumentDescription(ticket: CreateJiraIssueInput):
   }
 }
 
+interface BoardTarget {
+  readonly boardId: number
+  readonly activeSprintId: number | null
+}
+
 export function createJiraCloudServiceClient(config: JiraEnvConfig): JiraServiceClient {
   const normalizedBaseUrl = config.baseUrl.replace(/\/+$/, '')
   const authHeader = `Basic ${Buffer.from(`${config.userEmail}:${config.apiToken}`).toString('base64')}`
+  let issueTypesPromise: Promise<readonly ProjectIssueType[]> | undefined
+  let boardTargetPromise: Promise<BoardTarget> | undefined
+
+  async function jiraFetch(path: string, init?: RequestInit): Promise<Response> {
+    return fetch(`${normalizedBaseUrl}${path}`, {
+      ...init,
+      headers: {
+        Authorization: authHeader,
+        Accept: 'application/json',
+        ...(init?.body ? { 'Content-Type': 'application/json' } : {}),
+      },
+      signal: AbortSignal.timeout(JIRA_REQUEST_TIMEOUT_MS),
+    })
+  }
+
+  async function readJiraError(response: Response): Promise<string> {
+    const errorText = await response.text()
+    return `Jira API responded with HTTP ${response.status}: ${errorText || response.statusText}`
+  }
+
+  function loadIssueTypes(): Promise<readonly ProjectIssueType[]> {
+    issueTypesPromise ??= fetchProjectIssueTypes().catch((error: unknown) => {
+      issueTypesPromise = undefined
+      throw error
+    })
+    return issueTypesPromise
+  }
+
+  async function fetchProjectIssueTypes(): Promise<readonly ProjectIssueType[]> {
+    const response = await jiraFetch(
+      `/rest/api/3/project/${encodeURIComponent(config.projectKey)}`,
+    )
+    if (!response.ok) {
+      throw new Error(await readJiraError(response))
+    }
+
+    const payload = (await response.json()) as {
+      issueTypes?: {
+        name?: string
+        subtask?: boolean
+        hierarchyLevel?: number
+      }[]
+    }
+
+    return (payload.issueTypes ?? []).flatMap((type) => {
+      if (typeof type.name !== 'string') {
+        return []
+      }
+      return [
+        {
+          name: type.name,
+          subtask: Boolean(type.subtask),
+          hierarchyLevel: type.hierarchyLevel ?? 0,
+        },
+      ]
+    })
+  }
+
+  function loadBoardTarget(): Promise<BoardTarget> {
+    boardTargetPromise ??= fetchBoardTarget().catch((error: unknown) => {
+      boardTargetPromise = undefined
+      throw error
+    })
+    return boardTargetPromise
+  }
+
+  async function fetchBoardTarget(): Promise<BoardTarget> {
+    const boardsResponse = await jiraFetch(
+      `/rest/agile/1.0/board?projectKeyOrId=${encodeURIComponent(config.projectKey)}`,
+    )
+    if (!boardsResponse.ok) {
+      throw new Error(await readJiraError(boardsResponse))
+    }
+
+    const boardsPayload = (await boardsResponse.json()) as {
+      values?: { id?: number }[]
+    }
+    const boardId = boardsPayload.values?.find((board) => typeof board.id === 'number')?.id
+    if (boardId == null) {
+      throw new JiraClientError(
+        `No Jira board was found for project ${config.projectKey}.`,
+        502,
+      )
+    }
+
+    const sprintResponse = await jiraFetch(
+      `/rest/agile/1.0/board/${boardId}/sprint?state=active`,
+    )
+    if (sprintResponse.status === 400) {
+      return { boardId, activeSprintId: null }
+    }
+    if (!sprintResponse.ok) {
+      throw new Error(await readJiraError(sprintResponse))
+    }
+
+    const sprintPayload = (await sprintResponse.json()) as {
+      values?: { id?: number }[]
+    }
+    const activeSprintId =
+      sprintPayload.values?.find((sprint) => typeof sprint.id === 'number')?.id ?? null
+
+    return { boardId, activeSprintId }
+  }
+
+  async function placeCreatedIssueOnBoard(issueKey: string, target: BoardTarget): Promise<void> {
+    const path =
+      target.activeSprintId == null
+        ? `/rest/agile/1.0/board/${target.boardId}/issue`
+        : `/rest/agile/1.0/sprint/${target.activeSprintId}/issue`
+
+    const response = await jiraFetch(path, {
+      method: 'POST',
+      body: JSON.stringify({ issues: [issueKey] }),
+    })
+
+    if (!response.ok) {
+      throw new Error(
+        `Jira issue ${issueKey} was created but could not be placed on the board. ${await readJiraError(response)}`,
+      )
+    }
+  }
 
   return {
     async getProjectMetadata(): Promise<JiraProjectMetadata> {
@@ -129,30 +310,27 @@ export function createJiraCloudServiceClient(config: JiraEnvConfig): JiraService
     },
 
     async createIssue(ticket: CreateJiraIssueInput): Promise<CreatedJiraTicket> {
-      const response = await fetch(`${normalizedBaseUrl}/rest/api/3/issue`, {
+      const [issueTypes, boardTarget] = await Promise.all([loadIssueTypes(), loadBoardTarget()])
+      const resolvedType = resolveProjectIssueType(ticket.issueType, issueTypes)
+      const response = await jiraFetch('/rest/api/3/issue', {
         method: 'POST',
-        headers: {
-          Authorization: authHeader,
-          Accept: 'application/json',
-          'Content-Type': 'application/json',
-        },
         body: JSON.stringify({
           fields: {
             project: { key: config.projectKey },
             summary: ticket.summary,
-            description: buildAtlassianDocumentDescription(ticket),
-            issuetype: { name: ticket.issueType },
+            description: buildAtlassianDocumentDescription(ticket, {
+              issueTypeNote: resolvedType.substituted
+                ? `Requested issue type "${ticket.issueType}" is not available in this Jira project, so this issue was created as ${resolvedType.name}.`
+                : undefined,
+            }),
+            issuetype: { name: resolvedType.name },
             priority: { name: ticket.priority },
           },
         }),
-        signal: AbortSignal.timeout(JIRA_REQUEST_TIMEOUT_MS),
       })
 
       if (!response.ok) {
-        const errorText = await response.text()
-        throw new Error(
-          `Jira API responded with HTTP ${response.status}: ${errorText || response.statusText}`,
-        )
+        throw new Error(await readJiraError(response))
       }
 
       const payload = (await response.json()) as {
@@ -164,6 +342,8 @@ export function createJiraCloudServiceClient(config: JiraEnvConfig): JiraService
       if (!payload.key || !payload.id) {
         throw new Error('Jira API response did not include issue key or id.')
       }
+
+      await placeCreatedIssueOnBoard(payload.key, boardTarget)
 
       return {
         draftId: ticket.draftId,
