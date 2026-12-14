@@ -18,6 +18,7 @@ function App() {
     fileError,
     phase,
     parseCosts,
+    pricingEnabled,
     activeStepIndex,
     canParse,
     handleTranscriptChange,
@@ -51,21 +52,18 @@ function App() {
 
       case 'parsing':
         return (
-          <Stack spacing={3}>
-            <TranscriptInputPanel
-              transcriptText={transcriptText}
-              attachedFile={attachedFile}
-              fileError={fileError}
-              canParse={false}
-              isParsing
-              onTranscriptChange={handleTranscriptChange}
-              onFileDrop={handleFileDrop}
-              onRemoveFile={handleRemoveFile}
-              onParse={parseTranscript}
-              onClearAll={discardAndReset}
-            />
-            <TicketReviewSkeleton label="Agent 1 (Transcript Parser Claude Agent) is extracting actionable Jira tickets..." />
-          </Stack>
+          <TranscriptInputPanel
+            transcriptText={transcriptText}
+            attachedFile={attachedFile}
+            fileError={fileError}
+            canParse={false}
+            isParsing
+            onTranscriptChange={handleTranscriptChange}
+            onFileDrop={handleFileDrop}
+            onRemoveFile={handleRemoveFile}
+            onParse={parseTranscript}
+            onClearAll={discardAndReset}
+          />
         )
 
       case 'review':
@@ -149,7 +147,9 @@ function App() {
       >
         <Stack spacing={3}>
           <WorkflowStepper activeStep={activeStepIndex} />
-          <ParserCostPanel records={parseCosts} onClear={clearParseCosts} />
+          {pricingEnabled === true && (
+            <ParserCostPanel records={parseCosts} onClear={clearParseCosts} />
+          )}
           {renderPhaseContent()}
         </Stack>
       </Container>

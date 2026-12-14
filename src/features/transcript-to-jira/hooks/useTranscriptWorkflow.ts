@@ -1,6 +1,11 @@
-import { useCallback, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import type { DraftTicket, TranscriptParserUsage } from '../../../shared/ticket.types'
-import { TranscriptRequestError, createJiraTicketsRequest, parseTranscriptRequest } from '../services/transcriptApi'
+import {
+  TranscriptRequestError,
+  createJiraTicketsRequest,
+  fetchPricingEnabled,
+  parseTranscriptRequest,
+} from '../services/transcriptApi'
 import {
   ParseCostOutcome,
   type ParseCostRecord,
@@ -41,6 +46,21 @@ export function useTranscriptWorkflow() {
   const [fileError, setFileError] = useState<string | null>(null)
   const [phase, setPhase] = useState<WorkflowPhase>({ status: 'idle' })
   const [parseCosts, setParseCosts] = useState<readonly ParseCostRecord[]>([])
+  const [pricingEnabled, setPricingEnabled] = useState<boolean | null>(null)
+
+  useEffect(() => {
+    const controller = new AbortController()
+    void fetchPricingEnabled(controller.signal).then((enabled) => {
+      if (enabled === null || controller.signal.aborted) {
+        return
+      }
+      setPricingEnabled(enabled)
+      if (!enabled) {
+        setParseCosts([])
+      }
+    })
+    return () => controller.abort()
+  }, [])
 
   const isBusy = phase.status === 'parsing' || phase.status === 'creating'
   const hasInput =
@@ -122,7 +142,12 @@ export function useTranscriptWorkflow() {
         setTranscriptText(response.extractedText)
       }
 
-      rememberParseCost(response.usage, ParseCostOutcome.Success, response.tickets.length)
+      setPricingEnabled(response.pricingEnabled)
+      if (response.pricingEnabled) {
+        rememberParseCost(response.usage, ParseCostOutcome.Success, response.tickets.length)
+      } else {
+        setParseCosts([])
+      }
       setPhase({
         status: 'review',
         tickets: response.tickets,
@@ -130,8 +155,13 @@ export function useTranscriptWorkflow() {
         extractedCharacters: response.extractedCharacters,
       })
     } catch (error: unknown) {
-      if (error instanceof TranscriptRequestError && error.usage) {
-        rememberParseCost(error.usage, ParseCostOutcome.Error, null)
+      if (error instanceof TranscriptRequestError) {
+        setPricingEnabled(error.pricingEnabled)
+        if (error.usage && error.pricingEnabled) {
+          rememberParseCost(error.usage, ParseCostOutcome.Error, null)
+        } else if (!error.pricingEnabled) {
+          setParseCosts([])
+        }
       }
       const message =
         error instanceof Error
@@ -224,6 +254,7 @@ export function useTranscriptWorkflow() {
     fileError,
     phase,
     parseCosts,
+    pricingEnabled,
     activeStepIndex,
     canParse,
     isBusy,

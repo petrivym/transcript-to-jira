@@ -56,6 +56,7 @@ Copy `.env.example` and fill in the values you need. With `MOCK_EXTERNAL_APIS=tr
 | `JIRA_PROJECT_KEY` | Project key that receives new issues (example: `KAN`) |
 | `PORT` | API port (default `3001`) |
 | `MOCK_EXTERNAL_APIS` | `true` uses the mock parser and a mock Jira client |
+| `DISABLE_PRICING` | `true` hides the parser cost panel and strips dollar amounts from parse responses. The API reads `.env` on the next request; refresh the page after changing it |
 
 Jira auth is HTTP basic: the email is the username and the API token is the password. The creator writes standard fields (summary, description, issue type, priority) on the configured project.
 

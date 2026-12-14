@@ -5,6 +5,7 @@ import {
   Button,
   Card,
   CardContent,
+  CircularProgress,
   Divider,
   FileUpload,
   Heading,
@@ -57,7 +58,7 @@ export function TranscriptInputPanel({
     transcriptText.trim().length > 0 || attachedFile !== null || Boolean(fileError)
 
   return (
-    <Card variant="outlined">
+    <Card variant="outlined" aria-busy={isParsing}>
       <CardContent>
         <Stack spacing={3}>
           <Heading
@@ -114,6 +115,21 @@ export function TranscriptInputPanel({
 
           <Divider />
 
+          {isParsing && (
+            <Stack
+              direction="row"
+              spacing={1.5}
+              alignItems="center"
+              role="status"
+              aria-live="polite"
+            >
+              <CircularProgress size={22} aria-label="Analyzing transcript" />
+              <Typography variant="body2" color="text.secondary">
+                Analyzing your transcript and drafting Jira tickets.
+              </Typography>
+            </Stack>
+          )}
+
           <Stack
             spacing={2}
             useFlexGap
@@ -136,7 +152,13 @@ export function TranscriptInputPanel({
             </Button>
             <Button
               variant="contained"
-              startIcon={<AutoAwesomeOutlinedIcon />}
+              startIcon={
+                isParsing ? (
+                  <CircularProgress size={18} color="inherit" aria-hidden />
+                ) : (
+                  <AutoAwesomeOutlinedIcon />
+                )
+              }
               disabled={!canParse}
               onClick={onParse}
             >

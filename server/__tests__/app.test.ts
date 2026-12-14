@@ -1,5 +1,5 @@
 import request from 'supertest'
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { TranscriptParserUsage } from '../../src/shared/parserUsage.ts'
 import { emptyParserUsage } from '../../src/shared/parserUsage.ts'
 import type { DraftTicket, TranscriptParserResult } from '../../src/shared/ticket.types.ts'
@@ -24,6 +24,14 @@ function parsedResult(
   return { tickets, usage }
 }
 
+function restoreEnv(name: string, previous: string | undefined): void {
+  if (previous === undefined) {
+    delete process.env[name]
+  } else {
+    process.env[name] = previous
+  }
+}
+
 const sampleDraftTickets: readonly DraftTicket[] = [
   {
     id: 'draft-1',
@@ -37,13 +45,29 @@ const sampleDraftTickets: readonly DraftTicket[] = [
 ]
 
 describe('Express API routes', () => {
-  it('GET /api/health returns service readiness status', async () => {
-    const app = createApp()
-    const response = await request(app).get('/api/health')
+  beforeEach(() => {
+    vi.stubEnv('DISABLE_PRICING', 'false')
+  })
 
-    expect(response.status).toBe(200)
-    expect(response.body).toHaveProperty('status', 'ok')
-    expect(response.body).toHaveProperty('services')
+  afterEach(() => {
+    vi.unstubAllEnvs()
+  })
+
+  it('GET /api/health returns service readiness status', async () => {
+    const previous = process.env.DISABLE_PRICING
+    delete process.env.DISABLE_PRICING
+
+    try {
+      const app = createApp()
+      const response = await request(app).get('/api/health')
+
+      expect(response.status).toBe(200)
+      expect(response.body).toHaveProperty('status', 'ok')
+      expect(response.body).toHaveProperty('services')
+      expect(response.body.pricingEnabled).toBe(true)
+    } finally {
+      restoreEnv('DISABLE_PRICING', previous)
+    }
   })
 
   it('POST /api/transcripts/parse parses pasted transcript text', async () => {
@@ -64,9 +88,38 @@ describe('Express API routes', () => {
       expect.stringContaining('rate limiting'),
       expect.objectContaining({ signal: expect.any(AbortSignal) }),
     )
-    expect(response.body.tickets).toEqual(sampleDraftTickets)
+    expect(response.body.tickets).toEqual(
+      sampleDraftTickets.map((ticket) => ({
+        ...ticket,
+        summary: `(Auto-Generated) ${ticket.summary}`,
+      })),
+    )
     expect(response.body.extractedCharacters).toBeGreaterThan(10)
     expect(response.body.usage).toEqual(sampleUsage)
+    expect(response.body.pricingEnabled).toBe(true)
+  })
+
+  it('POST /api/transcripts/parse omits dollar amounts when DISABLE_PRICING is true', async () => {
+    const previous = process.env.DISABLE_PRICING
+    process.env.DISABLE_PRICING = 'true'
+
+    try {
+      const app = createApp({
+        parseTranscript: async () => parsedResult(sampleDraftTickets, sampleUsage),
+      })
+      const response = await request(app).post('/api/transcripts/parse').send({
+        transcriptText: 'Alice: We must add rate limiting to the login endpoint this sprint.',
+      })
+
+      expect(response.status).toBe(200)
+      expect(response.body.pricingEnabled).toBe(false)
+      expect(response.body.usage).toEqual({
+        ...sampleUsage,
+        costUsd: null,
+      })
+    } finally {
+      restoreEnv('DISABLE_PRICING', previous)
+    }
   })
 
   it('POST /api/transcripts/parse accepts multipart file uploads', async () => {
@@ -140,7 +193,12 @@ describe('Express API routes', () => {
 
       expect(response.status).toBe(200)
       expect(response.body.tickets).toHaveLength(2)
-      expect(response.body.tickets[0].summary).toMatch(/OAuth2 login session refresh/i)
+      expect(response.body.tickets[0].summary).toBe(
+        '(Auto-Generated) Implement OAuth2 login session refresh handler',
+      )
+      expect(response.body.tickets[1].summary).toBe(
+        '(Auto-Generated) Fix mobile layout overflow on ticket review cards',
+      )
       expect(response.body.usage).toMatchObject({
         model: 'mock',
         costUsd: 0,
@@ -173,7 +231,39 @@ describe('Express API routes', () => {
 
     expect(response.status).toBe(422)
     expect(response.body.error).toMatch(/token limit/i)
+    expect(response.body.pricingEnabled).toBe(true)
     expect(response.body.usage).toEqual(sampleUsage)
+  })
+
+  it('POST /api/transcripts/parse strips cost from parser failures when DISABLE_PRICING is true', async () => {
+    const previous = process.env.DISABLE_PRICING
+    process.env.DISABLE_PRICING = 'true'
+
+    try {
+      const app = createApp({
+        parseTranscript: async () => {
+          throw new TranscriptParserAgentError(
+            'Transcript parser output exceeded the token limit.',
+            422,
+            undefined,
+            sampleUsage,
+          )
+        },
+      })
+
+      const response = await request(app).post('/api/transcripts/parse').send({
+        transcriptText: 'Alex: We agreed to add a Redis healthcheck endpoint.',
+      })
+
+      expect(response.status).toBe(422)
+      expect(response.body.pricingEnabled).toBe(false)
+      expect(response.body.usage).toEqual({
+        ...sampleUsage,
+        costUsd: null,
+      })
+    } finally {
+      restoreEnv('DISABLE_PRICING', previous)
+    }
   })
 
   it('POST /api/transcripts/parse returns 400 when no transcript or file is supplied', async () => {

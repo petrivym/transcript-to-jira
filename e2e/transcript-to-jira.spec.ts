@@ -22,18 +22,24 @@ test.describe('Transcript to Jira End-to-End MVP Workflow', () => {
       .click()
 
     // Step 2: Review Parsed Tickets
-    await expect(page.getByTestId('parser-cost-panel')).toBeVisible()
-    await expect(page.getByTestId('parser-cost-session-total')).toHaveText(/Session \$0\.00/)
-    await expect(page.getByText(/Mock parser with a \$0\.00 Claude charge/i)).toBeVisible()
+    const health = await page.request.get('/api/health')
+    const healthBody = (await health.json()) as { pricingEnabled?: boolean }
+    if (healthBody.pricingEnabled === false) {
+      await expect(page.getByTestId('parser-cost-panel')).toHaveCount(0)
+    } else {
+      await expect(page.getByTestId('parser-cost-panel')).toBeVisible()
+      await expect(page.getByTestId('parser-cost-session-total')).toHaveText(/Session \$0\.00/)
+      await expect(page.getByText(/Mock parser with a \$0\.00 Claude charge/i)).toBeVisible()
+    }
 
     await expect(
       page.getByRole('heading', { name: /2\. Review Parsed Tickets/i }),
     ).toBeVisible()
     await expect(
-      page.getByText(/Implement OAuth2 login session refresh handler/i),
+      page.getByText('(Auto-Generated) Implement OAuth2 login session refresh handler'),
     ).toBeVisible()
     await expect(
-      page.getByText(/Fix mobile layout overflow on ticket review cards/i),
+      page.getByText('(Auto-Generated) Fix mobile layout overflow on ticket review cards'),
     ).toBeVisible()
 
     // Approve & Create in Jira

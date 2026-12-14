@@ -44,6 +44,8 @@ export interface ParseTranscriptResponse {
   readonly sourceFileName?: string
   readonly extractedText: string
   readonly usage: TranscriptParserUsage
+  /** False when the server is started with `DISABLE_PRICING=true`. */
+  readonly pricingEnabled: boolean
 }
 
 export interface CreateTicketsResponse {

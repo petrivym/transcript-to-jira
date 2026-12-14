@@ -66,4 +66,34 @@ describe('TranscriptInputPanel component', () => {
       screen.getByRole('button', { name: /Parse transcript to tickets/i }),
     ).toBeDisabled()
   })
+
+  it('shows a spinner while the transcript is being analyzed', () => {
+    render(
+      <EleksUIThemeProvider>
+        <TranscriptInputPanel
+          transcriptText="Discussion about fixing OAuth2 refresh tokens"
+          attachedFile={null}
+          fileError={null}
+          canParse={false}
+          isParsing
+          onTranscriptChange={vi.fn()}
+          onFileDrop={vi.fn()}
+          onRemoveFile={vi.fn()}
+          onParse={vi.fn()}
+          onClearAll={vi.fn()}
+        />
+      </EleksUIThemeProvider>,
+    )
+
+    expect(
+      screen.getByRole('progressbar', { name: 'Analyzing transcript' }),
+    ).toBeInTheDocument()
+    expect(screen.getByRole('status')).toHaveTextContent(
+      'Analyzing your transcript and drafting Jira tickets.',
+    )
+    expect(
+      screen.getByRole('button', { name: /Analyzing transcript/i }),
+    ).toBeDisabled()
+    expect(screen.getByRole('textbox', { name: 'Transcript' })).toBeDisabled()
+  })
 })
