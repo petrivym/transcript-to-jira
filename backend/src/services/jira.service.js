@@ -905,7 +905,7 @@ export const createJiraIssues = async (input, options = {}) => {
     }
 
     /** @type {unknown} */
-    let payload = null;
+    let payload;
     try {
       payload = await response.json();
     } catch {

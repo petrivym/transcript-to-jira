@@ -498,8 +498,7 @@ const buildComparisonMarkdown = (runId, reports, sdkVersion) => {
     medium.summary.aggregate.apiFailures === 0 &&
     high.summary.aggregate.apiFailures === 0;
 
-  let recommendation =
-    "Sonnet remains the better option for the current requirements.";
+  let recommendation;
   if (
     allPass &&
     highActionF1 != null &&

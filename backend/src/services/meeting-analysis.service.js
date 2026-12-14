@@ -81,8 +81,8 @@ export const processTranscriptInput = async ({ transcript, source }) => {
   let analysisUsage;
   let analysisCost;
   let analysis;
-  let analysisResultModelId = analysisModelId;
-  let analysisResultEffort = analysisEffort;
+  let analysisResultModelId;
+  let analysisResultEffort;
 
   try {
     const result = await analyzeTranscriptWithClaude(canonicalTranscript);
