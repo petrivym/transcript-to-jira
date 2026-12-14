@@ -1,4 +1,4 @@
-import { Router } from 'express';
+import { Router } from "express";
 
 import {
   createJiraIssuesHandler,
@@ -7,16 +7,16 @@ import {
   listJiraProjectIssueTypesHandler,
   listJiraProjectsHandler,
   testJiraConnectionHandler,
-} from '../controllers/jira.controller.js';
+} from "../controllers/jira.controller.js";
 
 export const jiraRouter = Router();
 
-jiraRouter.get('/test-connection', testJiraConnectionHandler);
-jiraRouter.get('/projects', listJiraProjectsHandler);
-jiraRouter.get('/boards', listJiraBoardsHandler);
-jiraRouter.get('/boards/:boardId/projects', listJiraBoardProjectsHandler);
+jiraRouter.get("/test-connection", testJiraConnectionHandler);
+jiraRouter.get("/projects", listJiraProjectsHandler);
+jiraRouter.get("/boards", listJiraBoardsHandler);
+jiraRouter.get("/boards/:boardId/projects", listJiraBoardProjectsHandler);
 jiraRouter.get(
-  '/projects/:projectKey/issue-types',
+  "/projects/:projectKey/issue-types",
   listJiraProjectIssueTypesHandler,
 );
-jiraRouter.post('/issues', createJiraIssuesHandler);
+jiraRouter.post("/issues", createJiraIssuesHandler);
