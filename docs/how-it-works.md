@@ -15,12 +15,12 @@ Related materials:
 
 The user pastes or uploads a meeting transcript. In a single call, the backend sends it to **Claude Structured Outputs** and receives structured JSON across four categories:
 
-| Category           | Meaning                                                                          |
-| ------------------ | -------------------------------------------------------------------------------- |
-| **Actions**        | Work someone has to do (`confirmed` or `candidate`)                              |
-| **Decisions**      | Final decisions with explicit participant agreement                              |
-| **Risks**          | Risks / blockers / dependencies (including mitigation and owner, if stated)      |
-| **Open Questions** | Unresolved questions (with owner, only if explicitly assigned)                   |
+| Category           | Meaning                                                                     |
+| ------------------ | --------------------------------------------------------------------------- |
+| **Actions**        | Work someone has to do (`confirmed` or `candidate`)                         |
+| **Decisions**      | Final decisions with explicit participant agreement                         |
+| **Risks**          | Risks / blockers / dependencies (including mitigation and owner, if stated) |
+| **Open Questions** | Unresolved questions (with owner, only if explicitly assigned)              |
 
 After Claude, the backend runs **deterministic business validation** (no second LLM call and no Jira): it checks evidence, IDs, relationships, owner/deadline/priority (partially), and deduplication.
 
@@ -44,11 +44,11 @@ docs/         API contract + this document
 
 Feature: `frontend/src/features/meeting-wizard/`
 
-| Step                     | UI                                  | Behavior                                                                 |
-| ------------------------ | ----------------------------------- | ------------------------------------------------------------------------ |
-| Step 1 — Transcript      | `TranscriptStep`                    | Manual text or `.txt` upload                                             |
-| Step 2 — Review outcomes | `ReviewMeetingStep`                 | Review analysis, edit actions                                            |
-| Step 3 — Create Jira Issues | `ExportResultsStep`              | Jira connection, board / project / issue type selection, creation, retry |
+| Step                        | UI                  | Behavior                                                                 |
+| --------------------------- | ------------------- | ------------------------------------------------------------------------ |
+| Step 1 — Transcript         | `TranscriptStep`    | Manual text or `.txt` upload                                             |
+| Step 2 — Review outcomes    | `ReviewMeetingStep` | Review analysis, edit actions                                            |
+| Step 3 — Create Jira Issues | `ExportResultsStep` | Jira connection, board / project / issue type selection, creation, retry |
 
 State for Steps 2–3 (`meetingDraft`, `activeStep`, `jiraConfig`, `issueTypeByActionId`) lives in `MeetingWizard`, so selections survive navigation between steps.
 
@@ -61,18 +61,18 @@ Response types: `frontend/src/shared/api/types.ts` (`MeetingAnalysis`, `AnalyzeS
 
 ### Backend
 
-| Layer               | File                                                           | Role                          |
-| ------------------- | -------------------------------------------------------------- | ----------------------------- |
-| Route               | `routes/meeting.routes.js`                                     | `POST /analyze`               |
-| Controller          | `controllers/meeting.controller.js`                            | Parse JSON / file             |
-| Orchestration       | `services/meeting-analysis.service.js`                         | normalize → Claude → validate |
-| Claude call         | `services/claude-analysis.service.js`                          | `messages.parse` + schema     |
-| Prompt              | `prompts/meeting-analysis.prompt.js`                           | System instructions           |
-| Schema              | `schemas/analysis.schema.js`                                   | Zod + Structured Outputs      |
-| Business validation | `validators/analysis-business.validator.js`                    | Grounding after Claude        |
-| Errors              | `errors/map-anthropic-error.js`, `middleware/error-handler.js` | Controlled HTTP errors        |
-| Jira routes         | `routes/jira.routes.js` (mounted at `/api/integrations/jira`) | Connection, metadata, creation |
-| Jira controller     | `controllers/jira.controller.js`                               | Request handling for Jira     |
+| Layer               | File                                                           | Role                                     |
+| ------------------- | -------------------------------------------------------------- | ---------------------------------------- |
+| Route               | `routes/meeting.routes.js`                                     | `POST /analyze`                          |
+| Controller          | `controllers/meeting.controller.js`                            | Parse JSON / file                        |
+| Orchestration       | `services/meeting-analysis.service.js`                         | normalize → Claude → validate            |
+| Claude call         | `services/claude-analysis.service.js`                          | `messages.parse` + schema                |
+| Prompt              | `prompts/meeting-analysis.prompt.js`                           | System instructions                      |
+| Schema              | `schemas/analysis.schema.js`                                   | Zod + Structured Outputs                 |
+| Business validation | `validators/analysis-business.validator.js`                    | Grounding after Claude                   |
+| Errors              | `errors/map-anthropic-error.js`, `middleware/error-handler.js` | Controlled HTTP errors                   |
+| Jira routes         | `routes/jira.routes.js` (mounted at `/api/integrations/jira`)  | Connection, metadata, creation           |
+| Jira controller     | `controllers/jira.controller.js`                               | Request handling for Jira                |
 | Jira service        | `services/jira.service.js`                                     | Jira REST / Agile calls, ADF passthrough |
 
 ---
@@ -176,34 +176,34 @@ Rules:
 
 Sections are added only when they have content:
 
-| Section                       | Source                                                       |
-| ----------------------------- | ------------------------------------------------------------ |
-| Action description            | `action.description`                                         |
-| Meeting details               | Owner, Due date, Priority, Status (bullet list)              |
-| Related Decisions             | Decisions linked by `relatedActionIds`, not rejected         |
-| Related Risks & Blockers      | Risks linked by `relatedActionIds`, not rejected             |
-| Related Open Questions        | Open Questions linked by `relatedActionIds`, not rejected    |
-| Missing Information           | `action.missingInformation`                                  |
-| Evidence                      | `action.evidenceQuote` as a blockquote                       |
+| Section                  | Source                                                    |
+| ------------------------ | --------------------------------------------------------- |
+| Action description       | `action.description`                                      |
+| Meeting details          | Owner, Due date, Priority, Status (bullet list)           |
+| Related Decisions        | Decisions linked by `relatedActionIds`, not rejected      |
+| Related Risks & Blockers | Risks linked by `relatedActionIds`, not rejected          |
+| Related Open Questions   | Open Questions linked by `relatedActionIds`, not rejected |
+| Missing Information      | `action.missingInformation`                               |
+| Evidence                 | `action.evidenceQuote` as a blockquote                    |
 
 ---
 
 ## 4. Limits and configuration
 
-| Variable                          | Default            | Purpose                                                                 |
-| --------------------------------- | ------------------ | ----------------------------------------------------------------------- |
-| `ANTHROPIC_API_KEY`               | required           | Anthropic API                                                           |
-| `CLAUDE_MODEL`                    | `claude-haiku-5-5` | main analysis model ID                                                  |
-| `CLAUDE_MAX_TOKENS`               | `32768`            | output token limit (headroom for adaptive thinking + structured JSON)   |
-| `CLAUDE_ANALYSIS_EFFORT`          | `medium`           | adaptive thinking effort for main analysis                              |
-| `CLAUDE_PREVALIDATION_MODEL`      | `claude-haiku-5-5` | pre-validation model ID                                                 |
-| `CLAUDE_PREVALIDATION_MAX_TOKENS` | `256`              | lightweight pre-validation output cap                                   |
-| `TRANSCRIPT_MAX_CHARACTERS`       | `100000`           | max text length                                                         |
-| `TRANSCRIPT_MAX_FILE_SIZE_MB`     | `1`                | multer + JSON body limit                                                |
-| `JIRA_BASE_URL`                   | optional           | Jira Cloud site URL; required for Jira endpoints                        |
-| `JIRA_EMAIL`                      | optional           | Jira account email (Basic Auth, server-side only)                       |
-| `JIRA_API_TOKEN`                  | optional           | Jira API token (server-side only; never sent to the frontend)           |
-| `JIRA_PROJECT_KEY`                | optional           | preferred project key, listed first in project lookups                  |
+| Variable                          | Default            | Purpose                                                               |
+| --------------------------------- | ------------------ | --------------------------------------------------------------------- |
+| `ANTHROPIC_API_KEY`               | required           | Anthropic API                                                         |
+| `CLAUDE_MODEL`                    | `claude-haiku-5-5` | main analysis model ID                                                |
+| `CLAUDE_MAX_TOKENS`               | `32768`            | output token limit (headroom for adaptive thinking + structured JSON) |
+| `CLAUDE_ANALYSIS_EFFORT`          | `medium`           | adaptive thinking effort for main analysis                            |
+| `CLAUDE_PREVALIDATION_MODEL`      | `claude-haiku-5-5` | pre-validation model ID                                               |
+| `CLAUDE_PREVALIDATION_MAX_TOKENS` | `256`              | lightweight pre-validation output cap                                 |
+| `TRANSCRIPT_MAX_CHARACTERS`       | `100000`           | max text length                                                       |
+| `TRANSCRIPT_MAX_FILE_SIZE_MB`     | `1`                | multer + JSON body limit                                              |
+| `JIRA_BASE_URL`                   | optional           | Jira Cloud site URL; required for Jira endpoints                      |
+| `JIRA_EMAIL`                      | optional           | Jira account email (Basic Auth, server-side only)                     |
+| `JIRA_API_TOKEN`                  | optional           | Jira API token (server-side only; never sent to the frontend)         |
+| `JIRA_PROJECT_KEY`                | optional           | preferred project key, listed first in project lookups                |
 
 Blank Jira values are normalized to `undefined`. If `JIRA_BASE_URL`, `JIRA_EMAIL`, or `JIRA_API_TOKEN` is missing, Jira endpoints return `JIRA_NOT_CONFIGURED`.
 
@@ -260,13 +260,13 @@ The main analysis passes an explicit SDK `timeout` (20 min), so that a non-strea
 
 Key mechanisms:
 
-| Mechanism                                | Why                                                                       |
-| ---------------------------------------- | ------------------------------------------------------------------------- |
-| **System prompt**                        | Behavioral rules for classification, ownership, evidence, anti-hallucination |
+| Mechanism                                | Why                                                                            |
+| ---------------------------------------- | ------------------------------------------------------------------------------ |
+| **System prompt**                        | Behavioral rules for classification, ownership, evidence, anti-hallucination   |
 | **User = transcript**                    | Separates instructions from data; jailbreak text inside the meeting is ignored |
-| **`messages.parse` + `zodOutputFormat`** | Structured Outputs: the model returns typed JSON matching the schema      |
-| **`AnalysisSchema` (Zod)**               | Field contract, nullability, enums (`confirmed`/`candidate`, priority)    |
-| **One call**                             | Simpler cost/latency; validation afterwards is deterministic              |
+| **`messages.parse` + `zodOutputFormat`** | Structured Outputs: the model returns typed JSON matching the schema           |
+| **`AnalysisSchema` (Zod)**               | Field contract, nullability, enums (`confirmed`/`candidate`, priority)         |
+| **One call**                             | Simpler cost/latency; validation afterwards is deterministic                   |
 
 After the response, the service checks:
 
@@ -297,22 +297,22 @@ File: `backend/src/schemas/analysis.schema.js`
 
 #### Action
 
-| Field                | Type                                      | Notes                                                 |
-| -------------------- | ----------------------------------------- | ----------------------------------------------------- |
-| `id`                 | string                                    | e.g. `action-1`                                       |
-| `summary`            | string                                    | short title                                           |
-| `description`        | string                                    | what to do                                            |
-| `ownerName`          | string \| null                            | name from the meeting, not a Jira assignee            |
-| `dueDateText`        | string \| null                            | literal deadline (`Friday`, `before the release`)     |
-| `priority`           | `Highest`\|`High`\|`Medium`\|`Low`\| null | only if explicitly stated                             |
-| `status`             | `confirmed`\|`candidate`                  | commitment vs. unassigned work                        |
-| `missingInformation` | string[]                                  | what is missing (especially for candidate)            |
-| `evidence`           | Evidence                                  | quote                                                 |
+| Field                | Type                                      | Notes                                             |
+| -------------------- | ----------------------------------------- | ------------------------------------------------- |
+| `id`                 | string                                    | e.g. `action-1`                                   |
+| `summary`            | string                                    | short title                                       |
+| `description`        | string                                    | what to do                                        |
+| `ownerName`          | string \| null                            | name from the meeting, not a Jira assignee        |
+| `dueDateText`        | string \| null                            | literal deadline (`Friday`, `before the release`) |
+| `priority`           | `Highest`\|`High`\|`Medium`\|`Low`\| null | only if explicitly stated                         |
+| `status`             | `confirmed`\|`candidate`                  | commitment vs. unassigned work                    |
+| `missingInformation` | string[]                                  | what is missing (especially for candidate)        |
+| `evidence`           | Evidence                                  | quote                                             |
 
 #### Decision
 
 | Field              | Type                  |
-| ------------------ | --------------------- |
+| ------------------ | --------------------- | --------------------------------- |
 | `id`               | string (`decision-N`) |
 | `summary`          | string                |
 | `description`      | string                |
@@ -323,11 +323,11 @@ File: `backend/src/schemas/analysis.schema.js`
 #### Risk
 
 | Field              | Type              |
-| ------------------ | ----------------- |
+| ------------------ | ----------------- | ------------------------------------------- |
 | `id`               | string (`risk-N`) |
 | `description`      | string            |
 | `impact`           | string \| null    |
-| `mitigation`       | string \| null    | **only** if present in the transcript |
+| `mitigation`       | string \| null    | **only** if present in the transcript       |
 | `ownerName`        | string \| null    | risk owner (separate from the Action owner) |
 | `relatedActionIds` | string[]          |
 | `evidence`         | Evidence          |
@@ -335,7 +335,7 @@ File: `backend/src/schemas/analysis.schema.js`
 #### Open Question
 
 | Field                  | Type                  |
-| ---------------------- | --------------------- |
+| ---------------------- | --------------------- | ------------------------------------ |
 | `id`                   | string (`question-N`) |
 | `question`             | string                |
 | `context`              | string \| null        |
@@ -510,16 +510,16 @@ It returns:
 
 Finding codes (`ANALYSIS_VALIDATION_CODES`):
 
-| Code                               | Meaning                                        |
-| ---------------------------------- | ---------------------------------------------- |
-| `MISSING_ITEM_ID`                  | missing / empty id                             |
-| `DUPLICATE_ITEM_ID`                | duplicate id within a category                 |
-| `INVALID_RELATED_ACTION_IDS`       | field is not an array / malformed              |
-| `UNKNOWN_RELATED_ACTION_ID`        | reference to a non-existent Action             |
-| `INVALID_EVIDENCE`                 | quote is empty or not a substring              |
-| `RELATIONSHIP_REMAPPED`            | link moved after Action dedupe                 |
+| Code                               | Meaning                                                      |
+| ---------------------------------- | ------------------------------------------------------------ |
+| `MISSING_ITEM_ID`                  | missing / empty id                                           |
+| `DUPLICATE_ITEM_ID`                | duplicate id within a category                               |
+| `INVALID_RELATED_ACTION_IDS`       | field is not an array / malformed                            |
+| `UNKNOWN_RELATED_ACTION_ID`        | reference to a non-existent Action                           |
+| `INVALID_EVIDENCE`                 | quote is empty or not a substring                            |
+| `RELATIONSHIP_REMAPPED`            | link moved after Action dedupe                               |
 | `RELATIONSHIP_DROPPED_EVIDENCE`    | link removed because the Action was filtered out by evidence |
-| `RELATIONSHIP_DROPPED_UNAVAILABLE` | ambiguous duplicate Action IDs — remap skipped |
+| `RELATIONSHIP_DROPPED_UNAVAILABLE` | ambiguous duplicate Action IDs — remap skipped               |
 
 ### Core rules
 
@@ -570,13 +570,13 @@ Full contract: [`docs/api-contract.md`](./api-contract.md).
 
 ### Jira errors
 
-| Code                      | HTTP status | When                                        |
-| ------------------------- | ----------- | ------------------------------------------- |
-| `JIRA_NOT_CONFIGURED`     | 503         | `JIRA_BASE_URL`, `JIRA_EMAIL`, or `JIRA_API_TOKEN` is missing |
-| `JIRA_AUTH_ERROR`         | 401         | Jira rejected the credentials               |
-| `JIRA_FORBIDDEN`          | 403         | the account lacks permission                |
-| `JIRA_CONNECTION_ERROR`   | 502         | network failure to Jira                     |
-| `JIRA_API_ERROR`          | 502         | unexpected Jira API response                |
+| Code                    | HTTP status | When                                                          |
+| ----------------------- | ----------- | ------------------------------------------------------------- |
+| `JIRA_NOT_CONFIGURED`   | 503         | `JIRA_BASE_URL`, `JIRA_EMAIL`, or `JIRA_API_TOKEN` is missing |
+| `JIRA_AUTH_ERROR`       | 401         | Jira rejected the credentials                                 |
+| `JIRA_FORBIDDEN`        | 403         | the account lacks permission                                  |
+| `JIRA_CONNECTION_ERROR` | 502         | network failure to Jira                                       |
+| `JIRA_API_ERROR`        | 502         | unexpected Jira API response                                  |
 
 Errors for individual issues in `POST /issues` are returned per issue, so a partial failure does not hide successful creations.
 
@@ -584,15 +584,15 @@ Errors for individual issues in `POST /issues` are returned per issue, so a part
 
 ## 9. Tests and AI quality checks
 
-| What                                 | Command / location                                      | Calls Claude?              |
-| ------------------------------------ | ------------------------------------------------------- | -------------------------- |
+| What                                 | Command / location                                      | Calls Claude?                |
+| ------------------------------------ | ------------------------------------------------------- | ---------------------------- |
 | API smoke                            | `npm test` (`meetings-analyze.test.js`)                 | no (mocked `messages.parse`) |
-| MAT-01 integration                   | `npm run test:integration:mat01`                        | no (mocked)                |
-| Business validator unit              | `npm run test:unit:validator`                           | no                         |
-| Real Claude benchmark (10 scenarios) | `npm run evaluate:analyzer -- --run-id=... --label=...` | **yes (billable)**         |
-| Jira routes (mocked fetch)           | `backend/tests/jira-connection.test.js`                 | no (mocked)                |
-| Jira service unit (mocked fetch)     | `backend/tests/unit/jira.service.test.js`               | no (mocked)                |
-| Step 3 UI, helpers, ADF builder      | `frontend` (`npm run test:run`)                         | no (mocked)                |
+| MAT-01 integration                   | `npm run test:integration:mat01`                        | no (mocked)                  |
+| Business validator unit              | `npm run test:unit:validator`                           | no                           |
+| Real Claude benchmark (10 scenarios) | `npm run evaluate:analyzer -- --run-id=... --label=...` | **yes (billable)**           |
+| Jira routes (mocked fetch)           | `backend/tests/jira-connection.test.js`                 | no (mocked)                  |
+| Jira service unit (mocked fetch)     | `backend/tests/unit/jira.service.test.js`               | no (mocked)                  |
+| Step 3 UI, helpers, ADF builder      | `frontend` (`npm run test:run`)                         | no (mocked)                  |
 
 Benchmark fixtures: `backend/tests/fixtures/analyzer-benchmark/TS-01…TS-10`.  
 Supplementary (mitigation/ownership): `backend/tests/fixtures/mat-01-supplementary/SUP-01…SUP-04`.
@@ -603,23 +603,23 @@ Evaluation scoring (`tests/evaluation/scoring.js`) checks counts, owners, litera
 
 ## 10. Key files for changing AI behavior
 
-| What you change                 | File                                                           |
-| ------------------------------- | -------------------------------------------------------------- |
-| Classification rules / examples | `backend/src/prompts/meeting-analysis.prompt.js`               |
-| Structured output shape         | `backend/src/schemas/analysis.schema.js`                       |
-| Post-Claude grounding           | `backend/src/validators/analysis-business.validator.js`        |
-| Anthropic SDK call              | `backend/src/services/claude-analysis.service.js`              |
-| Orchestration                   | `backend/src/services/meeting-analysis.service.js`             |
-| Model / max tokens / limits     | `backend/src/config/env.js`, `.env`                            |
-| HTTP shape                      | `docs/api-contract.md`                                         |
-| Frontend types / UI             | `frontend/src/shared/api/types.ts`, `features/meeting-wizard/` |
-| Step 3 UI                       | `features/meeting-wizard/components/ExportResultsStep/`        |
-| Jira data loading               | `features/meeting-wizard/hooks/useJiraConfigurationData.ts`    |
+| What you change                 | File                                                               |
+| ------------------------------- | ------------------------------------------------------------------ |
+| Classification rules / examples | `backend/src/prompts/meeting-analysis.prompt.js`                   |
+| Structured output shape         | `backend/src/schemas/analysis.schema.js`                           |
+| Post-Claude grounding           | `backend/src/validators/analysis-business.validator.js`            |
+| Anthropic SDK call              | `backend/src/services/claude-analysis.service.js`                  |
+| Orchestration                   | `backend/src/services/meeting-analysis.service.js`                 |
+| Model / max tokens / limits     | `backend/src/config/env.js`, `.env`                                |
+| HTTP shape                      | `docs/api-contract.md`                                             |
+| Frontend types / UI             | `frontend/src/shared/api/types.ts`, `features/meeting-wizard/`     |
+| Step 3 UI                       | `features/meeting-wizard/components/ExportResultsStep/`            |
+| Jira data loading               | `features/meeting-wizard/hooks/useJiraConfigurationData.ts`        |
 | Jira readiness rules            | `features/meeting-wizard/helpers/validateJiraCreationReadiness.ts` |
-| Jira description (ADF)          | `features/meeting-wizard/helpers/buildJiraIssueDescription.ts` |
-| `[AI-generated]` summary prefix | `features/meeting-wizard/helpers/formatAiGeneratedJiraSummary.ts` |
-| Jira REST / Agile calls         | `backend/src/services/jira.service.js`                         |
-| Jira frontend client            | `frontend/src/shared/services/jira.service.ts`                 |
+| Jira description (ADF)          | `features/meeting-wizard/helpers/buildJiraIssueDescription.ts`     |
+| `[AI-generated]` summary prefix | `features/meeting-wizard/helpers/formatAiGeneratedJiraSummary.ts`  |
+| Jira REST / Agile calls         | `backend/src/services/jira.service.js`                             |
+| Jira frontend client            | `frontend/src/shared/services/jira.service.ts`                     |
 
 After changing the prompt/schema/model, it is recommended to run a new `evaluate:analyzer` with a unique `--run-id` (do not overwrite the baseline).
 
