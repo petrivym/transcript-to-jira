@@ -67,6 +67,7 @@ const runScenario = async (scenario) => {
       startedAt,
       finishedAt: new Date().toISOString(),
       model: usage.model,
+      effort: env.CLAUDE_ANALYSIS_EFFORT,
       maxTokens: env.CLAUDE_MAX_TOKENS,
       usage,
       cost,
@@ -112,12 +113,18 @@ const main = async () => {
     MEETING_ANALYSIS_SYSTEM_PROMPT,
     'utf8',
   );
+  const schemaHash = createHash('sha256')
+    .update(JSON.stringify(AnalysisSchema.toJSONSchema()))
+    .digest('hex');
+
   writeFileSync(
     join(outDir, 'prompt-meta.json'),
     JSON.stringify(
       {
         hash: promptHash,
+        schemaHash,
         model: env.CLAUDE_MODEL,
+        effort: env.CLAUDE_ANALYSIS_EFFORT,
         maxTokens: env.CLAUDE_MAX_TOKENS,
         label,
         createdAt: new Date().toISOString(),
@@ -132,7 +139,7 @@ const main = async () => {
   const scenarioResults = [];
 
   console.log(
-    `Starting analyzer evaluation (${label}) runId=${runId} scenarios=${scenarios.length} model=${env.CLAUDE_MODEL}`,
+    `Starting analyzer evaluation (${label}) runId=${runId} scenarios=${scenarios.length} model=${env.CLAUDE_MODEL} effort=${env.CLAUDE_ANALYSIS_EFFORT}`,
   );
 
   for (const scenario of scenarios) {
@@ -159,8 +166,10 @@ const main = async () => {
     runId,
     createdAt: new Date().toISOString(),
     model: env.CLAUDE_MODEL,
+    effort: env.CLAUDE_ANALYSIS_EFFORT,
     maxTokens: env.CLAUDE_MAX_TOKENS,
     promptHash,
+    schemaHash,
     notes: {
       matching:
         'Counts, owners, literal deadlines, status, evidence substrings, and relationship links are scored deterministically. Summary/description wording is not exact-matched. Ambiguous semantic cases are listed in findings for manual review.',

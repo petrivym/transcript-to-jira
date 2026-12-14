@@ -6,13 +6,15 @@ import { buildClaudeTranscriptParseParams } from '../../src/helpers/build-claude
 import { buildClaudeModelInfo } from '../../src/helpers/claude-model-info.js';
 import { AnalysisSchema } from '../../src/schemas/analysis.schema.js';
 import { TranscriptPrevalidationSchema } from '../../src/schemas/transcript-prevalidation.schema.js';
+import { CLAUDE_ANALYSIS_REQUEST_TIMEOUT_MS } from '../../src/services/claude-analysis.service.js';
 
-describe('Production Haiku 5.5 High configuration', () => {
-  it('defaults main analysis to Haiku 5.5 with high effort', () => {
+describe('Production Haiku 5.5 Medium configuration', () => {
+  it('defaults main analysis to Haiku 5.5 with medium effort', () => {
     assert.equal(env.CLAUDE_MODEL, 'claude-haiku-5-5');
-    assert.equal(env.CLAUDE_ANALYSIS_EFFORT, 'high');
-    assert.equal(env.CLAUDE_MAX_TOKENS, 16_000);
+    assert.equal(env.CLAUDE_ANALYSIS_EFFORT, 'medium');
+    assert.equal(env.CLAUDE_MAX_TOKENS, 32_768);
     assert.equal(env.CLAUDE_PREVALIDATION_MODEL, 'claude-haiku-5-5');
+    assert.equal(env.CLAUDE_PREVALIDATION_MAX_TOKENS, 256);
   });
 
   it('builds main analysis params with adaptive thinking and structured output', () => {
@@ -27,9 +29,9 @@ describe('Production Haiku 5.5 High configuration', () => {
     });
 
     assert.equal(params.model, 'claude-haiku-5-5');
-    assert.equal(params.max_tokens, 16_000);
+    assert.equal(params.max_tokens, 32_768);
     assert.equal(params.thinking.type, 'adaptive');
-    assert.equal(params.output_config.effort, 'high');
+    assert.equal(params.output_config.effort, 'medium');
     assert.equal(params.output_config.format.type, 'json_schema');
     assert.equal(Object.prototype.hasOwnProperty.call(params, 'temperature'), false);
     assert.equal(Object.prototype.hasOwnProperty.call(params, 'top_p'), false);
@@ -47,26 +49,34 @@ describe('Production Haiku 5.5 High configuration', () => {
     });
 
     assert.equal(params.model, 'claude-haiku-5-5');
+    assert.equal(params.max_tokens, 256);
+    assert.equal(params.max_tokens, env.CLAUDE_PREVALIDATION_MAX_TOKENS);
+    assert.ok(params.max_tokens < env.CLAUDE_MAX_TOKENS);
     assert.equal(params.output_config.effort, undefined);
     assert.equal(params.thinking, undefined);
     assert.ok(params.output_config.format);
+  });
+
+  it('sets an explicit analysis request timeout for large max_tokens', () => {
+    assert.equal(CLAUDE_ANALYSIS_REQUEST_TIMEOUT_MS, 20 * 60 * 1000);
+    assert.ok(env.CLAUDE_MAX_TOKENS > 16_000);
   });
 
   it('builds modelInfo stage statuses correctly', () => {
     const invalid = buildClaudeModelInfo({
       preValidationModelId: 'claude-haiku-5-5',
       analysisModelId: 'claude-haiku-5-5',
-      analysisEffort: 'high',
+      analysisEffort: 'medium',
       preValidationStatus: 'completed',
       analysisStatus: 'not_started',
     });
     assert.equal(invalid.analysis.status, 'not_started');
-    assert.equal(invalid.analysis.effort, 'high');
+    assert.equal(invalid.analysis.effort, 'medium');
 
     const failed = buildClaudeModelInfo({
       preValidationModelId: 'claude-haiku-5-5',
       analysisModelId: 'claude-haiku-5-5',
-      analysisEffort: 'high',
+      analysisEffort: 'medium',
       preValidationStatus: 'completed',
       analysisStatus: 'failed',
     });

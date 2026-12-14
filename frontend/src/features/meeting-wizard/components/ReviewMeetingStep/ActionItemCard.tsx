@@ -1,13 +1,21 @@
 import {
   Box,
+  Button,
   Card,
   CardContent,
+  Checkbox,
   Chip,
+  FormControlLabel,
   MenuItem,
   TextField,
+  Tooltip,
   Typography,
 } from '@eleks-ui/components';
 import { PRIORITY_OPTIONS } from '../../constants/ticket';
+import {
+  formatActionStatusLabel,
+  getActionStatusHelpText,
+} from '../../helpers/formatActionStatus';
 import type {
   EditableActionDraft,
   TicketPriority,
@@ -19,7 +27,11 @@ interface ActionItemCardProps {
   showFieldErrors: boolean;
   summaryError?: string;
   descriptionError?: string;
+  selected?: boolean;
+  onSelectedChange?: (selected: boolean) => void;
   onChange: (action: EditableActionDraft) => void;
+  onReject?: () => void;
+  onRestore?: () => void;
 }
 
 export const ActionItemCard = ({
@@ -27,15 +39,30 @@ export const ActionItemCard = ({
   showFieldErrors,
   summaryError,
   descriptionError,
+  selected = false,
+  onSelectedChange,
   onChange,
+  onReject,
+  onRestore,
 }: ActionItemCardProps) => {
-  const statusLabel =
-    action.status === 'confirmed' ? 'Confirmed' : 'Candidate';
-  const statusColor =
-    action.status === 'confirmed' ? 'success' : 'warning';
+  const isRejected = action.reviewStatus === 'rejected';
+  const statusLabel = formatActionStatusLabel(action.status);
+  const statusHelp = getActionStatusHelpText(action.status);
+  const statusColor = action.status === 'confirmed' ? 'success' : 'warning';
+  const readOnly = isRejected;
 
   return (
-    <Card variant="outlined">
+    <Card
+      variant="outlined"
+      sx={
+        isRejected
+          ? {
+              opacity: 0.65,
+              bgcolor: 'action.hover',
+            }
+          : undefined
+      }
+    >
       <CardContent sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
         <Box
           sx={{
@@ -46,44 +73,101 @@ export const ActionItemCard = ({
             flexWrap: 'wrap',
           }}
         >
-          <Chip label={statusLabel} color={statusColor} size="small" />
-          {action.missingInformation.length > 0 && (
-            <Typography variant="caption" color="warning.main">
-              Missing: {action.missingInformation.join(', ')}
-            </Typography>
-          )}
+          <Box
+            sx={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: 1,
+              flexWrap: 'wrap',
+            }}
+          >
+            {!isRejected && onSelectedChange && (
+              <FormControlLabel
+                control={
+                  <Checkbox
+                    checked={selected}
+                    onChange={(_event, checked) => onSelectedChange(checked)}
+                    inputProps={{
+                      'aria-label': `Select action ${action.summary || action.id}`,
+                    }}
+                  />
+                }
+                label="Select"
+              />
+            )}
+            <Tooltip title={statusHelp}>
+              <span>
+                <Chip label={statusLabel} color={statusColor} size="small" />
+              </span>
+            </Tooltip>
+            {isRejected && (
+              <Chip label="Rejected" size="small" variant="outlined" />
+            )}
+            {action.missingInformation.length > 0 && !isRejected && (
+              <Typography variant="caption" color="warning.main">
+                Missing: {action.missingInformation.join(', ')}
+              </Typography>
+            )}
+          </Box>
+
+          {isRejected && onRestore ? (
+            <Button
+              size="small"
+              variant="outlined"
+              onClick={onRestore}
+              aria-label={`Restore action ${action.summary || action.id}`}
+            >
+              Restore
+            </Button>
+          ) : onReject ? (
+            <Button
+              size="small"
+              variant="text"
+              color="inherit"
+              onClick={onReject}
+              aria-label={`Reject action ${action.summary || action.id}`}
+            >
+              Reject
+            </Button>
+          ) : null}
         </Box>
 
         <TextField
           label="Summary"
-          required
+          required={!readOnly}
           fullWidth
           value={action.summary}
+          disabled={readOnly}
           onChange={(event) =>
             onChange({
               ...action,
               summary: event.target.value,
             })
           }
-          error={showFieldErrors && Boolean(summaryError)}
-          helperText={showFieldErrors ? summaryError : undefined}
+          error={!readOnly && showFieldErrors && Boolean(summaryError)}
+          helperText={
+            !readOnly && showFieldErrors ? summaryError : undefined
+          }
         />
 
         <TextField
           label="Description"
-          required
+          required={!readOnly}
           fullWidth
           multiline
           minRows={3}
           value={action.description}
+          disabled={readOnly}
           onChange={(event) =>
             onChange({
               ...action,
               description: event.target.value,
             })
           }
-          error={showFieldErrors && Boolean(descriptionError)}
-          helperText={showFieldErrors ? descriptionError : undefined}
+          error={!readOnly && showFieldErrors && Boolean(descriptionError)}
+          helperText={
+            !readOnly && showFieldErrors ? descriptionError : undefined
+          }
         />
 
         <TextField
@@ -91,6 +175,7 @@ export const ActionItemCard = ({
           fullWidth
           value={action.ownerName ?? ''}
           placeholder="Unassigned"
+          disabled={readOnly}
           onChange={(event) => {
             const value = event.target.value;
             onChange({
@@ -105,6 +190,7 @@ export const ActionItemCard = ({
           fullWidth
           value={action.dueDateText ?? ''}
           placeholder="e.g. Friday, tomorrow, next week"
+          disabled={readOnly}
           onChange={(event) => {
             const value = event.target.value;
             onChange({
@@ -112,7 +198,11 @@ export const ActionItemCard = ({
               dueDateText: value.trim().length === 0 ? null : value,
             });
           }}
-          helperText="Relative wording from the transcript is preserved."
+          helperText={
+            readOnly
+              ? undefined
+              : 'Relative wording from the transcript is preserved.'
+          }
         />
 
         <TextField
@@ -120,6 +210,7 @@ export const ActionItemCard = ({
           label="Priority"
           fullWidth
           value={action.priority ?? ''}
+          disabled={readOnly}
           onChange={(event) => {
             const value = event.target.value;
             onChange({

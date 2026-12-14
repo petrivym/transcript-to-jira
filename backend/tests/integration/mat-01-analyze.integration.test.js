@@ -115,7 +115,11 @@ describe('MAT-01 Phase 1 — mocked Claude /analyze integration', () => {
     );
 
     assert.equal(calls.length, 2);
-    const analysisCall = calls.find((call) => call.model === env.CLAUDE_MODEL);
+    const analysisCall = calls.find(
+      (call) =>
+        call.thinking?.type === 'adaptive' ||
+        call.output_config?.effort != null,
+    );
     assert.ok(analysisCall);
     assert.ok(analysisCall.system);
     assert.equal(analysisCall.output_config?.format?.type, 'json_schema');

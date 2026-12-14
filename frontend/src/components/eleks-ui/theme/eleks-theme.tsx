@@ -200,43 +200,73 @@ const commonOptions = {
     none: 0
   },
   typography: {
+    fontFamily: '"Inter", Helvetica, Arial, sans-serif',
+    fontSize: 14,
+    htmlFontSize: 16,
     h1: {
-      fontFamily: 'Inter, Helvetica, Arial, sans-serif'
+      fontFamily: '"Inter", Helvetica, Arial, sans-serif',
+      fontWeight: 700,
+      lineHeight: 1.25,
     },
     h2: {
-      fontFamily: 'Inter, Helvetica, Arial, sans-serif'
+      fontFamily: '"Inter", Helvetica, Arial, sans-serif',
+      fontWeight: 700,
+      lineHeight: 1.3,
     },
     h3: {
-      fontFamily: 'Inter, Helvetica, Arial, sans-serif'
+      fontFamily: '"Inter", Helvetica, Arial, sans-serif',
+      fontWeight: 600,
+      lineHeight: 1.3,
     },
     h4: {
-      fontFamily: 'Inter, Helvetica, Arial, sans-serif'
+      fontFamily: '"Inter", Helvetica, Arial, sans-serif',
+      fontWeight: 600,
+      lineHeight: 1.35,
     },
     h5: {
-      fontFamily: 'Inter, Helvetica, Arial, sans-serif'
+      fontFamily: '"Inter", Helvetica, Arial, sans-serif',
+      fontWeight: 600,
+      lineHeight: 1.4,
     },
     h6: {
-      fontFamily: 'Inter, Helvetica, Arial, sans-serif'
+      fontFamily: '"Inter", Helvetica, Arial, sans-serif',
+      fontWeight: 600,
+      lineHeight: 1.4,
     },
     body1: {
-      fontFamily: 'Inter, Helvetica, Arial, sans-serif'
+      fontFamily: '"Inter", Helvetica, Arial, sans-serif',
+      fontSize: '1rem',
+      lineHeight: 1.6,
     },
     body2: {
-      fontFamily: 'Inter, Helvetica, Arial, sans-serif'
+      fontFamily: '"Inter", Helvetica, Arial, sans-serif',
+      fontSize: '0.875rem',
+      lineHeight: 1.55,
     },
     subtitle1: {
-      fontFamily: 'Inter, Helvetica, Arial, sans-serif'
+      fontFamily: '"Inter", Helvetica, Arial, sans-serif',
+      fontWeight: 500,
+      lineHeight: 1.5,
     },
     subtitle2: {
-      fontFamily: 'Inter, Helvetica, Arial, sans-serif'
+      fontFamily: '"Inter", Helvetica, Arial, sans-serif',
+      fontWeight: 500,
+      lineHeight: 1.5,
+    },
+    button: {
+      fontFamily: '"Inter", Helvetica, Arial, sans-serif',
+      fontWeight: 600,
+      textTransform: 'none' as const,
     },
     overline: {
-      fontFamily: 'Inter, Helvetica, Arial, sans-serif'
+      fontFamily: '"Inter", Helvetica, Arial, sans-serif',
+      lineHeight: 1.5,
     },
     caption: {
-      fontFamily: 'Inter, Helvetica, Arial, sans-serif'
-    }
-  }
+      fontFamily: '"Inter", Helvetica, Arial, sans-serif',
+      lineHeight: 1.5,
+    },
+  },
 };
 
 const lightOptions = {
@@ -256,17 +286,21 @@ const lightOptions = {
       }
     },
     secondary: {
-      main: '#688692',
-      dark: '#4C626A',
-      light: '#98ACB4',
+      main: '#5B6B7C',
+      dark: '#445260',
+      light: '#8A98A6',
       contrastText: '#FFFFFF',
       _states: {
-        hover: 'rgba(104, 134, 146, 0.04)',
-        selected: 'rgba(104, 134, 146, 0.08)',
-        focus: 'rgba(104, 134, 146, 0.12)',
-        focusVisible: 'rgba(104, 134, 146, 0.3)',
-        outlinedBorder: 'rgba(104, 134, 146, 0.5)'
-      }
+        hover: 'rgba(91, 107, 124, 0.04)',
+        selected: 'rgba(91, 107, 124, 0.08)',
+        focus: 'rgba(91, 107, 124, 0.12)',
+        focusVisible: 'rgba(91, 107, 124, 0.3)',
+        outlinedBorder: 'rgba(91, 107, 124, 0.5)',
+      },
+    },
+    background: {
+      default: '#F5F7FB',
+      paper: '#FFFFFF',
     },
     error: {
       contrastText: '#FFFFFF',
@@ -372,12 +406,15 @@ const lightOptions = {
       disabled: 'rgba(0, 0, 0, 0.38)'
     },
     text: {
-      primary: 'rgba(0, 0, 0, 0.87)',
+      primary: '#1A1D26',
+      secondary: 'rgba(26, 29, 38, 0.68)',
+      disabled: 'rgba(26, 29, 38, 0.38)',
       _states: {
-        focusVisible: 'rgba(0, 0, 0, 0.3)'
-      }
-    }
-  }
+        focusVisible: 'rgba(0, 0, 0, 0.3)',
+      },
+    },
+    divider: 'rgba(26, 29, 38, 0.12)',
+  },
 } as ThemeOptions;
 
 const darkOptions = {
@@ -397,10 +434,14 @@ const darkOptions = {
       }
     },
     secondary: {
-      main: '#B9C6CC',
-      dark: '#819AA4',
-      light: '#F7FAFC',
-      contrastText: 'rgba(0, 0, 0, 0.87)'
+      main: '#A8B4C0',
+      dark: '#7E8C9A',
+      light: '#D5DCE3',
+      contrastText: 'rgba(0, 0, 0, 0.87)',
+    },
+    background: {
+      default: '#0F1419',
+      paper: '#171C24',
     },
     error: {
       contrastText: '#FFFFFF',
@@ -506,12 +547,15 @@ const darkOptions = {
       disabled: 'rgba(255, 255, 255, 0.38)'
     },
     text: {
-      primary: '#FFFFFF',
+      primary: '#F2F4F8',
+      secondary: 'rgba(242, 244, 248, 0.72)',
+      disabled: 'rgba(242, 244, 248, 0.38)',
       _states: {
-        focusVisible: 'rgba(255, 255, 255, 0.3)'
-      }
-    }
-  }
+        focusVisible: 'rgba(255, 255, 255, 0.3)',
+      },
+    },
+    divider: 'rgba(242, 244, 248, 0.12)',
+  },
 } as ThemeOptions;
 
 export const eleksLightTheme = createTheme({

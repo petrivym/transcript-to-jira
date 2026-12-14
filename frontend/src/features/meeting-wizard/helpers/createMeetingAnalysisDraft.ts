@@ -4,8 +4,6 @@ import type {
   MeetingAnalysisDraft,
 } from '../types/meetingDraft';
 
-const createActionId = (index: number): string => `action-${index}`;
-
 export const createEmptyMeetingAnalysisDraft = (): MeetingAnalysisDraft => ({
   actions: [],
   decisions: [],
@@ -20,33 +18,38 @@ export const createMeetingAnalysisDraft = (
     return createEmptyMeetingAnalysisDraft();
   }
 
-  const actions: EditableActionDraft[] = analysis.actions.map(
-    (action, index) => ({
-      id: createActionId(index),
-      summary: action.summary,
-      description: action.description,
-      ownerName: action.ownerName,
-      dueDateText: action.dueDateText,
-      priority: action.priority,
-      status: action.status,
-      missingInformation: [...action.missingInformation],
-      evidenceQuote: action.evidence.quote,
-    }),
-  );
+  const actions: EditableActionDraft[] = analysis.actions.map((action) => ({
+    id: action.id,
+    summary: action.summary,
+    description: action.description,
+    ownerName: action.ownerName,
+    dueDateText: action.dueDateText,
+    priority: action.priority,
+    status: action.status,
+    missingInformation: [...action.missingInformation],
+    evidenceQuote: action.evidence.quote,
+    reviewStatus: 'active',
+  }));
 
   return {
     actions,
     decisions: analysis.decisions.map((decision) => ({
       ...decision,
       evidence: { quote: decision.evidence.quote },
+      relatedActionIds: [...decision.relatedActionIds],
+      reviewStatus: 'active',
     })),
     risks: analysis.risks.map((risk) => ({
       ...risk,
       evidence: { quote: risk.evidence.quote },
+      relatedActionIds: [...risk.relatedActionIds],
+      reviewStatus: 'active',
     })),
     openQuestions: analysis.openQuestions.map((question) => ({
       ...question,
       evidence: { quote: question.evidence.quote },
+      relatedActionIds: [...question.relatedActionIds],
+      reviewStatus: 'active',
     })),
   };
 };

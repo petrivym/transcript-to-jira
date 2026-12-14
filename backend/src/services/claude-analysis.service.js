@@ -9,6 +9,13 @@ import { MEETING_ANALYSIS_SYSTEM_PROMPT } from '../prompts/meeting-analysis.prom
 import { AnalysisSchema } from '../schemas/analysis.schema.js';
 
 /**
+ * Explicit request timeout disables the SDK's non-streaming guard that rejects
+ * large max_tokens (e.g. 32768) as "may take longer than 10 minutes".
+ * @see https://platform.claude.com/docs/en/api/sdks/typescript#long-requests
+ */
+export const CLAUDE_ANALYSIS_REQUEST_TIMEOUT_MS = 20 * 60 * 1000;
+
+/**
  * @param {string} transcript
  * @returns {Promise<{
  *   analysis: import('zod').infer<typeof AnalysisSchema>,
@@ -33,6 +40,7 @@ export const analyzeTranscriptWithClaude = async (transcript) => {
         effort,
         thinking: { type: 'adaptive' },
       }),
+      { timeout: CLAUDE_ANALYSIS_REQUEST_TIMEOUT_MS },
     );
 
     const { usage, cost } = finalizeClaudeParseResponse(response, modelId);

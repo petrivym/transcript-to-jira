@@ -26,8 +26,8 @@ Copy `.env.example` to `.env` and adjust as needed:
 | `FRONTEND_ORIGIN` | Allowed CORS origin (Vite default) | `http://localhost:5173` |
 | `ANTHROPIC_API_KEY` | Anthropic API key | `sk-ant-...` |
 | `CLAUDE_MODEL` | Main analysis model ID | `claude-haiku-5-5` |
-| `CLAUDE_MAX_TOKENS` | Max output tokens for main analysis | `16000` |
-| `CLAUDE_ANALYSIS_EFFORT` | Adaptive thinking effort for main analysis | `high` |
+| `CLAUDE_MAX_TOKENS` | Max output tokens for main analysis (room for adaptive thinking + structured JSON) | `32768` |
+| `CLAUDE_ANALYSIS_EFFORT` | Adaptive thinking effort for main analysis | `medium` |
 | `CLAUDE_PREVALIDATION_MODEL` | Pre-validation model ID | `claude-haiku-5-5` |
 | `CLAUDE_PREVALIDATION_MAX_TOKENS` | Max tokens for pre-validation | `256` |
 | `TRANSCRIPT_MAX_CHARACTERS` | Max transcript length | `100000` |
@@ -35,7 +35,7 @@ Copy `.env.example` to `.env` and adjust as needed:
 
 Do not commit `.env`. Do not expose these values to the Vite frontend.
 
-**Deployment note:** set `CLAUDE_MODEL`, `CLAUDE_MAX_TOKENS`, and `CLAUDE_ANALYSIS_EFFORT` in the host environment if values are managed outside this repository.
+**Deployment note:** set `CLAUDE_MODEL`, `CLAUDE_MAX_TOKENS` (`32768` recommended for Haiku adaptive thinking), and `CLAUDE_ANALYSIS_EFFORT` (`medium` default; use `high` for heavier reasoning) in the host environment if values are managed outside this repository.
 
 ## Development
 

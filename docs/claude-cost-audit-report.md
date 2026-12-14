@@ -17,7 +17,7 @@ Naive no-cache Sonnet on the same totals would be **`$0.115316`**. Naive Haiku w
 
 ## 2. Actual model ID for `$0.101763`
 
-**Not recoverable from repo artifacts.** Production defaults remain `claude-sonnet-5-5` (analysis) and `claude-haiku-5-5` (pre-validation). The multi-call reconstruction is the best fit for the live app; a Sonnet-only cache-read reconstruction is mathematically possible but less likely because the app does not set `cache_control`.
+**Not recoverable from repo artifacts.** At audit time, production used `claude-sonnet-5-5` (analysis) and `claude-haiku-5-5` (pre-validation). Production has since migrated main analysis to `claude-haiku-5-5` with `CLAUDE_ANALYSIS_EFFORT=high`; this report preserves the historical Sonnet-era reconstruction. A Sonnet-only cache-read reconstruction is mathematically possible but less likely because the app does not set `cache_control`.
 
 ## 3. Official pricing sources and verification date
 

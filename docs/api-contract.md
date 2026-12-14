@@ -16,7 +16,7 @@ Health check for the backend service.
 
 ## POST /api/meetings/analyze
 
-Accept a meeting transcript, normalize it, pre-validate with Claude Haiku (`CLAUDE_PREVALIDATION_MODEL`, default `claude-haiku-5-5`), analyze with the main Claude model (`CLAUDE_MODEL`, default `claude-haiku-5-5` with `CLAUDE_ANALYSIS_EFFORT=high` adaptive thinking) Structured Outputs when pre-validation is `valid` or `uncertain`, and return a multi-category meeting analysis plus validation, usage/cost, and `modelInfo` metadata.
+Accept a meeting transcript, normalize it, pre-validate with Claude Haiku (`CLAUDE_PREVALIDATION_MODEL`, default `claude-haiku-5-5`), analyze with the main Claude model (`CLAUDE_MODEL`, default `claude-haiku-5-5` with `CLAUDE_ANALYSIS_EFFORT=medium` adaptive thinking) Structured Outputs when pre-validation is `valid` or `uncertain`, and return a multi-category meeting analysis plus validation, usage/cost, and `modelInfo` metadata.
 
 If pre-validation returns `invalid`, the main analysis model is **not** called and the API responds with HTTP `422` `TRANSCRIPT_NOT_CONVERSATION` (see errors below). Haiku `usage` / `cost` are still returned alongside the error.
 
@@ -144,7 +144,7 @@ Unsupported `Content-Type` values return HTTP 415.
       },
       "analysis": {
         "modelId": "claude-haiku-5-5",
-        "effort": "high",
+        "effort": "medium",
         "status": "completed"
       }
     }
@@ -188,7 +188,7 @@ Optional AI usage metadata (when at least one Claude stage returned usable `usag
     "message": "Claude request timed out. Please try again."
   },
   "usage": {
-    "model": "claude-sonnet-5-5",
+    "model": "claude-haiku-5-5",
     "inputTokens": 30,
     "uncachedInputTokens": 30,
     "outputTokens": 5,
@@ -212,6 +212,17 @@ Optional AI usage metadata (when at least one Claude stage returned usable `usag
     "preValidation": { "amount": 0.00001, "currency": "USD", "status": "complete" },
     "analysis": null
   },
+  "modelInfo": {
+    "preValidation": {
+      "modelId": "claude-haiku-5-5",
+      "status": "completed"
+    },
+    "analysis": {
+      "modelId": "claude-haiku-5-5",
+      "effort": "medium",
+      "status": "not_started"
+    }
+  },
   "preValidation": {
     "status": "valid",
     "reason": null
@@ -222,7 +233,7 @@ Optional AI usage metadata (when at least one Claude stage returned usable `usag
 | Rule | Behavior |
 | --- | --- |
 | Always | `error.code` + `error.message` and the existing HTTP status. |
-| `TRANSCRIPT_NOT_CONVERSATION` | Haiku-only `usage` / `cost` / `preValidation`; `usageBreakdown.analysis` is `null`. |
+| `TRANSCRIPT_NOT_CONVERSATION` | Haiku-only `usage` / `cost` / `preValidation`; `usageBreakdown.analysis` is `null`; `modelInfo.analysis.status` is `not_started`. |
 | Main analysis failure after pre-validation | Pre-validation usage preserved; analysis usage included only when Anthropic returned a usable usage object (e.g. refusal / max_tokens / null parse). `modelInfo.analysis.status` is `failed`. |
 | Timeout / connection / auth with no response body | Pre-validation usage only when that stage already completed; never invent analysis tokens. |
 | Unavailable estimate | `cost.amount` is `null` with `status` `incomplete` or `unavailable` — never a fabricated `$0`. |

@@ -1,12 +1,19 @@
 import { useState } from 'react';
 import {
   Alert,
+  Backdrop,
   Box,
   Button,
+  CircularProgress,
   Container,
   Heading,
+  IconButton,
   Stack,
+  Typography,
 } from '@eleks-ui/components';
+import { useEleksUITheme } from '@eleks-ui/theme';
+import DarkModeIcon from '@mui/icons-material/DarkMode';
+import LightModeIcon from '@mui/icons-material/LightMode';
 import {
   ApiError,
   type ClaudeCostEstimate,
@@ -20,9 +27,11 @@ import {
 import { WIZARD_STEPS } from '../../constants/transcript';
 import { createEmptyTranscript } from '../../helpers/createEmptyTranscript';
 import { createMeetingAnalysisDraft } from '../../helpers/createMeetingAnalysisDraft';
+import { getActiveMeetingDraft } from '../../helpers/getActiveMeetingDraft';
 import { isMeetingDraftReady } from '../../helpers/isMeetingDraftReady';
 import { isTranscriptReady } from '../../helpers/isTranscriptReady';
 import type {
+  ActiveMeetingDraft,
   AnalysisValidation,
   MeetingAnalysisDraft,
 } from '../../types/meetingDraft';
@@ -34,6 +43,7 @@ import { WizardPlaceholder } from '../WizardPlaceholder/WizardPlaceholder';
 import { WizardStepper } from '../WizardStepper/WizardStepper';
 
 export const MeetingWizard = () => {
+  const { mode, toggleTheme } = useEleksUITheme();
   const [activeStep, setActiveStep] = useState(0);
   const [transcript, setTranscript] = useState<TranscriptData>(
     createEmptyTranscript,
@@ -41,6 +51,8 @@ export const MeetingWizard = () => {
   const [meetingDraft, setMeetingDraft] = useState<MeetingAnalysisDraft | null>(
     null,
   );
+  const [activeMeetingDraft, setActiveMeetingDraft] =
+    useState<ActiveMeetingDraft | null>(null);
   const [analysisValidation, setAnalysisValidation] =
     useState<AnalysisValidation | null>(null);
   const [analysisUsage, setAnalysisUsage] = useState<ClaudeUsageStats | null>(
@@ -72,10 +84,11 @@ export const MeetingWizard = () => {
 
   const handleNext = async () => {
     if (activeStep === 1) {
-      if (!canGoNextFromStep1) {
+      if (!meetingDraft || !canGoNextFromStep1) {
         setShowFieldErrors(true);
         return;
       }
+      setActiveMeetingDraft(getActiveMeetingDraft(meetingDraft));
       setActiveStep(2);
       return;
     }
@@ -102,6 +115,7 @@ export const MeetingWizard = () => {
         content: result.transcript,
       }));
       setMeetingDraft(createMeetingAnalysisDraft(result.analysis));
+      setActiveMeetingDraft(null);
       setAnalysisValidation(result.validation);
       setAnalysisUsage(result.usage);
       setAnalysisCost(result.cost);
@@ -123,14 +137,43 @@ export const MeetingWizard = () => {
     setActiveStep((prev) => Math.max(prev - 1, 0));
   };
 
+  const themeToggleLabel =
+    mode === 'dark' ? 'Switch to light theme' : 'Switch to dark theme';
+
   return (
     <Container maxWidth="md" sx={{ py: { xs: 3, sm: 5 } }}>
+      {isSubmitting && (
+        <Backdrop
+          open
+          sx={{
+            color: 'common.white',
+            zIndex: (theme) => theme.zIndex.modal + 1,
+            flexDirection: 'column',
+            gap: 2,
+          }}
+        >
+          <CircularProgress color="inherit" aria-label="Analyzing transcript" />
+          <Typography variant="body1" component="p">
+            Analyzing transcript…
+          </Typography>
+        </Backdrop>
+      )}
+
       <Heading
         variant="page"
         title="Meeting-to-Action Tracker"
         subtitle="Turn meeting transcripts into actionable outcomes."
         divider
         sx={{ mb: 3 }}
+        actions={
+          <IconButton
+            aria-label={themeToggleLabel}
+            onClick={toggleTheme}
+            color="inherit"
+          >
+            {mode === 'dark' ? <LightModeIcon /> : <DarkModeIcon />}
+          </IconButton>
+        }
       />
 
       <WizardStepper activeStep={activeStep} />
@@ -176,7 +219,16 @@ export const MeetingWizard = () => {
               onChange={setMeetingDraft}
             />
           )}
-        {activeStep === 2 && <WizardPlaceholder title="Export results" />}
+        {activeStep === 2 && (
+          <WizardPlaceholder
+            title="Export results"
+            description={
+              activeMeetingDraft
+                ? `Ready to export ${activeMeetingDraft.actions.length} actions, ${activeMeetingDraft.decisions.length} decisions, ${activeMeetingDraft.risks.length} risks, and ${activeMeetingDraft.openQuestions.length} open questions.`
+                : undefined
+            }
+          />
+        )}
       </Box>
 
       <Stack

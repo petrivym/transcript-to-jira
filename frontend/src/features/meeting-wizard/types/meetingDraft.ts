@@ -9,6 +9,8 @@ import type {
 
 export type { ActionStatus, AnalysisValidation, TicketPriority };
 
+export type ReviewStatus = 'active' | 'rejected';
+
 export interface EditableActionDraft {
   id: string;
   summary: string;
@@ -19,11 +21,32 @@ export interface EditableActionDraft {
   status: ActionStatus;
   missingInformation: string[];
   evidenceQuote: string;
+  reviewStatus: ReviewStatus;
+}
+
+export interface ReviewableDecision extends MeetingDecision {
+  reviewStatus: ReviewStatus;
+}
+
+export interface ReviewableRisk extends MeetingRisk {
+  reviewStatus: ReviewStatus;
+}
+
+export interface ReviewableOpenQuestion extends MeetingOpenQuestion {
+  reviewStatus: ReviewStatus;
 }
 
 export interface MeetingAnalysisDraft {
   actions: EditableActionDraft[];
-  decisions: MeetingDecision[];
-  risks: MeetingRisk[];
-  openQuestions: MeetingOpenQuestion[];
+  decisions: ReviewableDecision[];
+  risks: ReviewableRisk[];
+  openQuestions: ReviewableOpenQuestion[];
+}
+
+/** Active-only projection for the next wizard step. */
+export interface ActiveMeetingDraft {
+  actions: EditableActionDraft[];
+  decisions: ReviewableDecision[];
+  risks: ReviewableRisk[];
+  openQuestions: ReviewableOpenQuestion[];
 }

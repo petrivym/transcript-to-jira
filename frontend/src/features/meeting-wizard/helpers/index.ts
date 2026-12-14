@@ -12,6 +12,11 @@ export {
   resolveClaudeCostStatus,
 } from './formatAnalysisStats';
 export {
+  formatActionStatusLabel,
+  getActionStatusHelpText,
+} from './formatActionStatus';
+export { formatActionsForClipboard } from './formatActionsForClipboard';
+export {
   buildModelInfoRows,
   formatEffortLabel,
   formatModelLabel,
@@ -19,6 +24,7 @@ export {
   formatStageStatusLabel,
 } from './formatModelInfo';
 export { formatFileSize } from './formatFileSize';
+export { getActiveMeetingDraft } from './getActiveMeetingDraft';
 export {
   getActionFieldErrors,
   isMeetingDraftReady,

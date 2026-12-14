@@ -13,8 +13,8 @@ const envSchema = z.object({
   FRONTEND_ORIGIN: z.string().url(),
   ANTHROPIC_API_KEY: z.string().min(1, 'ANTHROPIC_API_KEY is required.'),
   CLAUDE_MODEL: z.string().min(1).default('claude-haiku-5-5'),
-  CLAUDE_MAX_TOKENS: z.coerce.number().int().positive().default(16_000),
-  CLAUDE_ANALYSIS_EFFORT: analysisEffortSchema.default('high'),
+  CLAUDE_MAX_TOKENS: z.coerce.number().int().positive().default(32_768),
+  CLAUDE_ANALYSIS_EFFORT: analysisEffortSchema.default('medium'),
   CLAUDE_PREVALIDATION_MODEL: z.string().min(1).default('claude-haiku-5-5'),
   CLAUDE_PREVALIDATION_MAX_TOKENS: z.coerce
     .number()

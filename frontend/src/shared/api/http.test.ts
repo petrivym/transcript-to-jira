@@ -129,7 +129,7 @@ describe('parseApiError', () => {
           },
           analysis: {
             modelId: 'claude-haiku-5-5',
-            effort: 'high',
+            effort: 'medium',
             status: 'not_started',
           },
         },
@@ -140,6 +140,6 @@ describe('parseApiError', () => {
     expect(error.preValidation?.status).toBe('invalid');
     expect(error.usage?.model).toBe('claude-haiku-5-5');
     expect(error.modelInfo?.analysis.status).toBe('not_started');
-    expect(error.modelInfo?.analysis.effort).toBe('high');
+    expect(error.modelInfo?.analysis.effort).toBe('medium');
   });
 });

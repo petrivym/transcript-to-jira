@@ -2,9 +2,13 @@ import { Box, Typography } from '@eleks-ui/components';
 
 interface WizardPlaceholderProps {
   title: string;
+  description?: string;
 }
 
-export const WizardPlaceholder = ({ title }: WizardPlaceholderProps) => (
+export const WizardPlaceholder = ({
+  title,
+  description,
+}: WizardPlaceholderProps) => (
   <Box
     sx={{
       py: 6,
@@ -19,7 +23,7 @@ export const WizardPlaceholder = ({ title }: WizardPlaceholderProps) => (
       {title}
     </Typography>
     <Typography variant="body1" color="text.secondary">
-      Coming soon
+      {description ?? 'Coming soon'}
     </Typography>
   </Box>
 );

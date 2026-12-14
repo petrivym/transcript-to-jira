@@ -19,7 +19,7 @@ export const ReadOnlyItemCard = ({
 }: ReadOnlyItemCardProps) => (
   <Card variant="outlined">
     <CardContent>
-      <Typography variant="subtitle1" sx={{ mb: 1.5 }}>
+      <Typography variant="subtitle1" sx={{ mb: 1.5, wordBreak: 'break-word' }}>
         {title}
       </Typography>
       {fields.map((field) => {

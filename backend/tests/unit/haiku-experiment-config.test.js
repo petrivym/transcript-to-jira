@@ -22,7 +22,7 @@ import { analyzeTranscriptForExperiment } from '../evaluation/analyze-transcript
 describe('Haiku 5.5 experiment configuration', () => {
   it('keeps production default model as Haiku from env', () => {
     assert.equal(env.CLAUDE_MODEL, 'claude-haiku-5-5');
-    assert.equal(env.CLAUDE_ANALYSIS_EFFORT, 'high');
+    assert.equal(env.CLAUDE_ANALYSIS_EFFORT, 'medium');
     assert.equal(
       resolveExperimentVariant('sonnet-baseline').model,
       'claude-sonnet-5-5',

@@ -44,7 +44,7 @@ describe('AnalyzeErrorAlert', () => {
         },
         analysis: {
           modelId: 'claude-haiku-5-5',
-          effort: 'high',
+          effort: 'medium',
           status: 'failed',
         },
       },
@@ -57,7 +57,7 @@ describe('AnalyzeErrorAlert', () => {
     expect(
       screen.getByText(/Meeting analysis:.*Failed/i),
     ).toBeInTheDocument();
-    expect(screen.getByText(/Claude Haiku 5\.5/i)).toBeInTheDocument();
+    expect(screen.getAllByText(/Claude Haiku 5\.5/i).length).toBeGreaterThan(0);
     expect(screen.getByText(/Tokens:/i)).toBeInTheDocument();
     expect(screen.getByText(/Estimated cost:/i)).toBeInTheDocument();
     expect(screen.getByText(/completed calls only/i)).toBeInTheDocument();

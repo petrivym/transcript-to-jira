@@ -10,6 +10,10 @@ export const getActionFieldErrors = (
     {};
 
   for (const action of draft.actions) {
+    if (action.reviewStatus === 'rejected') {
+      continue;
+    }
+
     const summaryError =
       action.summary.trim().length === 0 ? 'Summary is required.' : undefined;
     const descriptionError =

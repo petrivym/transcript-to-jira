@@ -96,7 +96,7 @@ processTranscriptInput({ transcript, source })
     │     • status: valid | invalid | uncertain
     │     • invalid → HTTP 422 TRANSCRIPT_NOT_CONVERSATION (main analysis не викликається)
     │
-    ├─ analyzeTranscriptWithClaude(canonicalTranscript)  [CLAUDE_MODEL, default Haiku 5.5 High]
+    ├─ analyzeTranscriptWithClaude(canonicalTranscript)  [CLAUDE_MODEL, default Haiku 5.5 Medium]
     │     • anthropic.messages.parse(...); adaptive thinking + output_config.effort
     │     • спочатку measure usage/cost з відповіді, потім assert stop_reason/parsed_output
     │     • refusal / max_tokens / parse error зберігають usage у AppError.details
@@ -116,18 +116,21 @@ HTTP 200
     transcript, source, characterCount,
     analysis,          // нормалізований після валідатора
     validation,        // isValid / errors / warnings
-    usage, cost
+    usage, cost, usageBreakdown, costBreakdown,
+    modelInfo          // фактичні modelId / effort / status стадій
   }
 }
     │
     ▼
 UI Step 2 — ReviewMeetingStep
+  • AnalysisUsageStats (combined usage/cost)
+  • AnalysisModelInfo (з data.modelInfo — без hardcoded model names)
 ```
 
 Важливо:
 
 - `validation.isValid === false` **не** означає HTTP-помилку. Це валідний API-контракт: аналіз повертається разом із findings.
-- Помилки Claude / мережі / parse → `{ error: { code, message } }` без `data.analysis`.
+- Помилки Claude / мережі / parse → `{ error: { code, message } }` без `data.analysis`; `modelInfo` / usage можуть бути присутні, коли стадія вже виконалась.
 
 ---
 
@@ -137,8 +140,10 @@ UI Step 2 — ReviewMeetingStep
 | ----------------------------- | ----------- | ------------------------- |
 | `ANTHROPIC_API_KEY`           | обов’язково | Anthropic API             |
 | `CLAUDE_MODEL`                | `claude-haiku-5-5` | main analysis model ID |
-| `CLAUDE_MAX_TOKENS`           | `16000`     | ліміт output tokens (з запасом для thinking) |
-| `CLAUDE_ANALYSIS_EFFORT`      | `high`      | adaptive thinking effort для main analysis |
+| `CLAUDE_MAX_TOKENS`           | `32768`     | ліміт output tokens (запас для adaptive thinking + structured JSON) |
+| `CLAUDE_ANALYSIS_EFFORT`      | `medium`    | adaptive thinking effort для main analysis |
+| `CLAUDE_PREVALIDATION_MODEL`  | `claude-haiku-5-5` | pre-validation model ID |
+| `CLAUDE_PREVALIDATION_MAX_TOKENS` | `256` | lightweight pre-validation output cap |
 | `TRANSCRIPT_MAX_CHARACTERS`   | `100000`    | макс. довжина тексту      |
 | `TRANSCRIPT_MAX_FILE_SIZE_MB` | `1`         | multer + JSON body limit  |
 
@@ -172,8 +177,9 @@ Claude **не**:
 
 ```js
 anthropic.messages.parse({
-  model: env.CLAUDE_MODEL,
+  model: env.CLAUDE_MODEL, // default claude-haiku-5-5
   max_tokens: env.CLAUDE_MAX_TOKENS,
+  thinking: { type: "adaptive" },
   system: MEETING_ANALYSIS_SYSTEM_PROMPT,
   messages: [
     {
@@ -183,9 +189,14 @@ anthropic.messages.parse({
   ],
   output_config: {
     format: zodOutputFormat(AnalysisSchema),
+    effort: env.CLAUDE_ANALYSIS_EFFORT, // default medium
   },
 });
 ```
+
+Override через env (`CLAUDE_MODEL`, `CLAUDE_ANALYSIS_EFFORT`, `CLAUDE_MAX_TOKENS`) — не хардкод model ID у service. Pre-validation лишається легким Haiku без `thinking` / `effort`.
+
+Main analysis передає явний SDK `timeout` (20 хв), щоб non-streaming `messages.parse` з `max_tokens=32768` не відхилявся клієнтом як «long request».
 
 Ключові механізми:
 
