@@ -1,5 +1,7 @@
 export {
   createJiraIssues,
+  fetchJiraBoardProjects,
+  fetchJiraBoards,
   fetchJiraProjectIssueTypes,
   fetchJiraProjects,
   testJiraConnection,
@@ -7,6 +9,8 @@ export {
   type CreateJiraIssuesRequest,
   type CreateJiraIssuesResponse,
   type ExportIssueConfig,
+  type JiraAdfDocument,
+  type JiraBoard,
   type JiraConfiguration,
   type JiraConnectionStatus,
   type JiraIssueCreationItemResult,

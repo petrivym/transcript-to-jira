@@ -5,6 +5,7 @@ import { createAppError } from '../errors/app-error.js';
 const JIRA_PAGE_SIZE = 50;
 const JIRA_MAX_PAGES = 20;
 const PROJECT_KEY_PATTERN = /^[A-Za-z][A-Za-z0-9_-]{0,49}$/;
+const BOARD_ID_PATTERN = /^\d+$/;
 
 /** @type {typeof fetch} */
 let jiraFetch = globalThis.fetch.bind(globalThis);
@@ -275,6 +276,218 @@ export const getJiraProjects = async (options = {}) => {
     if (matchIndex > 0) {
       const [preferred] = projects.splice(matchIndex, 1);
       projects.unshift(preferred);
+    }
+  }
+
+  return { projects };
+};
+
+/**
+ * Retrieve accessible Jira Software boards via GET /rest/agile/1.0/board.
+ *
+ * @param {{
+ *   config?: {
+ *     baseUrl?: string,
+ *     email?: string,
+ *     apiToken?: string,
+ *   },
+ * }} [options]
+ * @returns {Promise<{
+ *   boards: Array<{
+ *     id: string,
+ *     name: string,
+ *     type: string,
+ *     project: { id: string, key: string, name: string } | null,
+ *   }>
+ * }>}
+ */
+export const getJiraBoards = async (options = {}) => {
+  /**
+   * @type {Array<{
+   *   id: string,
+   *   name: string,
+   *   type: string,
+   *   project: { id: string, key: string, name: string } | null,
+   * }>}
+   */
+  const boards = [];
+  let startAt = 0;
+
+  for (let page = 0; page < JIRA_MAX_PAGES; page += 1) {
+    const payload = await fetchJiraJson(
+      `/rest/agile/1.0/board?startAt=${startAt}&maxResults=${JIRA_PAGE_SIZE}`,
+      options,
+    );
+
+    if (
+      !payload ||
+      typeof payload !== 'object' ||
+      !('values' in payload) ||
+      !Array.isArray(payload.values)
+    ) {
+      throw createAppError(ERROR_CODES.JIRA_API_ERROR);
+    }
+
+    for (const item of payload.values) {
+      if (!item || typeof item !== 'object') {
+        throw createAppError(ERROR_CODES.JIRA_API_ERROR);
+      }
+
+      const id =
+        typeof item.id === 'string' || typeof item.id === 'number'
+          ? String(item.id).trim()
+          : '';
+      const name = typeof item.name === 'string' ? item.name.trim() : '';
+
+      if (!id || !name) {
+        throw createAppError(ERROR_CODES.JIRA_API_ERROR);
+      }
+
+      const type = typeof item.type === 'string' ? item.type.trim() : '';
+      const location =
+        'location' in item && item.location && typeof item.location === 'object'
+          ? item.location
+          : null;
+      const locationKey =
+        location &&
+        'projectKey' in location &&
+        typeof location.projectKey === 'string'
+          ? location.projectKey.trim()
+          : '';
+
+      const project = locationKey
+        ? {
+            id:
+              location &&
+              'projectId' in location &&
+              (typeof location.projectId === 'string' ||
+                typeof location.projectId === 'number')
+                ? String(location.projectId).trim()
+                : '',
+            key: locationKey,
+            name:
+              location &&
+              'projectName' in location &&
+              typeof location.projectName === 'string' &&
+              location.projectName.trim()
+                ? location.projectName.trim()
+                : location &&
+                    'displayName' in location &&
+                    typeof location.displayName === 'string' &&
+                    location.displayName.trim()
+                  ? location.displayName.trim()
+                  : locationKey,
+          }
+        : null;
+
+      boards.push({ id, name, type, project });
+    }
+
+    const isLast =
+      'isLast' in payload && typeof payload.isLast === 'boolean'
+        ? payload.isLast
+        : true;
+    const total =
+      'total' in payload && typeof payload.total === 'number'
+        ? payload.total
+        : null;
+
+    startAt += payload.values.length;
+
+    if (
+      isLast ||
+      payload.values.length === 0 ||
+      (total !== null && startAt >= total)
+    ) {
+      break;
+    }
+  }
+
+  return { boards };
+};
+
+/**
+ * Retrieve projects associated with a Jira board via
+ * GET /rest/agile/1.0/board/{boardId}/project.
+ *
+ * @param {string} boardId
+ * @param {{
+ *   config?: {
+ *     baseUrl?: string,
+ *     email?: string,
+ *     apiToken?: string,
+ *   },
+ * }} [options]
+ * @returns {Promise<{ projects: Array<{ id: string, key: string, name: string }> }>}
+ */
+export const getJiraBoardProjects = async (boardId, options = {}) => {
+  const normalizedId = typeof boardId === 'string' ? boardId.trim() : '';
+
+  if (!normalizedId || !BOARD_ID_PATTERN.test(normalizedId)) {
+    throw createAppError(
+      ERROR_CODES.VALIDATION_ERROR,
+      'Invalid Jira board ID.',
+    );
+  }
+
+  /** @type {Array<{ id: string, key: string, name: string }>} */
+  const projects = [];
+  let startAt = 0;
+
+  for (let page = 0; page < JIRA_MAX_PAGES; page += 1) {
+    const payload = await fetchJiraJson(
+      `/rest/agile/1.0/board/${encodeURIComponent(normalizedId)}/project?startAt=${startAt}&maxResults=${JIRA_PAGE_SIZE}`,
+      {
+        ...options,
+        notFoundMessage: `Jira board "${normalizedId}" was not found.`,
+      },
+    );
+
+    if (
+      !payload ||
+      typeof payload !== 'object' ||
+      !('values' in payload) ||
+      !Array.isArray(payload.values)
+    ) {
+      throw createAppError(ERROR_CODES.JIRA_API_ERROR);
+    }
+
+    for (const item of payload.values) {
+      if (!item || typeof item !== 'object') {
+        throw createAppError(ERROR_CODES.JIRA_API_ERROR);
+      }
+
+      const id =
+        typeof item.id === 'string' || typeof item.id === 'number'
+          ? String(item.id).trim()
+          : '';
+      const key = typeof item.key === 'string' ? item.key.trim() : '';
+      const name = typeof item.name === 'string' ? item.name.trim() : '';
+
+      if (!id || !key || !name) {
+        throw createAppError(ERROR_CODES.JIRA_API_ERROR);
+      }
+
+      projects.push({ id, key, name });
+    }
+
+    const isLast =
+      'isLast' in payload && typeof payload.isLast === 'boolean'
+        ? payload.isLast
+        : true;
+    const total =
+      'total' in payload && typeof payload.total === 'number'
+        ? payload.total
+        : null;
+
+    startAt += payload.values.length;
+
+    if (
+      isLast ||
+      payload.values.length === 0 ||
+      (total !== null && startAt >= total)
+    ) {
+      break;
     }
   }
 

@@ -50,6 +50,39 @@ const mockAnalyzeSuccess = () => {
         };
       }
 
+      if (url.includes('/api/integrations/jira/boards/12/projects')) {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            projects: [
+              { id: '10033', key: 'TJT', name: 'Transcript to Jira Test' },
+            ],
+          }),
+        };
+      }
+
+      if (url.includes('/api/integrations/jira/boards')) {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            boards: [
+              {
+                id: '12',
+                name: 'TJT board',
+                type: 'simple',
+                project: {
+                  id: '10033',
+                  key: 'TJT',
+                  name: 'Transcript to Jira Test',
+                },
+              },
+            ],
+          }),
+        };
+      }
+
       if (url.includes('/api/integrations/jira/projects')) {
         return {
           ok: true,
@@ -377,6 +410,12 @@ describe('MeetingWizard', () => {
       await user.click(getNextButton());
       await user.click(screen.getByRole('button', { name: /continue/i }));
 
+      const boardSelect = await screen.findByRole('combobox', {
+        name: /jira board/i,
+      });
+      await user.click(boardSelect);
+      await user.click(await screen.findByRole('option', { name: 'TJT board' }));
+
       const issueTypeSelect = await screen.findByRole('combobox', {
         name: /issue type for follow up on standup items/i,
       });
@@ -395,6 +434,13 @@ describe('MeetingWizard', () => {
 
       await user.click(getNextButton());
       await user.click(screen.getByRole('button', { name: /continue/i }));
+
+      const restoredBoard = await screen.findByRole('combobox', {
+        name: /jira board/i,
+      });
+      await waitFor(() => {
+        expect(restoredBoard).toHaveTextContent('TJT board');
+      });
 
       const restoredSelect = await screen.findByRole('combobox', {
         name: /issue type for follow up on standup items/i,

@@ -35,6 +35,7 @@ export const getAvailableExportIssueTypes = (
 
 export interface JiraCreationValidationInput {
   isConnected: boolean;
+  selectedBoardId?: string | null;
   destinationProject: JiraProject | null;
   projects: JiraProject[];
   projectsLoaded: boolean;
@@ -53,6 +54,7 @@ export interface JiraCreationValidationResult {
 
 export const validateJiraCreationReadiness = ({
   isConnected,
+  selectedBoardId = null,
   destinationProject,
   projects,
   projectsLoaded,
@@ -69,12 +71,17 @@ export const validateJiraCreationReadiness = ({
   }
 
   if (!destinationProject) {
-    errors.push('No destination Jira project is available.');
+    errors.push(
+      selectedBoardId
+        ? 'Select a destination Jira project.'
+        : 'Select a Jira board.',
+    );
   } else if (
     projectsLoaded &&
+    projects.length > 0 &&
     !projects.some((project) => project.key === destinationProject.key)
   ) {
-    errors.push('Configured Jira project is not available.');
+    errors.push('Selected Jira project is not available for this board.');
   }
 
   const { defaultTaskIssueType, availableIssueTypes } =

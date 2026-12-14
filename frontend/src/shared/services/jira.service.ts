@@ -16,6 +16,13 @@ export interface JiraProject {
   name: string;
 }
 
+export interface JiraBoard {
+  id: string;
+  name: string;
+  type?: string;
+  project?: JiraProject | null;
+}
+
 export interface JiraIssueType {
   id: string;
   name: string;
@@ -24,6 +31,7 @@ export interface JiraIssueType {
 }
 
 export interface JiraConfiguration {
+  board?: JiraBoard | null;
   project: JiraProject | null;
   issueType: JiraIssueType | null;
 }
@@ -118,6 +126,71 @@ export const fetchJiraProjects = async (
 
   if (!payload || !Array.isArray(payload.projects)) {
     throw new Error('Unexpected Jira projects response.');
+  }
+
+  return payload.projects.filter(
+    (item): item is JiraProject =>
+      Boolean(item) &&
+      typeof item === 'object' &&
+      typeof (item as JiraProject).id === 'string' &&
+      typeof (item as JiraProject).key === 'string' &&
+      typeof (item as JiraProject).name === 'string',
+  );
+};
+
+export const fetchJiraBoards = async (
+  signal?: AbortSignal,
+): Promise<JiraBoard[]> => {
+  const response = await fetch(`${getApiBaseUrl()}${API_PATHS.JIRA_BOARDS}`, {
+    method: 'GET',
+    headers: {
+      Accept: 'application/json',
+    },
+    signal,
+  });
+
+  if (!response.ok) {
+    throw await parseApiError(response);
+  }
+
+  const payload = (await response.json()) as { boards?: unknown };
+
+  if (!payload || !Array.isArray(payload.boards)) {
+    throw new Error('Unexpected Jira boards response.');
+  }
+
+  return payload.boards.filter(
+    (item): item is JiraBoard =>
+      Boolean(item) &&
+      typeof item === 'object' &&
+      typeof (item as JiraBoard).id === 'string' &&
+      typeof (item as JiraBoard).name === 'string',
+  );
+};
+
+export const fetchJiraBoardProjects = async (
+  boardId: string,
+  signal?: AbortSignal,
+): Promise<JiraProject[]> => {
+  const response = await fetch(
+    `${getApiBaseUrl()}${API_PATHS.jiraBoardProjects(boardId)}`,
+    {
+      method: 'GET',
+      headers: {
+        Accept: 'application/json',
+      },
+      signal,
+    },
+  );
+
+  if (!response.ok) {
+    throw await parseApiError(response);
+  }
+
+  const payload = (await response.json()) as { projects?: unknown };
+
+  if (!payload || !Array.isArray(payload.projects)) {
+    throw new Error('Unexpected Jira board projects response.');
   }
 
   return payload.projects.filter(

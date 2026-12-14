@@ -44,6 +44,12 @@ import type {
 } from '../../types/meetingDraft';
 import { AdfDescriptionPreview } from './AdfDescriptionPreview';
 
+const EMPTY_JIRA_CONFIGURATION: JiraConfiguration = {
+  board: null,
+  project: null,
+  issueType: null,
+};
+
 interface ExportResultsStepProps {
   draft: ActiveMeetingDraft;
   validation?: AnalysisValidation | null;
@@ -68,10 +74,14 @@ export const ExportResultsStep = ({
   draft,
   validation = null,
   jiraConfig,
+  onJiraConfigChange,
   issueTypeByActionId,
   onIssueTypeByActionIdChange,
   initialConnection,
 }: ExportResultsStepProps) => {
+  const [internalConfig, setInternalConfig] = useState<JiraConfiguration>(
+    EMPTY_JIRA_CONFIGURATION,
+  );
   const [internalIssueTypeByActionId, setInternalIssueTypeByActionId] =
     useState<Record<string, string | null>>({});
   const [isCreating, setIsCreating] = useState(false);
@@ -82,18 +92,19 @@ export const ExportResultsStep = ({
   const [hasSubmitted, setHasSubmitted] = useState(false);
   const submittingRef = useRef(false);
 
+  const activeConfig = jiraConfig ?? internalConfig;
+  const updateConfig = (next: JiraConfiguration) => {
+    if (onJiraConfigChange) {
+      onJiraConfigChange(next);
+    } else {
+      setInternalConfig(next);
+    }
+  };
+
   const activeIssueTypeByActionId =
     issueTypeByActionId ?? internalIssueTypeByActionId;
 
-  const updateIssueTypeForAction = (
-    actionId: string,
-    nextIssueTypeId: string | null,
-  ) => {
-    const next = {
-      ...activeIssueTypeByActionId,
-      [actionId]: nextIssueTypeId,
-    };
-
+  const setIssueTypeMap = (next: Record<string, string | null>) => {
     if (onIssueTypeByActionIdChange) {
       onIssueTypeByActionIdChange(next);
     } else {
@@ -101,27 +112,42 @@ export const ExportResultsStep = ({
     }
   };
 
-  const configuredProject = jiraConfig?.project ?? null;
+  const updateIssueTypeForAction = (
+    actionId: string,
+    nextIssueTypeId: string | null,
+  ) => {
+    setIssueTypeMap({
+      ...activeIssueTypeByActionId,
+      [actionId]: nextIssueTypeId,
+    });
+  };
+
+  const selectedBoard = activeConfig.board ?? null;
+  const selectedProject = activeConfig.project ?? null;
 
   const {
     connection,
     isCheckingConnection,
-    projects,
-    isLoadingProjects,
-    projectsLoaded,
-    projectsError,
-    retryProjects,
+    boards,
+    isLoadingBoards,
+    boardsError,
+    retryBoards,
+    associatedProjects,
+    isLoadingBoardProjects,
+    boardProjectsLoaded,
+    boardProjectsError,
+    retryBoardProjects,
+    resolvedProject,
     issueTypes,
     isLoadingIssueTypes,
     issueTypesLoaded,
     issueTypesError,
     retryIssueTypes,
   } = useJiraConfigurationData({
-    selectedProjectKey: configuredProject?.key ?? null,
+    selectedBoard,
+    selectedProject,
     initialConnection,
   });
-
-  const resolvedProject = configuredProject ?? projects[0] ?? null;
 
   const { defaultTaskIssueType, availableIssueTypes } =
     getAvailableExportIssueTypes(issueTypes);
@@ -130,6 +156,27 @@ export const ExportResultsStep = ({
   const workspaceName = isConnected
     ? connection?.instanceName || connection?.user?.displayName || 'Jira Cloud'
     : 'Not connected';
+
+  const handleBoardChange = (boardId: string) => {
+    const matchedBoard = boards.find((board) => board.id === boardId) ?? null;
+    updateConfig({
+      board: matchedBoard,
+      project: null,
+      issueType: null,
+    });
+    setIssueTypeMap({});
+  };
+
+  const handleProjectChange = (projectKey: string) => {
+    const matchedProject =
+      associatedProjects.find((project) => project.key === projectKey) ?? null;
+    updateConfig({
+      board: selectedBoard,
+      project: matchedProject,
+      issueType: null,
+    });
+    setIssueTypeMap({});
+  };
 
   const activeActions = draft.actions.filter(
     (action) => action.reviewStatus !== 'rejected',
@@ -144,9 +191,10 @@ export const ExportResultsStep = ({
 
   const readiness = validateJiraCreationReadiness({
     isConnected,
+    selectedBoardId: selectedBoard?.id ?? null,
     destinationProject: resolvedProject,
-    projects,
-    projectsLoaded,
+    projects: associatedProjects,
+    projectsLoaded: boardProjectsLoaded,
     issueTypes,
     issueTypesLoaded,
     issueTypeByActionId: activeIssueTypeByActionId,
@@ -255,11 +303,23 @@ export const ExportResultsStep = ({
     void submitIssues(actionsToRetry);
   };
 
+  const selectedBoardValue =
+    selectedBoard && boards.some((board) => board.id === selectedBoard.id)
+      ? selectedBoard.id
+      : '';
+
+  const selectedProjectValue =
+    resolvedProject &&
+    associatedProjects.some((project) => project.key === resolvedProject.key)
+      ? resolvedProject.key
+      : '';
+
   const canCreateIssues =
     readiness.isReady &&
     totalIssues > 0 &&
     !isCreating &&
-    !isLoadingProjects &&
+    !isLoadingBoards &&
+    !isLoadingBoardProjects &&
     !isLoadingIssueTypes &&
     !allIssuesCreated;
 
@@ -282,13 +342,13 @@ export const ExportResultsStep = ({
       <Heading
         variant="section"
         title="Create Jira Issues"
-        subtitle="Review the issues generated from your transcript and choose each issue type before creating."
+        subtitle="Select a Jira board, verify the destination project and issue types, and create your issues."
       />
 
       <Box
         sx={{
           display: 'grid',
-          gridTemplateColumns: { xs: '1fr', md: 'repeat(2, 1fr)' },
+          gridTemplateColumns: { xs: '1fr', md: 'repeat(3, 1fr)' },
           gap: 2,
         }}
       >
@@ -326,6 +386,127 @@ export const ExportResultsStep = ({
                   {workspaceName}
                 </Typography>
               </Box>
+            </Stack>
+          </CardContent>
+        </Card>
+
+        <Card variant="outlined">
+          <CardContent>
+            <Stack spacing={1.5}>
+              <Typography variant="subtitle2" color="text.secondary">
+                Jira board
+              </Typography>
+
+              {isLoadingBoards ? (
+                <Stack direction="row" spacing={1} alignItems="center">
+                  <CircularProgress size={16} aria-label="Loading boards" />
+                  <Typography variant="body2" color="text.secondary">
+                    Loading Jira boards…
+                  </Typography>
+                </Stack>
+              ) : boardsError ? (
+                <Alert
+                  severity="error"
+                  action={
+                    <Button size="small" color="inherit" onClick={retryBoards}>
+                      Retry
+                    </Button>
+                  }
+                >
+                  {boardsError}
+                </Alert>
+              ) : boards.length === 0 ? (
+                <Typography variant="body2" color="text.secondary">
+                  No Jira boards available for this account.
+                </Typography>
+              ) : (
+                <TextField
+                  select
+                  size="small"
+                  fullWidth
+                  label="Jira board"
+                  disabled={isCreating}
+                  value={selectedBoardValue}
+                  onChange={(event) => handleBoardChange(event.target.value)}
+                  inputProps={{ 'aria-label': 'Jira board' }}
+                >
+                  <MenuItem value="">
+                    <em>Select a board…</em>
+                  </MenuItem>
+                  {boards.map((board) => (
+                    <MenuItem key={board.id} value={board.id}>
+                      {board.name}
+                    </MenuItem>
+                  ))}
+                </TextField>
+              )}
+
+              {selectedBoard && (
+                <>
+                  {isLoadingBoardProjects ? (
+                    <Stack direction="row" spacing={1} alignItems="center">
+                      <CircularProgress
+                        size={16}
+                        aria-label="Loading board projects"
+                      />
+                      <Typography variant="body2" color="text.secondary">
+                        Loading board projects…
+                      </Typography>
+                    </Stack>
+                  ) : boardProjectsError ? (
+                    <Alert
+                      severity="error"
+                      action={
+                        <Button
+                          size="small"
+                          color="inherit"
+                          onClick={retryBoardProjects}
+                        >
+                          Retry
+                        </Button>
+                      }
+                    >
+                      {boardProjectsError}
+                    </Alert>
+                  ) : associatedProjects.length > 1 ? (
+                    <TextField
+                      select
+                      size="small"
+                      fullWidth
+                      label="Destination project"
+                      disabled={isCreating}
+                      value={selectedProjectValue}
+                      onChange={(event) =>
+                        handleProjectChange(event.target.value)
+                      }
+                      inputProps={{ 'aria-label': 'Destination project' }}
+                    >
+                      <MenuItem value="">
+                        <em>Select a project…</em>
+                      </MenuItem>
+                      {associatedProjects.map((project) => (
+                        <MenuItem key={project.id} value={project.key}>
+                          {project.key} — {project.name}
+                        </MenuItem>
+                      ))}
+                    </TextField>
+                  ) : associatedProjects.length === 1 ? (
+                    <Box>
+                      <Typography variant="caption" color="text.secondary">
+                        Destination project
+                      </Typography>
+                      <Typography variant="body2" fontWeight={500}>
+                        {associatedProjects[0].key} —{' '}
+                        {associatedProjects[0].name}
+                      </Typography>
+                    </Box>
+                  ) : boardProjectsLoaded ? (
+                    <Typography variant="body2" color="text.secondary">
+                      No Jira projects are associated with this board.
+                    </Typography>
+                  ) : null}
+                </>
+              )}
             </Stack>
           </CardContent>
         </Card>
@@ -374,28 +555,11 @@ export const ExportResultsStep = ({
         </Card>
       </Box>
 
-      {projectsError && (
-        <Alert
-          severity="error"
-          action={
-            <Button size="small" color="inherit" onClick={retryProjects}>
-              Retry
-            </Button>
-          }
-        >
-          {projectsError}
-        </Alert>
-      )}
-
       {issueTypesError && (
         <Alert
           severity="error"
           action={
-            <Button
-              size="small"
-              color="inherit"
-              onClick={retryIssueTypes}
-            >
+            <Button size="small" color="inherit" onClick={retryIssueTypes}>
               Retry
             </Button>
           }
@@ -426,7 +590,7 @@ export const ExportResultsStep = ({
               <Typography variant="subtitle1" fontWeight={600}>
                 Issues preview
               </Typography>
-              {(isLoadingProjects || isLoadingIssueTypes) && (
+              {(isLoadingBoardProjects || isLoadingIssueTypes) && (
                 <Stack direction="row" spacing={1} alignItems="center">
                   <CircularProgress size={16} aria-label="Loading issue types" />
                   <Typography variant="body2" color="text.secondary">
@@ -477,7 +641,7 @@ export const ExportResultsStep = ({
                           label="Issue type"
                           disabled={
                             isCreating ||
-                            isLoadingProjects ||
+                            isLoadingBoardProjects ||
                             isLoadingIssueTypes ||
                             availableIssueTypes.length === 0
                           }
@@ -495,7 +659,11 @@ export const ExportResultsStep = ({
                         >
                           {availableIssueTypes.length === 0 ? (
                             <MenuItem value="">
-                              <em>No issue types available</em>
+                              <em>
+                                {resolvedProject
+                                  ? 'No issue types available'
+                                  : 'Select a board first'}
+                              </em>
                             </MenuItem>
                           ) : (
                             [

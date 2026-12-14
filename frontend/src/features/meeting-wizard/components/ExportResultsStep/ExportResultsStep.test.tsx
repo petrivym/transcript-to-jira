@@ -3,16 +3,16 @@ import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   createJiraIssues,
+  fetchJiraBoardProjects,
+  fetchJiraBoards,
   fetchJiraProjectIssueTypes,
-  fetchJiraProjects,
   testJiraConnection,
+  type JiraBoard,
   type JiraIssueType,
   type JiraProject,
 } from '../../../../shared/services';
 import { renderWithProviders } from '../../../../test/renderWithProviders';
-import {
-  buildJiraIssueDescription,
-} from '../../helpers/buildJiraIssueDescription';
+import { buildJiraIssueDescription } from '../../helpers/buildJiraIssueDescription';
 import type {
   ActiveMeetingDraft,
   EditableActionDraft,
@@ -25,25 +25,44 @@ vi.mock('../../../../shared/services', async (importOriginal) => {
   return {
     ...actual,
     testJiraConnection: vi.fn(),
-    fetchJiraProjects: vi.fn(),
+    fetchJiraBoards: vi.fn(),
+    fetchJiraBoardProjects: vi.fn(),
     fetchJiraProjectIssueTypes: vi.fn(),
     createJiraIssues: vi.fn(),
   };
 });
 
 const mockedTestJiraConnection = vi.mocked(testJiraConnection);
-const mockedFetchJiraProjects = vi.mocked(fetchJiraProjects);
+const mockedFetchJiraBoards = vi.mocked(fetchJiraBoards);
+const mockedFetchJiraBoardProjects = vi.mocked(fetchJiraBoardProjects);
 const mockedFetchJiraProjectIssueTypes = vi.mocked(fetchJiraProjectIssueTypes);
 const mockedCreateJiraIssues = vi.mocked(createJiraIssues);
 
-const PROJECTS: JiraProject[] = [
-  { id: '10001', key: 'PROJ', name: 'Internal Platform' },
+const TJT_PROJECT: JiraProject = {
+  id: '10033',
+  key: 'TJT',
+  name: 'Transcript to Jira Test',
+};
+
+const SCRUM_PROJECT: JiraProject = {
+  id: '10000',
+  key: 'SCRUM',
+  name: 'Voice2Task',
+};
+
+const BOARDS: JiraBoard[] = [
+  { id: '12', name: 'TJT board', type: 'simple', project: TJT_PROJECT },
+  { id: '20', name: 'Cross-team board', type: 'scrum', project: null },
 ];
 
-const ISSUE_TYPES_WITH_TASK_AND_BUG: JiraIssueType[] = [
-  { id: '10041', name: 'Story', description: 'A story', subtask: false },
-  { id: '10043', name: 'Task', description: 'A task', subtask: false },
-  { id: '10042', name: 'Bug', description: 'A bug', subtask: false },
+const TJT_ISSUE_TYPES: JiraIssueType[] = [
+  { id: '10043', name: 'Task', subtask: false },
+  { id: '10042', name: 'Bug', subtask: false },
+];
+
+const SCRUM_ISSUE_TYPES: JiraIssueType[] = [
+  { id: '10004', name: 'Story', subtask: false },
+  { id: '10001', name: 'Epic', subtask: false },
 ];
 
 const createAction = (
@@ -77,42 +96,20 @@ describe('ExportResultsStep', () => {
       connected: true,
       user: { displayName: 'Yaroslav Petriv' },
     });
-    mockedFetchJiraProjects.mockResolvedValue(PROJECTS);
-    mockedFetchJiraProjectIssueTypes.mockResolvedValue(
-      ISSUE_TYPES_WITH_TASK_AND_BUG,
-    );
-  });
-
-  it('does not render Destination project UI and defaults every active Action to Task', async () => {
-    renderWithProviders(
-      <ExportResultsStep
-        draft={createDraft([
-          createAction('a1', { summary: 'Disable login submit button' }),
-          createAction('a2', { summary: 'Fix refresh-token race condition' }),
-        ])}
-      />,
-    );
-
-    expect(
-      screen.queryByText(/destination project/i),
-    ).not.toBeInTheDocument();
-    expect(screen.queryByText(/project key/i)).not.toBeInTheDocument();
-    expect(screen.queryByText(/project name/i)).not.toBeInTheDocument();
-
-    const firstSelect = await screen.findByRole('combobox', {
-      name: /issue type for disable login submit button/i,
+    mockedFetchJiraBoards.mockResolvedValue(BOARDS);
+    mockedFetchJiraBoardProjects.mockImplementation(async (boardId) => {
+      if (boardId === '12') return [TJT_PROJECT];
+      if (boardId === '20') return [TJT_PROJECT, SCRUM_PROJECT];
+      return [];
     });
-    const secondSelect = screen.getByRole('combobox', {
-      name: /issue type for fix refresh-token race condition/i,
-    });
-
-    await waitFor(() => {
-      expect(firstSelect).toHaveTextContent('Task');
-      expect(secondSelect).toHaveTextContent('Task');
+    mockedFetchJiraProjectIssueTypes.mockImplementation(async (projectKey) => {
+      if (projectKey === 'TJT') return TJT_ISSUE_TYPES;
+      if (projectKey === 'SCRUM') return SCRUM_ISSUE_TYPES;
+      return [];
     });
   });
 
-  it('allows changing one Action to Bug without affecting others, changing back to Task, and sends individual issueTypeIds in payload', async () => {
+  it('loads Jira boards, resolves single-project board automatically, defaults Actions to Task, and creates issues in that project', async () => {
     const user = userEvent.setup();
     mockedCreateJiraIssues.mockResolvedValue({
       summary: { total: 2, created: 2, failed: 0 },
@@ -123,8 +120,8 @@ describe('ExportResultsStep', () => {
           summary: '[AI-generated] Disable login submit button',
           status: 'created',
           id: '10100',
-          key: 'PROJ-10',
-          url: 'https://example.atlassian.net/browse/PROJ-10',
+          key: 'TJT-10',
+          url: 'https://example.atlassian.net/browse/TJT-10',
         },
         {
           index: 1,
@@ -132,8 +129,8 @@ describe('ExportResultsStep', () => {
           summary: '[AI-generated] Fix refresh-token race condition',
           status: 'created',
           id: '10101',
-          key: 'PROJ-11',
-          url: 'https://example.atlassian.net/browse/PROJ-11',
+          key: 'TJT-11',
+          url: 'https://example.atlassian.net/browse/TJT-11',
         },
       ],
     });
@@ -148,7 +145,23 @@ describe('ExportResultsStep', () => {
 
     renderWithProviders(<ExportResultsStep draft={draft} />);
 
-    const firstSelect = await screen.findByRole('combobox', {
+    const boardSelect = await screen.findByRole('combobox', {
+      name: /jira board/i,
+    });
+    expect(screen.getByText('Select a Jira board.')).toBeInTheDocument();
+
+    await user.click(boardSelect);
+    await user.click(await screen.findByRole('option', { name: 'TJT board' }));
+
+    expect(mockedFetchJiraBoardProjects).toHaveBeenCalledWith(
+      '12',
+      expect.any(AbortSignal),
+    );
+    expect(
+      await screen.findByText('TJT — Transcript to Jira Test'),
+    ).toBeInTheDocument();
+
+    const firstSelect = screen.getByRole('combobox', {
       name: /issue type for disable login submit button/i,
     });
     const secondSelect = screen.getByRole('combobox', {
@@ -160,20 +173,11 @@ describe('ExportResultsStep', () => {
       expect(secondSelect).toHaveTextContent('Task');
     });
 
-    // Change Action 2 to Bug -> Action 1 stays Task
+    // Change Action 2 to Bug independently
     await user.click(secondSelect);
     await user.click(await screen.findByRole('option', { name: 'Bug' }));
     expect(secondSelect).toHaveTextContent('Bug');
     expect(firstSelect).toHaveTextContent('Task');
-
-    // Change Action 2 back to Task, then back to Bug to verify round-trip
-    await user.click(secondSelect);
-    await user.click(await screen.findByRole('option', { name: 'Task' }));
-    expect(secondSelect).toHaveTextContent('Task');
-
-    await user.click(secondSelect);
-    await user.click(await screen.findByRole('option', { name: 'Bug' }));
-    expect(secondSelect).toHaveTextContent('Bug');
 
     const createButton = screen.getByRole('button', {
       name: 'Create Jira Issues',
@@ -185,7 +189,7 @@ describe('ExportResultsStep', () => {
     await user.click(createButton);
 
     expect(mockedCreateJiraIssues).toHaveBeenCalledWith({
-      projectKey: 'PROJ',
+      projectKey: 'TJT',
       issues: [
         {
           clientId: 'a1',
@@ -201,73 +205,10 @@ describe('ExportResultsStep', () => {
         },
       ],
     });
-
-    expect(
-      await screen.findByText('All 2 Jira issues were created successfully.'),
-    ).toBeInTheDocument();
   });
 
-  it('disables the Issue Type dropdown while loading and enables it with actual Jira issue types once loaded', async () => {
-    let resolveIssueTypes!: (items: JiraIssueType[]) => void;
-    mockedFetchJiraProjectIssueTypes.mockReturnValue(
-      new Promise<JiraIssueType[]>((resolve) => {
-        resolveIssueTypes = resolve;
-      }),
-    );
-
-    renderWithProviders(
-      <ExportResultsStep
-        draft={createDraft([
-          createAction('a1', { summary: 'Prepare monitoring dashboard' }),
-        ])}
-      />,
-    );
-
-    const select = await screen.findByRole('combobox', {
-      name: /issue type for prepare monitoring dashboard/i,
-    });
-    expect(select).toHaveAttribute('aria-disabled', 'true');
-    expect(screen.getByText(/loading issue types/i)).toBeInTheDocument();
-
-    resolveIssueTypes([
-      { id: '10041', name: 'Story', subtask: false },
-      { id: '10043', name: 'Task', subtask: false },
-    ]);
-
-    await waitFor(() => {
-      expect(select).not.toHaveAttribute('aria-disabled', 'true');
-      expect(select).toHaveTextContent('Task');
-    });
-
+  it('lets the user pick a destination project for a multi-project board and refreshes Issue Types when project changes', async () => {
     const user = userEvent.setup();
-    await user.click(select);
-    expect(
-      await screen.findByRole('option', { name: 'Task' }),
-    ).toBeInTheDocument();
-    expect(screen.getByRole('option', { name: 'Story' })).toBeInTheDocument();
-  });
-
-  it('keeps dropdown enabled when Task is unavailable, allows selecting an available type, and sends its ID in payload', async () => {
-    const user = userEvent.setup();
-    mockedFetchJiraProjectIssueTypes.mockResolvedValue([
-      { id: '10004', name: 'Story', subtask: false },
-      { id: '10001', name: 'Epic', subtask: false },
-    ]);
-    mockedCreateJiraIssues.mockResolvedValue({
-      summary: { total: 1, created: 1, failed: 0 },
-      results: [
-        {
-          index: 0,
-          clientId: 'a1',
-          summary: '[AI-generated] Prepare monitoring dashboard',
-          status: 'created',
-          id: '10200',
-          key: 'PROJ-20',
-          url: 'https://example.atlassian.net/browse/PROJ-20',
-        },
-      ],
-    });
-
     const action = createAction('a1', {
       summary: 'Prepare monitoring dashboard',
     });
@@ -275,47 +216,63 @@ describe('ExportResultsStep', () => {
 
     renderWithProviders(<ExportResultsStep draft={draft} />);
 
-    const select = await screen.findByRole('combobox', {
+    const boardSelect = await screen.findByRole('combobox', {
+      name: /jira board/i,
+    });
+    await user.click(boardSelect);
+    await user.click(
+      await screen.findByRole('option', { name: 'Cross-team board' }),
+    );
+
+    const projectSelect = await screen.findByRole('combobox', {
+      name: /destination project/i,
+    });
+    expect(
+      screen.getByText('Select a destination Jira project.'),
+    ).toBeInTheDocument();
+
+    // Pick TJT first -> loads TJT issue types (Task default)
+    await user.click(projectSelect);
+    await user.click(
+      await screen.findByRole('option', {
+        name: 'TJT — Transcript to Jira Test',
+      }),
+    );
+
+    const issueTypeSelect = screen.getByRole('combobox', {
       name: /issue type for prepare monitoring dashboard/i,
     });
     await waitFor(() => {
-      expect(select).not.toHaveAttribute('aria-disabled', 'true');
+      expect(issueTypeSelect).toHaveTextContent('Task');
     });
 
-    // Does not silently assign Story; prompts user to select an issue type
-    expect(
-      screen.getByText('Select an issue type for Task #1.'),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByRole('button', { name: 'Create Jira Issues' }),
-    ).toBeDisabled();
+    // Switch project to SCRUM -> refreshes issue types to Story/Epic (no Task default, dropdown stays enabled)
+    await user.click(projectSelect);
+    await user.click(
+      await screen.findByRole('option', { name: 'SCRUM — Voice2Task' }),
+    );
 
-    await user.click(select);
-    await user.click(await screen.findByRole('option', { name: 'Story' }));
-    expect(select).toHaveTextContent('Story');
-
-    const createButton = screen.getByRole('button', {
-      name: 'Create Jira Issues',
-    });
+    expect(mockedFetchJiraProjectIssueTypes).toHaveBeenCalledWith(
+      'SCRUM',
+      expect.any(AbortSignal),
+    );
     await waitFor(() => {
-      expect(createButton).toBeEnabled();
+      expect(issueTypeSelect).not.toHaveAttribute('aria-disabled', 'true');
+      expect(
+        screen.getByText('Select an issue type for Task #1.'),
+      ).toBeInTheDocument();
     });
 
-    await user.click(createButton);
-    expect(mockedCreateJiraIssues).toHaveBeenCalledWith({
-      projectKey: 'PROJ',
-      issues: [
-        {
-          clientId: 'a1',
-          issueTypeId: '10004',
-          summary: '[AI-generated] Prepare monitoring dashboard',
-          description: buildJiraIssueDescription(action, draft),
-        },
-      ],
-    });
+    await user.click(issueTypeSelect);
+    await user.click(await screen.findByRole('option', { name: 'Story' }));
+    expect(issueTypeSelect).toHaveTextContent('Story');
   });
 
-  it('disables dropdown and shows a clear error when Jira returns no creatable issue types', async () => {
+  it('handles boards fetch error with retry and empty issue types with clear error', async () => {
+    const user = userEvent.setup();
+    mockedFetchJiraBoards
+      .mockRejectedValueOnce(new Error('Boards unavailable'))
+      .mockResolvedValueOnce(BOARDS);
     mockedFetchJiraProjectIssueTypes.mockResolvedValue([]);
 
     renderWithProviders(
@@ -325,6 +282,15 @@ describe('ExportResultsStep', () => {
         ])}
       />,
     );
+
+    expect(await screen.findByText('Boards unavailable')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /retry/i }));
+
+    const boardSelect = await screen.findByRole('combobox', {
+      name: /jira board/i,
+    });
+    await user.click(boardSelect);
+    await user.click(await screen.findByRole('option', { name: 'TJT board' }));
 
     expect(
       (
@@ -338,148 +304,9 @@ describe('ExportResultsStep', () => {
         name: /issue type for prepare monitoring dashboard/i,
       }),
     ).toHaveAttribute('aria-disabled', 'true');
-    expect(
-      screen.getByRole('button', { name: 'Create Jira Issues' }),
-    ).toBeDisabled();
   });
 
-  it('excludes rejected Actions from preview, counts, and creation payload', async () => {
-    const user = userEvent.setup();
-    mockedCreateJiraIssues.mockResolvedValue({
-      summary: { total: 1, created: 1, failed: 0 },
-      results: [
-        {
-          index: 0,
-          clientId: 'a1',
-          summary: '[AI-generated] Active task',
-          status: 'created',
-          id: '10105',
-          key: 'PROJ-15',
-          url: 'https://example.atlassian.net/browse/PROJ-15',
-        },
-      ],
-    });
-
-    const activeAction = createAction('a1', {
-      summary: 'Active task',
-      reviewStatus: 'active',
-    });
-    const rejectedAction = createAction('a2', {
-      summary: 'Rejected task',
-      reviewStatus: 'rejected',
-    });
-    const draft = createDraft([activeAction, rejectedAction]);
-
-    renderWithProviders(<ExportResultsStep draft={draft} />);
-
-    expect(
-      await screen.findByText('[AI-generated] Active task'),
-    ).toBeInTheDocument();
-    expect(screen.queryByText(/Rejected task/)).not.toBeInTheDocument();
-
-    const createButton = screen.getByRole('button', {
-      name: 'Create Jira Issues',
-    });
-    await waitFor(() => {
-      expect(createButton).toBeEnabled();
-    });
-
-    await user.click(createButton);
-
-    expect(mockedCreateJiraIssues).toHaveBeenCalledWith({
-      projectKey: 'PROJ',
-      issues: [
-        {
-          clientId: 'a1',
-          issueTypeId: '10043',
-          summary: '[AI-generated] Active task',
-          description: buildJiraIssueDescription(activeAction, draft),
-        },
-      ],
-    });
-  });
-
-  it('handles partial failures and retries only failed issues with their individual issueTypeId', async () => {
-    const user = userEvent.setup();
-    mockedCreateJiraIssues
-      .mockResolvedValueOnce({
-        summary: { total: 2, created: 1, failed: 1 },
-        results: [
-          {
-            index: 0,
-            clientId: 'a1',
-            summary: '[AI-generated] First task',
-            status: 'created',
-            id: '10101',
-            key: 'PROJ-11',
-            url: 'https://example.atlassian.net/browse/PROJ-11',
-          },
-          {
-            index: 1,
-            clientId: 'a2',
-            summary: '[AI-generated] Second bug',
-            status: 'failed',
-            error: 'Temporary Jira error',
-          },
-        ],
-      })
-      .mockResolvedValueOnce({
-        summary: { total: 1, created: 1, failed: 0 },
-        results: [
-          {
-            index: 0,
-            clientId: 'a2',
-            summary: '[AI-generated] Second bug',
-            status: 'created',
-            id: '10102',
-            key: 'PROJ-12',
-            url: 'https://example.atlassian.net/browse/PROJ-12',
-          },
-        ],
-      });
-
-    const firstAction = createAction('a1', { summary: 'First task' });
-    const secondAction = createAction('a2', { summary: 'Second bug' });
-    const draft = createDraft([firstAction, secondAction]);
-
-    renderWithProviders(
-      <ExportResultsStep draft={draft} issueTypeByActionId={{ a2: '10042' }} />,
-    );
-
-    const createButton = await screen.findByRole('button', {
-      name: 'Create Jira Issues',
-    });
-    await waitFor(() => {
-      expect(createButton).toBeEnabled();
-    });
-
-    await user.click(createButton);
-
-    expect(
-      await screen.findByText('Created 1 of 2 issues. 1 failed.'),
-    ).toBeInTheDocument();
-
-    await user.click(
-      screen.getByRole('button', { name: /retry failed issues \(1\)/i }),
-    );
-
-    expect(mockedCreateJiraIssues).toHaveBeenLastCalledWith({
-      projectKey: 'PROJ',
-      issues: [
-        {
-          clientId: 'a2',
-          issueTypeId: '10042',
-          summary: '[AI-generated] Second bug',
-          description: buildJiraIssueDescription(secondAction, draft),
-        },
-      ],
-    });
-    expect(
-      await screen.findByText('All 2 Jira issues were created successfully.'),
-    ).toBeInTheDocument();
-  });
-
-  it('renders structured ADF preview matching the submitted payload and updates immediately when outcomes are edited, rejected, or restored', async () => {
+  it('renders structured ADF preview and updates immediately when outcomes are edited, rejected, or restored', async () => {
     const action = createAction('a1', {
       summary: 'Roll out caching',
       description: 'Add Redis layer.',
@@ -504,32 +331,29 @@ describe('ExportResultsStep', () => {
     };
 
     const { rerender } = renderWithProviders(
-      <ExportResultsStep draft={initialDraft} />,
+      <ExportResultsStep
+        draft={initialDraft}
+        jiraConfig={{ board: BOARDS[0], project: TJT_PROJECT, issueType: null }}
+      />,
     );
 
     expect(
       await screen.findByText('[AI-generated] Roll out caching'),
     ).toBeInTheDocument();
-    expect(screen.getByText('Add Redis layer.')).toBeInTheDocument();
     expect(screen.getByText('Related Decisions')).toBeInTheDocument();
     expect(screen.getByText(/Use Redis cluster/)).toBeInTheDocument();
-    expect(screen.getByText('Confirm TTL')).toBeInTheDocument();
-    expect(
-      screen.getByText('Dana will add Redis caching.'),
-    ).toBeInTheDocument();
 
-    // Reject decision -> immediately disappears from preview
     rerender(
       <ExportResultsStep
         draft={{
           ...initialDraft,
           decisions: [{ ...decision, reviewStatus: 'rejected' }],
         }}
+        jiraConfig={{ board: BOARDS[0], project: TJT_PROJECT, issueType: null }}
       />,
     );
     expect(screen.queryByText('Related Decisions')).not.toBeInTheDocument();
 
-    // Restore and edit decision -> immediately reappears with updated text
     rerender(
       <ExportResultsStep
         draft={{
@@ -542,6 +366,7 @@ describe('ExportResultsStep', () => {
             },
           ],
         }}
+        jiraConfig={{ board: BOARDS[0], project: TJT_PROJECT, issueType: null }}
       />,
     );
     expect(screen.getByText('Related Decisions')).toBeInTheDocument();

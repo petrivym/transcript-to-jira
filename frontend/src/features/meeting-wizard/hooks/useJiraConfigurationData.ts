@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useState } from 'react';
 import { ApiError } from '../../../shared/api';
 import {
+  fetchJiraBoardProjects,
+  fetchJiraBoards,
   fetchJiraProjectIssueTypes,
-  fetchJiraProjects,
   testJiraConnection,
+  type JiraBoard,
   type JiraConnectionStatus,
   type JiraIssueType,
   type JiraProject,
@@ -20,18 +22,25 @@ const getErrorMessage = (error: unknown, fallback: string): string => {
 };
 
 interface UseJiraConfigurationDataOptions {
-  selectedProjectKey: string | null;
+  selectedBoard: JiraBoard | null;
+  selectedProject: JiraProject | null;
   initialConnection?: JiraConnectionStatus;
 }
 
 export interface UseJiraConfigurationDataResult {
   connection: JiraConnectionStatus | null;
   isCheckingConnection: boolean;
-  projects: JiraProject[];
-  isLoadingProjects: boolean;
-  projectsLoaded: boolean;
-  projectsError: string | null;
-  retryProjects: () => void;
+  boards: JiraBoard[];
+  isLoadingBoards: boolean;
+  boardsLoaded: boolean;
+  boardsError: string | null;
+  retryBoards: () => void;
+  associatedProjects: JiraProject[];
+  isLoadingBoardProjects: boolean;
+  boardProjectsLoaded: boolean;
+  boardProjectsError: string | null;
+  retryBoardProjects: () => void;
+  resolvedProject: JiraProject | null;
   issueTypes: JiraIssueType[];
   isLoadingIssueTypes: boolean;
   issueTypesLoaded: boolean;
@@ -39,7 +48,15 @@ export interface UseJiraConfigurationDataResult {
   retryIssueTypes: () => void;
 }
 
-interface ProjectsFetchState {
+interface BoardsFetchState {
+  version: number;
+  items: JiraBoard[];
+  loaded: boolean;
+  error: string | null;
+}
+
+interface BoardProjectsFetchState {
+  boardId: string;
   version: number;
   items: JiraProject[];
   loaded: boolean;
@@ -55,20 +72,27 @@ interface IssueTypesFetchState {
 }
 
 export const useJiraConfigurationData = ({
-  selectedProjectKey,
+  selectedBoard,
+  selectedProject,
   initialConnection,
 }: UseJiraConfigurationDataOptions): UseJiraConfigurationDataResult => {
   const [fetchedConnection, setFetchedConnection] =
     useState<JiraConnectionStatus | null>(null);
   const [connectionSettled, setConnectionSettled] = useState(false);
 
-  const [projectsRequestVersion, setProjectsRequestVersion] = useState(0);
-  const [projectsState, setProjectsState] =
-    useState<ProjectsFetchState | null>(null);
+  const [boardsRequestVersion, setBoardsRequestVersion] = useState(0);
+  const [boardsState, setBoardsState] = useState<BoardsFetchState | null>(null);
+
+  const [boardProjectsRequestVersion, setBoardProjectsRequestVersion] =
+    useState(0);
+  const [boardProjectsState, setBoardProjectsState] =
+    useState<BoardProjectsFetchState | null>(null);
 
   const [issueTypesRequestVersion, setIssueTypesRequestVersion] = useState(0);
   const [issueTypesState, setIssueTypesState] =
     useState<IssueTypesFetchState | null>(null);
+
+  const selectedBoardId = selectedBoard?.id ?? null;
 
   useEffect(() => {
     if (initialConnection) {
@@ -99,11 +123,11 @@ export const useJiraConfigurationData = ({
   useEffect(() => {
     const controller = new AbortController();
 
-    fetchJiraProjects(controller.signal)
+    fetchJiraBoards(controller.signal)
       .then((items) => {
         if (!controller.signal.aborted) {
-          setProjectsState({
-            version: projectsRequestVersion,
+          setBoardsState({
+            version: boardsRequestVersion,
             items,
             loaded: true,
             error: null,
@@ -112,11 +136,11 @@ export const useJiraConfigurationData = ({
       })
       .catch((error: unknown) => {
         if (!controller.signal.aborted) {
-          setProjectsState({
-            version: projectsRequestVersion,
+          setBoardsState({
+            version: boardsRequestVersion,
             items: [],
             loaded: false,
-            error: getErrorMessage(error, 'Failed to load Jira projects.'),
+            error: getErrorMessage(error, 'Failed to load Jira boards.'),
           });
         }
       });
@@ -124,16 +148,92 @@ export const useJiraConfigurationData = ({
     return () => {
       controller.abort();
     };
-  }, [projectsRequestVersion]);
+  }, [boardsRequestVersion]);
 
-  const isProjectsCurrent =
-    projectsState !== null && projectsState.version === projectsRequestVersion;
-  const projects = isProjectsCurrent ? projectsState.items : [];
-  const isLoadingProjects = !isProjectsCurrent;
-  const projectsLoaded = isProjectsCurrent ? projectsState.loaded : false;
-  const projectsError = isProjectsCurrent ? projectsState.error : null;
+  useEffect(() => {
+    if (!selectedBoardId) {
+      return;
+    }
 
-  const effectiveProjectKey = selectedProjectKey ?? projects[0]?.key ?? null;
+    const controller = new AbortController();
+
+    fetchJiraBoardProjects(selectedBoardId, controller.signal)
+      .then((items) => {
+        if (!controller.signal.aborted) {
+          setBoardProjectsState({
+            boardId: selectedBoardId,
+            version: boardProjectsRequestVersion,
+            items,
+            loaded: true,
+            error: null,
+          });
+        }
+      })
+      .catch((error: unknown) => {
+        if (!controller.signal.aborted) {
+          setBoardProjectsState({
+            boardId: selectedBoardId,
+            version: boardProjectsRequestVersion,
+            items: [],
+            loaded: false,
+            error: getErrorMessage(
+              error,
+              'Failed to load projects for this board.',
+            ),
+          });
+        }
+      });
+
+    return () => {
+      controller.abort();
+    };
+  }, [selectedBoardId, boardProjectsRequestVersion]);
+
+  const isBoardsCurrent =
+    boardsState !== null && boardsState.version === boardsRequestVersion;
+  const boards = isBoardsCurrent ? boardsState.items : [];
+  const isLoadingBoards = !isBoardsCurrent;
+  const boardsLoaded = isBoardsCurrent ? boardsState.loaded : false;
+  const boardsError = isBoardsCurrent ? boardsState.error : null;
+
+  const isBoardProjectsCurrent =
+    Boolean(selectedBoardId) &&
+    boardProjectsState !== null &&
+    boardProjectsState.boardId === selectedBoardId &&
+    boardProjectsState.version === boardProjectsRequestVersion;
+  const rawBoardProjects = isBoardProjectsCurrent
+    ? boardProjectsState.items
+    : [];
+  const isLoadingBoardProjects =
+    Boolean(selectedBoardId) && !isBoardProjectsCurrent;
+  const boardProjectsLoaded = isBoardProjectsCurrent
+    ? boardProjectsState.loaded
+    : false;
+  const boardProjectsError = isBoardProjectsCurrent
+    ? boardProjectsState.error
+    : null;
+
+  // Fall back to board.project location metadata if /board/:id/project returns empty
+  const associatedProjects =
+    rawBoardProjects.length > 0
+      ? rawBoardProjects
+      : boardProjectsLoaded && selectedBoard?.project
+        ? [selectedBoard.project]
+        : [];
+
+  let resolvedProject: JiraProject | null = null;
+  if (selectedBoardId) {
+    if (associatedProjects.length === 1) {
+      resolvedProject = associatedProjects[0];
+    } else if (associatedProjects.length > 1 && selectedProject) {
+      resolvedProject =
+        associatedProjects.find((p) => p.key === selectedProject.key) ?? null;
+    }
+  } else if (selectedProject) {
+    resolvedProject = selectedProject;
+  }
+
+  const effectiveProjectKey = resolvedProject?.key ?? null;
 
   useEffect(() => {
     if (!effectiveProjectKey) {
@@ -171,8 +271,12 @@ export const useJiraConfigurationData = ({
     };
   }, [effectiveProjectKey, issueTypesRequestVersion]);
 
-  const retryProjects = useCallback(() => {
-    setProjectsRequestVersion((version) => version + 1);
+  const retryBoards = useCallback(() => {
+    setBoardsRequestVersion((version) => version + 1);
+  }, []);
+
+  const retryBoardProjects = useCallback(() => {
+    setBoardProjectsRequestVersion((version) => version + 1);
   }, []);
 
   const retryIssueTypes = useCallback(() => {
@@ -196,11 +300,17 @@ export const useJiraConfigurationData = ({
   return {
     connection,
     isCheckingConnection,
-    projects,
-    isLoadingProjects,
-    projectsLoaded,
-    projectsError,
-    retryProjects,
+    boards,
+    isLoadingBoards,
+    boardsLoaded,
+    boardsError,
+    retryBoards,
+    associatedProjects,
+    isLoadingBoardProjects,
+    boardProjectsLoaded,
+    boardProjectsError,
+    retryBoardProjects,
+    resolvedProject,
     issueTypes,
     isLoadingIssueTypes,
     issueTypesLoaded,

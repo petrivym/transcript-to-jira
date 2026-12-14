@@ -1,9 +1,11 @@
 import {
   createJiraIssues,
+  getJiraBoardProjects,
+  getJiraBoards,
   getJiraProjectIssueTypes,
   getJiraProjects,
   testJiraConnection,
-} from "../services/jira.service.js";
+} from '../services/jira.service.js';
 
 /**
  * GET /api/integrations/jira/test-connection
@@ -24,6 +26,28 @@ export const testJiraConnectionHandler = async (_req, res) => {
  */
 export const listJiraProjectsHandler = async (_req, res) => {
   const result = await getJiraProjects();
+  res.status(200).json(result);
+};
+
+/**
+ * GET /api/integrations/jira/boards
+ *
+ * @param {import('express').Request} _req
+ * @param {import('express').Response} res
+ */
+export const listJiraBoardsHandler = async (_req, res) => {
+  const result = await getJiraBoards();
+  res.status(200).json(result);
+};
+
+/**
+ * GET /api/integrations/jira/boards/:boardId/projects
+ *
+ * @param {import('express').Request} req
+ * @param {import('express').Response} res
+ */
+export const listJiraBoardProjectsHandler = async (req, res) => {
+  const result = await getJiraBoardProjects(req.params.boardId);
   res.status(200).json(result);
 };
 

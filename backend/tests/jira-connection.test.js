@@ -575,3 +575,116 @@ describe("POST /api/integrations/jira/issues", () => {
     });
   });
 });
+
+describe("GET /api/integrations/jira/boards", () => {
+  it("returns mapped Jira boards from Agile API", async () => {
+    await withJiraConfig(ROUTE_CONFIG, async () => {
+      await withJiraFetch(
+        async (url) => {
+          assert.match(
+            String(url),
+            /\/rest\/agile\/1\.0\/board\?startAt=0&maxResults=50$/,
+          );
+          return jsonResponse(200, {
+            isLast: true,
+            values: [
+              {
+                id: 12,
+                name: "TJT board",
+                type: "simple",
+                location: {
+                  projectId: 10033,
+                  projectKey: "TJT",
+                  projectName: "Transcript to Jira Test",
+                },
+              },
+            ],
+          });
+        },
+        async () => {
+          const response = await request({
+            path: "/api/integrations/jira/boards",
+          });
+
+          assert.equal(response.status, 200);
+          assert.deepEqual(response.body, {
+            boards: [
+              {
+                id: "12",
+                name: "TJT board",
+                type: "simple",
+                project: {
+                  id: "10033",
+                  key: "TJT",
+                  name: "Transcript to Jira Test",
+                },
+              },
+            ],
+          });
+        },
+      );
+    });
+  });
+});
+
+describe("GET /api/integrations/jira/boards/:boardId/projects", () => {
+  it("returns associated projects for a board", async () => {
+    await withJiraConfig(ROUTE_CONFIG, async () => {
+      await withJiraFetch(
+        async (url) => {
+          assert.match(
+            String(url),
+            /\/rest\/agile\/1\.0\/board\/12\/project\?startAt=0&maxResults=50$/,
+          );
+          return jsonResponse(200, {
+            isLast: true,
+            values: [
+              { id: "10033", key: "TJT", name: "Transcript to Jira Test" },
+              { id: "10000", key: "SCRUM", name: "Voice2Task" },
+            ],
+          });
+        },
+        async () => {
+          const response = await request({
+            path: "/api/integrations/jira/boards/12/projects",
+          });
+
+          assert.equal(response.status, 200);
+          assert.deepEqual(response.body, {
+            projects: [
+              { id: "10033", key: "TJT", name: "Transcript to Jira Test" },
+              { id: "10000", key: "SCRUM", name: "Voice2Task" },
+            ],
+          });
+        },
+      );
+    });
+  });
+
+  it("returns 400 for a non-numeric boardId", async () => {
+    await withJiraConfig(ROUTE_CONFIG, async () => {
+      const response = await request({
+        path: "/api/integrations/jira/boards/not-a-number/projects",
+      });
+
+      assert.equal(response.status, 400);
+      assert.equal(response.body?.error?.code, "VALIDATION_ERROR");
+    });
+  });
+
+  it("returns 404 when board is not found", async () => {
+    await withJiraConfig(ROUTE_CONFIG, async () => {
+      await withJiraFetch(
+        async () => jsonResponse(404, { errorMessages: ["Not found"] }),
+        async () => {
+          const response = await request({
+            path: "/api/integrations/jira/boards/999/projects",
+          });
+
+          assert.equal(response.status, 404);
+          assert.equal(response.body?.error?.code, "NOT_FOUND");
+        },
+      );
+    });
+  });
+});

@@ -76,6 +76,7 @@ export const MeetingWizard = () => {
   );
   const [confirmDeployOpen, setConfirmDeployOpen] = useState(false);
   const [jiraConfig, setJiraConfig] = useState<JiraConfiguration>({
+    board: null,
     project: null,
     issueType: null,
   });
