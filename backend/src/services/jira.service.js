@@ -20,6 +20,7 @@ let readJiraEnvConfig = () => ({
   baseUrl: env.JIRA_BASE_URL,
   email: env.JIRA_EMAIL,
   apiToken: env.JIRA_API_TOKEN,
+  projectKey: env.JIRA_PROJECT_KEY,
 });
 
 /**
@@ -262,6 +263,21 @@ export const getJiraProjects = async (options = {}) => {
     }
   }
 
+  const preferredProjectKey =
+    (options.config?.projectKey ?? readJiraEnvConfig().projectKey ?? '')
+      .trim()
+      .toUpperCase();
+
+  if (preferredProjectKey) {
+    const matchIndex = projects.findIndex(
+      (project) => project.key.toUpperCase() === preferredProjectKey,
+    );
+    if (matchIndex > 0) {
+      const [preferred] = projects.splice(matchIndex, 1);
+      projects.unshift(preferred);
+    }
+  }
+
   return { projects };
 };
 
@@ -370,4 +386,376 @@ export const getJiraProjectIssueTypes = async (projectKey, options = {}) => {
   }
 
   return { issueTypes };
+};
+
+/**
+ * Convert plain text into Atlassian Document Format (ADF).
+ *
+ * @param {string | null | undefined} text
+ * @returns {{
+ *   type: 'doc',
+ *   version: 1,
+ *   content: Array<{ type: 'paragraph', content: Array<Record<string, unknown>> }>,
+ * } | undefined}
+ */
+export const textToAdf = (text) => {
+  const normalized = typeof text === 'string' ? text.trim() : '';
+  if (!normalized) {
+    return undefined;
+  }
+
+  const paragraphs = normalized.split(/\r?\n\s*\r?\n/);
+  const content = [];
+
+  for (const paragraph of paragraphs) {
+    const lines = paragraph.split(/\r?\n/);
+    const inlineNodes = [];
+
+    lines.forEach((line, index) => {
+      if (line.length > 0) {
+        inlineNodes.push({ type: 'text', text: line });
+      }
+      if (index < lines.length - 1) {
+        inlineNodes.push({ type: 'hardBreak' });
+      }
+    });
+
+    if (inlineNodes.length > 0) {
+      content.push({
+        type: 'paragraph',
+        content: inlineNodes,
+      });
+    }
+  }
+
+  if (content.length === 0) {
+    return undefined;
+  }
+
+  return {
+    type: 'doc',
+    version: 1,
+    content,
+  };
+};
+
+/**
+ * Extract a user-safe error message from a Jira error response payload.
+ *
+ * @param {number} status
+ * @param {unknown} payload
+ * @returns {string}
+ */
+const extractJiraIssueErrorMessage = (status, payload) => {
+  if (status === 401) {
+    return 'Jira authentication failed. Check the email and API token.';
+  }
+  if (status === 403) {
+    return 'Jira access was denied. The account may lack required permissions.';
+  }
+
+  if (payload && typeof payload === 'object') {
+    /** @type {string[]} */
+    const messages = [];
+
+    if (
+      'errorMessages' in payload &&
+      Array.isArray(payload.errorMessages)
+    ) {
+      for (const msg of payload.errorMessages) {
+        if (typeof msg === 'string' && msg.trim()) {
+          messages.push(msg.trim());
+        }
+      }
+    }
+
+    if (
+      'errors' in payload &&
+      payload.errors &&
+      typeof payload.errors === 'object'
+    ) {
+      for (const [field, detail] of Object.entries(payload.errors)) {
+        if (typeof detail === 'string' && detail.trim()) {
+          messages.push(`${field}: ${detail.trim()}`);
+        }
+      }
+    }
+
+    if (messages.length > 0) {
+      return messages.join(' ');
+    }
+  }
+
+  return 'Jira returned an unexpected response while creating the issue.';
+};
+
+/**
+ * Check whether a value is a valid Jira Atlassian Document Format (ADF) document.
+ *
+ * @param {unknown} value
+ * @returns {value is { type: 'doc', version: 1, content: unknown[] }}
+ */
+export const isAdfDocument = (value) =>
+  Boolean(
+    value &&
+      typeof value === 'object' &&
+      'type' in value &&
+      value.type === 'doc' &&
+      'version' in value &&
+      value.version === 1 &&
+      'content' in value &&
+      Array.isArray(value.content),
+  );
+
+/**
+ * Create a batch of Jira issues via POST /rest/api/3/issue.
+ * Handles partial failures without aborting the entire batch.
+ *
+ * @param {{
+ *   projectKey?: string,
+ *   issueTypeId?: string,
+ *   issues?: Array<{
+ *     clientId?: string,
+ *     projectKey?: string,
+ *     issueTypeId?: string,
+ *     summary?: string,
+ *     description?: string | { type: 'doc', version: 1, content: unknown[] },
+ *   }>,
+ * }} input
+ * @param {{
+ *   config?: {
+ *     baseUrl?: string,
+ *     email?: string,
+ *     apiToken?: string,
+ *   },
+ * }} [options]
+ * @returns {Promise<{
+ *   summary: { total: number, created: number, failed: number },
+ *   results: Array<{
+ *     index: number,
+ *     clientId?: string,
+ *     summary: string,
+ *     status: 'created' | 'failed',
+ *     id?: string,
+ *     key?: string,
+ *     url?: string,
+ *     error?: string,
+ *   }>,
+ * }>}
+ */
+export const createJiraIssues = async (input, options = {}) => {
+  const resolved = resolveJiraConfig(options.config);
+  if (!resolved) {
+    throw createAppError(ERROR_CODES.JIRA_NOT_CONFIGURED);
+  }
+
+  if (
+    !input ||
+    typeof input !== 'object' ||
+    !Array.isArray(input.issues) ||
+    input.issues.length === 0
+  ) {
+    throw createAppError(
+      ERROR_CODES.VALIDATION_ERROR,
+      'At least one issue is required.',
+    );
+  }
+
+  const defaultProjectKey =
+    typeof input.projectKey === 'string' ? input.projectKey.trim() : '';
+  const defaultIssueTypeId =
+    typeof input.issueTypeId === 'string' ? input.issueTypeId.trim() : '';
+
+  if (defaultProjectKey && !PROJECT_KEY_PATTERN.test(defaultProjectKey)) {
+    throw createAppError(
+      ERROR_CODES.VALIDATION_ERROR,
+      'Invalid Jira project key.',
+    );
+  }
+
+  const baseUrl = normalizeJiraBaseUrl(resolved.baseUrl);
+  const endpoint = `${baseUrl}/rest/api/3/issue`;
+  const authorization = `Basic ${Buffer.from(
+    `${resolved.email}:${resolved.apiToken}`,
+    'utf8',
+  ).toString('base64')}`;
+
+  /**
+   * @type {Array<{
+   *   index: number,
+   *   clientId?: string,
+   *   summary: string,
+   *   status: 'created' | 'failed',
+   *   id?: string,
+   *   key?: string,
+   *   url?: string,
+   *   error?: string,
+   * }>}
+   */
+  const results = [];
+  let createdCount = 0;
+  let failedCount = 0;
+
+  for (let index = 0; index < input.issues.length; index += 1) {
+    const rawItem = input.issues[index];
+    const item = rawItem && typeof rawItem === 'object' ? rawItem : {};
+    const clientId =
+      typeof item.clientId === 'string' && item.clientId.trim()
+        ? item.clientId.trim()
+        : undefined;
+    const summary = typeof item.summary === 'string' ? item.summary.trim() : '';
+    const rawDescription = item.description;
+    const projectKey =
+      typeof item.projectKey === 'string' && item.projectKey.trim()
+        ? item.projectKey.trim()
+        : defaultProjectKey;
+    const issueTypeId =
+      typeof item.issueTypeId === 'string' && item.issueTypeId.trim()
+        ? item.issueTypeId.trim()
+        : defaultIssueTypeId;
+
+    if (!projectKey || !PROJECT_KEY_PATTERN.test(projectKey)) {
+      failedCount += 1;
+      results.push({
+        index,
+        ...(clientId ? { clientId } : {}),
+        summary,
+        status: 'failed',
+        error: 'A valid Jira project key is required.',
+      });
+      continue;
+    }
+
+    if (!issueTypeId) {
+      failedCount += 1;
+      results.push({
+        index,
+        ...(clientId ? { clientId } : {}),
+        summary,
+        status: 'failed',
+        error: 'A Jira issue type is required.',
+      });
+      continue;
+    }
+
+    if (!summary) {
+      failedCount += 1;
+      results.push({
+        index,
+        ...(clientId ? { clientId } : {}),
+        summary,
+        status: 'failed',
+        error: 'Issue summary is required.',
+      });
+      continue;
+    }
+
+    /** @type {Record<string, unknown>} */
+    const fields = {
+      project: { key: projectKey },
+      issuetype: { id: issueTypeId },
+      summary: summary.slice(0, 255),
+    };
+
+    const adfDescription = isAdfDocument(rawDescription)
+      ? rawDescription.content.length > 0
+        ? rawDescription
+        : undefined
+      : textToAdf(typeof rawDescription === 'string' ? rawDescription : '');
+    if (adfDescription) {
+      fields.description = adfDescription;
+    }
+
+    /** @type {Response} */
+    let response;
+    try {
+      response = await jiraFetch(endpoint, {
+        method: 'POST',
+        headers: {
+          Authorization: authorization,
+          Accept: 'application/json',
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ fields }),
+      });
+    } catch {
+      failedCount += 1;
+      results.push({
+        index,
+        ...(clientId ? { clientId } : {}),
+        summary,
+        status: 'failed',
+        error:
+          'Unable to reach Jira. Check the base URL and network connection.',
+      });
+      continue;
+    }
+
+    /** @type {unknown} */
+    let payload = null;
+    try {
+      payload = await response.json();
+    } catch {
+      payload = null;
+    }
+
+    if (!response.ok) {
+      failedCount += 1;
+      results.push({
+        index,
+        ...(clientId ? { clientId } : {}),
+        summary,
+        status: 'failed',
+        error: extractJiraIssueErrorMessage(response.status, payload),
+      });
+      continue;
+    }
+
+    const id =
+      payload &&
+      typeof payload === 'object' &&
+      'id' in payload &&
+      (typeof payload.id === 'string' || typeof payload.id === 'number')
+        ? String(payload.id).trim()
+        : '';
+    const key =
+      payload &&
+      typeof payload === 'object' &&
+      'key' in payload &&
+      typeof payload.key === 'string'
+        ? payload.key.trim()
+        : '';
+
+    if (!id || !key) {
+      failedCount += 1;
+      results.push({
+        index,
+        ...(clientId ? { clientId } : {}),
+        summary,
+        status: 'failed',
+        error: 'Jira returned an unexpected response while creating the issue.',
+      });
+      continue;
+    }
+
+    createdCount += 1;
+    results.push({
+      index,
+      ...(clientId ? { clientId } : {}),
+      summary,
+      status: 'created',
+      id,
+      key,
+      url: `${baseUrl}/browse/${encodeURIComponent(key)}`,
+    });
+  }
+
+  return {
+    summary: {
+      total: input.issues.length,
+      created: createdCount,
+      failed: failedCount,
+    },
+    results,
+  };
 };

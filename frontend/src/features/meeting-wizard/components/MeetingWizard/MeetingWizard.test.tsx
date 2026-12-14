@@ -44,6 +44,7 @@ const mockAnalyzeSuccess = () => {
           json: async () => ({
             issueTypes: [
               { id: '10043', name: 'Task', description: 'Task', subtask: false },
+              { id: '10042', name: 'Bug', description: 'Bug', subtask: false },
             ],
           }),
         };
@@ -361,7 +362,7 @@ describe('MeetingWizard', () => {
   );
 
   it(
-    'retains selected Jira project and issue type when navigating back and forward between steps',
+    'retains per-action Issue Type selections when navigating back and forward between steps',
     async () => {
       const user = userEvent.setup();
       renderWithProviders(<MeetingWizard />);
@@ -376,24 +377,16 @@ describe('MeetingWizard', () => {
       await user.click(getNextButton());
       await user.click(screen.getByRole('button', { name: /continue/i }));
 
-      const projectSelect = await screen.findByRole('combobox', {
-        name: /destination project/i,
-      });
-      await user.click(projectSelect);
-      await user.click(
-        await screen.findByRole('option', {
-          name: 'TJT — Transcript to Jira Test',
-        }),
-      );
-
       const issueTypeSelect = await screen.findByRole('combobox', {
-        name: /issue type/i,
+        name: /issue type for follow up on standup items/i,
       });
       await waitFor(() => {
-        expect(issueTypeSelect).not.toHaveAttribute('aria-disabled', 'true');
+        expect(issueTypeSelect).toHaveTextContent('Task');
       });
+
       await user.click(issueTypeSelect);
-      await user.click(await screen.findByRole('option', { name: 'Task' }));
+      await user.click(await screen.findByRole('option', { name: 'Bug' }));
+      expect(issueTypeSelect).toHaveTextContent('Bug');
 
       await user.click(screen.getByRole('button', { name: /^back$/i }));
       expect(
@@ -403,10 +396,12 @@ describe('MeetingWizard', () => {
       await user.click(getNextButton());
       await user.click(screen.getByRole('button', { name: /continue/i }));
 
-      expect(
-        await screen.findByText('Transcript to Jira Test'),
-      ).toBeInTheDocument();
-      expect(await screen.findByText('0')).toBeInTheDocument();
+      const restoredSelect = await screen.findByRole('combobox', {
+        name: /issue type for follow up on standup items/i,
+      });
+      await waitFor(() => {
+        expect(restoredSelect).toHaveTextContent('Bug');
+      });
     },
     20_000,
   );

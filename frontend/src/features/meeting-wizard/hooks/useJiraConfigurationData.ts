@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { ApiError } from '../../../../shared/api';
+import { ApiError } from '../../../shared/api';
 import {
   fetchJiraProjectIssueTypes,
   fetchJiraProjects,
@@ -7,7 +7,7 @@ import {
   type JiraConnectionStatus,
   type JiraIssueType,
   type JiraProject,
-} from '../../../../shared/services';
+} from '../../../shared/services';
 
 const getErrorMessage = (error: unknown, fallback: string): string => {
   if (error instanceof ApiError) {
@@ -39,53 +39,55 @@ export interface UseJiraConfigurationDataResult {
   retryIssueTypes: () => void;
 }
 
+interface ProjectsFetchState {
+  version: number;
+  items: JiraProject[];
+  loaded: boolean;
+  error: string | null;
+}
+
+interface IssueTypesFetchState {
+  projectKey: string;
+  version: number;
+  items: JiraIssueType[];
+  loaded: boolean;
+  error: string | null;
+}
+
 export const useJiraConfigurationData = ({
   selectedProjectKey,
   initialConnection,
 }: UseJiraConfigurationDataOptions): UseJiraConfigurationDataResult => {
-  const [connection, setConnection] = useState<JiraConnectionStatus | null>(
-    initialConnection ?? null,
-  );
-  const [isCheckingConnection, setIsCheckingConnection] = useState(
-    !initialConnection,
-  );
+  const [fetchedConnection, setFetchedConnection] =
+    useState<JiraConnectionStatus | null>(null);
+  const [connectionSettled, setConnectionSettled] = useState(false);
 
-  const [projects, setProjects] = useState<JiraProject[]>([]);
-  const [isLoadingProjects, setIsLoadingProjects] = useState(true);
-  const [projectsLoaded, setProjectsLoaded] = useState(false);
-  const [projectsError, setProjectsError] = useState<string | null>(null);
   const [projectsRequestVersion, setProjectsRequestVersion] = useState(0);
+  const [projectsState, setProjectsState] =
+    useState<ProjectsFetchState | null>(null);
 
-  const [issueTypes, setIssueTypes] = useState<JiraIssueType[]>([]);
-  const [isLoadingIssueTypes, setIsLoadingIssueTypes] = useState(false);
-  const [issueTypesLoaded, setIssueTypesLoaded] = useState(false);
-  const [issueTypesError, setIssueTypesError] = useState<string | null>(null);
   const [issueTypesRequestVersion, setIssueTypesRequestVersion] = useState(0);
+  const [issueTypesState, setIssueTypesState] =
+    useState<IssueTypesFetchState | null>(null);
 
   useEffect(() => {
     if (initialConnection) {
-      setConnection(initialConnection);
-      setIsCheckingConnection(false);
       return;
     }
 
     const controller = new AbortController();
-    setIsCheckingConnection(true);
 
     testJiraConnection(controller.signal)
       .then((status) => {
         if (!controller.signal.aborted) {
-          setConnection(status);
+          setFetchedConnection(status);
+          setConnectionSettled(true);
         }
       })
       .catch(() => {
         if (!controller.signal.aborted) {
-          setConnection({ connected: false });
-        }
-      })
-      .finally(() => {
-        if (!controller.signal.aborted) {
-          setIsCheckingConnection(false);
+          setFetchedConnection({ connected: false });
+          setConnectionSettled(true);
         }
       });
 
@@ -96,28 +98,26 @@ export const useJiraConfigurationData = ({
 
   useEffect(() => {
     const controller = new AbortController();
-    setIsLoadingProjects(true);
-    setProjectsError(null);
 
     fetchJiraProjects(controller.signal)
-      .then((result) => {
+      .then((items) => {
         if (!controller.signal.aborted) {
-          setProjects(result);
-          setProjectsLoaded(true);
+          setProjectsState({
+            version: projectsRequestVersion,
+            items,
+            loaded: true,
+            error: null,
+          });
         }
       })
       .catch((error: unknown) => {
         if (!controller.signal.aborted) {
-          setProjects([]);
-          setProjectsLoaded(false);
-          setProjectsError(
-            getErrorMessage(error, 'Failed to load Jira projects.'),
-          );
-        }
-      })
-      .finally(() => {
-        if (!controller.signal.aborted) {
-          setIsLoadingProjects(false);
+          setProjectsState({
+            version: projectsRequestVersion,
+            items: [],
+            loaded: false,
+            error: getErrorMessage(error, 'Failed to load Jira projects.'),
+          });
         }
       });
 
@@ -126,47 +126,50 @@ export const useJiraConfigurationData = ({
     };
   }, [projectsRequestVersion]);
 
+  const isProjectsCurrent =
+    projectsState !== null && projectsState.version === projectsRequestVersion;
+  const projects = isProjectsCurrent ? projectsState.items : [];
+  const isLoadingProjects = !isProjectsCurrent;
+  const projectsLoaded = isProjectsCurrent ? projectsState.loaded : false;
+  const projectsError = isProjectsCurrent ? projectsState.error : null;
+
+  const effectiveProjectKey = selectedProjectKey ?? projects[0]?.key ?? null;
+
   useEffect(() => {
-    if (!selectedProjectKey) {
-      setIssueTypes([]);
-      setIsLoadingIssueTypes(false);
-      setIssueTypesLoaded(false);
-      setIssueTypesError(null);
+    if (!effectiveProjectKey) {
       return;
     }
 
     const controller = new AbortController();
-    setIssueTypes([]);
-    setIsLoadingIssueTypes(true);
-    setIssueTypesLoaded(false);
-    setIssueTypesError(null);
 
-    fetchJiraProjectIssueTypes(selectedProjectKey, controller.signal)
-      .then((result) => {
+    fetchJiraProjectIssueTypes(effectiveProjectKey, controller.signal)
+      .then((items) => {
         if (!controller.signal.aborted) {
-          setIssueTypes(result);
-          setIssueTypesLoaded(true);
+          setIssueTypesState({
+            projectKey: effectiveProjectKey,
+            version: issueTypesRequestVersion,
+            items,
+            loaded: true,
+            error: null,
+          });
         }
       })
       .catch((error: unknown) => {
         if (!controller.signal.aborted) {
-          setIssueTypes([]);
-          setIssueTypesLoaded(false);
-          setIssueTypesError(
-            getErrorMessage(error, 'Failed to load Jira issue types.'),
-          );
-        }
-      })
-      .finally(() => {
-        if (!controller.signal.aborted) {
-          setIsLoadingIssueTypes(false);
+          setIssueTypesState({
+            projectKey: effectiveProjectKey,
+            version: issueTypesRequestVersion,
+            items: [],
+            loaded: false,
+            error: getErrorMessage(error, 'Failed to load Jira issue types.'),
+          });
         }
       });
 
     return () => {
       controller.abort();
     };
-  }, [selectedProjectKey, issueTypesRequestVersion]);
+  }, [effectiveProjectKey, issueTypesRequestVersion]);
 
   const retryProjects = useCallback(() => {
     setProjectsRequestVersion((version) => version + 1);
@@ -175,6 +178,20 @@ export const useJiraConfigurationData = ({
   const retryIssueTypes = useCallback(() => {
     setIssueTypesRequestVersion((version) => version + 1);
   }, []);
+
+  const connection = initialConnection ?? fetchedConnection;
+  const isCheckingConnection = initialConnection ? false : !connectionSettled;
+
+  const isIssueTypesCurrent =
+    Boolean(effectiveProjectKey) &&
+    issueTypesState !== null &&
+    issueTypesState.projectKey === effectiveProjectKey &&
+    issueTypesState.version === issueTypesRequestVersion;
+  const issueTypes = isIssueTypesCurrent ? issueTypesState.items : [];
+  const isLoadingIssueTypes =
+    Boolean(effectiveProjectKey) && !isIssueTypesCurrent;
+  const issueTypesLoaded = isIssueTypesCurrent ? issueTypesState.loaded : false;
+  const issueTypesError = isIssueTypesCurrent ? issueTypesState.error : null;
 
   return {
     connection,

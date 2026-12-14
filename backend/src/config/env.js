@@ -40,6 +40,7 @@ const envSchema = z.object({
   JIRA_BASE_URL: optionalUrl,
   JIRA_EMAIL: optionalNonEmptyString,
   JIRA_API_TOKEN: optionalNonEmptyString,
+  JIRA_PROJECT_KEY: optionalNonEmptyString,
 });
 
 const parsed = envSchema.safeParse(process.env);

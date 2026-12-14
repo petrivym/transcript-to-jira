@@ -28,6 +28,50 @@ export interface JiraConfiguration {
   issueType: JiraIssueType | null;
 }
 
+export interface ExportIssueConfig {
+  actionId: string;
+  issueTypeId: string | null;
+}
+
+export interface JiraAdfDocument {
+  type: 'doc';
+  version: 1;
+  content: unknown[];
+}
+
+export interface CreateJiraIssueItemInput {
+  clientId: string;
+  issueTypeId: string;
+  summary: string;
+  description: string | JiraAdfDocument;
+}
+
+export interface CreateJiraIssuesRequest {
+  projectKey: string;
+  issueTypeId?: string;
+  issues: CreateJiraIssueItemInput[];
+}
+
+export interface JiraIssueCreationItemResult {
+  index: number;
+  clientId?: string;
+  summary: string;
+  status: 'created' | 'failed';
+  id?: string;
+  key?: string;
+  url?: string;
+  error?: string;
+}
+
+export interface CreateJiraIssuesResponse {
+  summary: {
+    total: number;
+    created: number;
+    failed: number;
+  };
+  results: JiraIssueCreationItemResult[];
+}
+
 export const testJiraConnection = async (
   signal?: AbortSignal,
 ): Promise<JiraConnectionStatus> => {
@@ -118,4 +162,38 @@ export const fetchJiraProjectIssueTypes = async (
       typeof (item as JiraIssueType).id === 'string' &&
       typeof (item as JiraIssueType).name === 'string',
   );
+};
+
+export const createJiraIssues = async (
+  request: CreateJiraIssuesRequest,
+  signal?: AbortSignal,
+): Promise<CreateJiraIssuesResponse> => {
+  const response = await fetch(`${getApiBaseUrl()}${API_PATHS.JIRA_ISSUES}`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Accept: 'application/json',
+    },
+    body: JSON.stringify(request),
+    signal,
+  });
+
+  if (!response.ok) {
+    throw await parseApiError(response);
+  }
+
+  const payload = (await response.json()) as Partial<CreateJiraIssuesResponse>;
+
+  if (
+    !payload ||
+    !payload.summary ||
+    !Array.isArray(payload.results)
+  ) {
+    throw new Error('Unexpected Jira issue creation response.');
+  }
+
+  return {
+    summary: payload.summary,
+    results: payload.results,
+  };
 };

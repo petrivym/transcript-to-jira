@@ -1,5 +1,4 @@
 import type {
-  JiraConfiguration,
   JiraIssueType,
   JiraProject,
 } from '../../../shared/services';
@@ -8,13 +7,40 @@ import type {
   AnalysisValidation,
 } from '../types/meetingDraft';
 
+export const getAvailableExportIssueTypes = (
+  issueTypes: JiraIssueType[],
+): {
+  defaultTaskIssueType: JiraIssueType | null;
+  availableIssueTypes: JiraIssueType[];
+} => {
+  const nonSubtasks = issueTypes.filter((item) => !item.subtask);
+
+  const defaultTaskIssueType =
+    nonSubtasks.find((item) => item.name.trim().toLowerCase() === 'task') ??
+    null;
+
+  // Preserve all actual creatable non-subtask Jira issue types, placing Task first when present
+  const availableIssueTypes = defaultTaskIssueType
+    ? [
+        defaultTaskIssueType,
+        ...nonSubtasks.filter((item) => item.id !== defaultTaskIssueType.id),
+      ]
+    : nonSubtasks;
+
+  return {
+    defaultTaskIssueType,
+    availableIssueTypes,
+  };
+};
+
 export interface JiraCreationValidationInput {
   isConnected: boolean;
-  configuration: JiraConfiguration;
+  destinationProject: JiraProject | null;
   projects: JiraProject[];
   projectsLoaded: boolean;
   issueTypes: JiraIssueType[];
   issueTypesLoaded: boolean;
+  issueTypeByActionId: Record<string, string | null>;
   draft: ActiveMeetingDraft;
   analysisValidation?: AnalysisValidation | null;
 }
@@ -27,11 +53,12 @@ export interface JiraCreationValidationResult {
 
 export const validateJiraCreationReadiness = ({
   isConnected,
-  configuration,
+  destinationProject,
   projects,
   projectsLoaded,
   issueTypes,
   issueTypesLoaded,
+  issueTypeByActionId,
   draft,
   analysisValidation = null,
 }: JiraCreationValidationInput): JiraCreationValidationResult => {
@@ -41,31 +68,54 @@ export const validateJiraCreationReadiness = ({
     errors.push('Jira connection is not active.');
   }
 
-  const selectedProject = configuration.project;
-  const selectedIssueType = configuration.issueType;
-
-  if (!selectedProject) {
-    errors.push('Select a destination Jira project.');
+  if (!destinationProject) {
+    errors.push('No destination Jira project is available.');
   } else if (
     projectsLoaded &&
-    !projects.some((project) => project.key === selectedProject.key)
+    !projects.some((project) => project.key === destinationProject.key)
   ) {
-    errors.push('Selected Jira project is not available.');
+    errors.push('Configured Jira project is not available.');
   }
 
-  if (!selectedIssueType) {
-    errors.push('Select a Jira issue type.');
-  } else if (
-    selectedProject &&
+  const { defaultTaskIssueType, availableIssueTypes } =
+    getAvailableExportIssueTypes(issueTypes);
+
+  const hasNoCreatableIssueTypes =
+    Boolean(destinationProject) &&
     issueTypesLoaded &&
-    !issueTypes.some((issueType) => issueType.id === selectedIssueType.id)
-  ) {
-    errors.push('Selected issue type is not available for this project.');
+    availableIssueTypes.length === 0;
+
+  if (hasNoCreatableIssueTypes) {
+    errors.push(
+      'No creatable issue types are available for this Jira project.',
+    );
   }
 
-  draft.actions.forEach((action, index) => {
+  const activeActions = draft.actions.filter(
+    (action) => action.reviewStatus !== 'rejected',
+  );
+
+  activeActions.forEach((action, index) => {
     if (action.summary.trim().length === 0) {
       errors.push(`Task #${index + 1} is missing a summary.`);
+    }
+
+    if (hasNoCreatableIssueTypes) {
+      return;
+    }
+
+    const selectedIssueTypeId =
+      action.id in issueTypeByActionId
+        ? issueTypeByActionId[action.id]
+        : (defaultTaskIssueType?.id ?? null);
+
+    if (!selectedIssueTypeId) {
+      errors.push(`Select an issue type for Task #${index + 1}.`);
+    } else if (
+      issueTypesLoaded &&
+      !availableIssueTypes.some((item) => item.id === selectedIssueTypeId)
+    ) {
+      errors.push(`Task #${index + 1} has an unavailable issue type.`);
     }
   });
 

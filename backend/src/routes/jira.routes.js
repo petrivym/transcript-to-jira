@@ -1,6 +1,7 @@
 import { Router } from 'express';
 
 import {
+  createJiraIssuesHandler,
   listJiraProjectIssueTypesHandler,
   listJiraProjectsHandler,
   testJiraConnectionHandler,
@@ -14,3 +15,4 @@ jiraRouter.get(
   '/projects/:projectKey/issue-types',
   listJiraProjectIssueTypesHandler,
 );
+jiraRouter.post('/issues', createJiraIssuesHandler);

@@ -1,4 +1,5 @@
 import {
+  createJiraIssues,
   getJiraProjectIssueTypes,
   getJiraProjects,
   testJiraConnection,
@@ -34,5 +35,16 @@ export const listJiraProjectsHandler = async (_req, res) => {
  */
 export const listJiraProjectIssueTypesHandler = async (req, res) => {
   const result = await getJiraProjectIssueTypes(req.params.projectKey);
+  res.status(200).json(result);
+};
+
+/**
+ * POST /api/integrations/jira/issues
+ *
+ * @param {import('express').Request} req
+ * @param {import('express').Response} res
+ */
+export const createJiraIssuesHandler = async (req, res) => {
+  const result = await createJiraIssues(req.body);
   res.status(200).json(result);
 };

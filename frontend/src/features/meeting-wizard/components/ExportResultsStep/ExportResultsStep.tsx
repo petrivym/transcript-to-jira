@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useRef, useState } from 'react';
 import {
   Alert,
   Box,
@@ -9,61 +9,99 @@ import {
   CircularProgress,
   Divider,
   Heading,
+  LinearProgress,
+  Link,
   MenuItem,
   Stack,
   TextField,
   Typography,
 } from '@eleks-ui/components';
 import CheckCircleOutlineIcon from '@mui/icons-material/CheckCircleOutline';
+import ErrorOutlineIcon from '@mui/icons-material/ErrorOutline';
 import HighlightOffIcon from '@mui/icons-material/HighlightOff';
-import type {
-  JiraConfiguration,
-  JiraConnectionStatus,
+import OpenInNewIcon from '@mui/icons-material/OpenInNew';
+import { ApiError } from '../../../../shared/api';
+import {
+  createJiraIssues,
+  type JiraConfiguration,
+  type JiraConnectionStatus,
+  type JiraIssueCreationItemResult,
 } from '../../../../shared/services';
-import { validateJiraCreationReadiness } from '../../helpers/validateJiraCreationReadiness';
+import {
+  buildJiraIssueDescription,
+  buildJiraIssuePayload,
+} from '../../helpers/buildJiraIssueDescription';
+import { formatAiGeneratedJiraSummary } from '../../helpers/formatAiGeneratedJiraSummary';
+import {
+  getAvailableExportIssueTypes,
+  validateJiraCreationReadiness,
+} from '../../helpers/validateJiraCreationReadiness';
 import { useJiraConfigurationData } from '../../hooks/useJiraConfigurationData';
 import type {
   ActiveMeetingDraft,
   AnalysisValidation,
+  EditableActionDraft,
 } from '../../types/meetingDraft';
-
-const MAX_PREVIEW_ISSUES = 3;
-
-const EMPTY_JIRA_CONFIGURATION: JiraConfiguration = {
-  project: null,
-  issueType: null,
-};
+import { AdfDescriptionPreview } from './AdfDescriptionPreview';
 
 interface ExportResultsStepProps {
   draft: ActiveMeetingDraft;
   validation?: AnalysisValidation | null;
   jiraConfig?: JiraConfiguration;
   onJiraConfigChange?: (nextConfig: JiraConfiguration) => void;
+  issueTypeByActionId?: Record<string, string | null>;
+  onIssueTypeByActionIdChange?: (next: Record<string, string | null>) => void;
   initialConnection?: JiraConnectionStatus;
 }
+
+const getRequestErrorMessage = (error: unknown): string => {
+  if (error instanceof ApiError) {
+    return error.message;
+  }
+  if (error instanceof Error && error.message) {
+    return error.message;
+  }
+  return 'Failed to create Jira issues. Please try again.';
+};
 
 export const ExportResultsStep = ({
   draft,
   validation = null,
   jiraConfig,
-  onJiraConfigChange,
+  issueTypeByActionId,
+  onIssueTypeByActionIdChange,
   initialConnection,
 }: ExportResultsStepProps) => {
-  const [internalConfig, setInternalConfig] = useState<JiraConfiguration>(
-    EMPTY_JIRA_CONFIGURATION,
-  );
+  const [internalIssueTypeByActionId, setInternalIssueTypeByActionId] =
+    useState<Record<string, string | null>>({});
+  const [isCreating, setIsCreating] = useState(false);
+  const [submittingCount, setSubmittingCount] = useState(0);
+  const [resultsByActionId, setResultsByActionId] = useState<
+    Record<string, JiraIssueCreationItemResult>
+  >({});
+  const [hasSubmitted, setHasSubmitted] = useState(false);
+  const submittingRef = useRef(false);
 
-  const activeConfig = jiraConfig ?? internalConfig;
-  const updateConfig = (next: JiraConfiguration) => {
-    if (onJiraConfigChange) {
-      onJiraConfigChange(next);
+  const activeIssueTypeByActionId =
+    issueTypeByActionId ?? internalIssueTypeByActionId;
+
+  const updateIssueTypeForAction = (
+    actionId: string,
+    nextIssueTypeId: string | null,
+  ) => {
+    const next = {
+      ...activeIssueTypeByActionId,
+      [actionId]: nextIssueTypeId,
+    };
+
+    if (onIssueTypeByActionIdChange) {
+      onIssueTypeByActionIdChange(next);
     } else {
-      setInternalConfig(next);
+      setInternalIssueTypeByActionId(next);
     }
   };
 
-  const selectedProject = activeConfig.project;
-  const selectedIssueType = activeConfig.issueType;
+  const configuredProject = jiraConfig?.project ?? null;
 
   const {
     connection,
@@ -79,88 +117,178 @@ export const ExportResultsStep = ({
     issueTypesError,
     retryIssueTypes,
   } = useJiraConfigurationData({
-    selectedProjectKey: selectedProject?.key ?? null,
+    selectedProjectKey: configuredProject?.key ?? null,
     initialConnection,
   });
 
-  // Ensure selected issue type still belongs to the loaded issue types for the current project
-  useEffect(() => {
-    if (
-      selectedIssueType &&
-      issueTypesLoaded &&
-      !issueTypes.some((item) => item.id === selectedIssueType.id)
-    ) {
-      updateConfig({
-        project: selectedProject,
-        issueType: null,
-      });
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [issueTypesLoaded, issueTypes, selectedIssueType?.id]);
+  const resolvedProject = configuredProject ?? projects[0] ?? null;
+
+  const { defaultTaskIssueType, availableIssueTypes } =
+    getAvailableExportIssueTypes(issueTypes);
 
   const isConnected = Boolean(connection?.connected);
   const workspaceName = isConnected
     ? connection?.instanceName || connection?.user?.displayName || 'Jira Cloud'
     : 'Not connected';
 
-  const handleProjectChange = (projectKey: string) => {
-    const matchedProject =
-      projects.find((project) => project.key === projectKey) ?? null;
+  const activeActions = draft.actions.filter(
+    (action) => action.reviewStatus !== 'rejected',
+  );
 
-    updateConfig({
-      project: matchedProject,
-      issueType: null,
-    });
-  };
-
-  const handleIssueTypeChange = (issueTypeId: string) => {
-    const matchedIssueType =
-      issueTypes.find((item) => item.id === issueTypeId) ?? null;
-
-    updateConfig({
-      project: selectedProject,
-      issueType: matchedIssueType,
-    });
+  const resolveIssueTypeIdForAction = (actionId: string): string | null => {
+    if (actionId in activeIssueTypeByActionId) {
+      return activeIssueTypeByActionId[actionId];
+    }
+    return defaultTaskIssueType?.id ?? null;
   };
 
   const readiness = validateJiraCreationReadiness({
     isConnected,
-    configuration: activeConfig,
+    destinationProject: resolvedProject,
     projects,
     projectsLoaded,
     issueTypes,
     issueTypesLoaded,
+    issueTypeByActionId: activeIssueTypeByActionId,
     draft,
     analysisValidation: validation,
   });
 
-  const totalIssues = draft.actions.length;
-  const previewIssues = draft.actions.slice(0, MAX_PREVIEW_ISSUES);
+  const totalIssues = activeActions.length;
 
-  const selectedProjectValue =
-    selectedProject && projects.some((p) => p.key === selectedProject.key)
-      ? selectedProject.key
-      : '';
+  const orderedResults = activeActions
+    .map((action) => ({
+      action,
+      result: resultsByActionId[action.id],
+    }))
+    .filter(
+      (
+        entry,
+      ): entry is {
+        action: EditableActionDraft;
+        result: JiraIssueCreationItemResult;
+      } => Boolean(entry.result),
+    );
 
-  const selectedIssueTypeValue =
-    selectedIssueType && issueTypes.some((t) => t.id === selectedIssueType.id)
-      ? selectedIssueType.id
-      : '';
+  const createdCount = orderedResults.filter(
+    ({ result }) => result.status === 'created',
+  ).length;
+  const failedEntries = orderedResults.filter(
+    ({ result }) => result.status === 'failed',
+  );
+  const failedCount = failedEntries.length;
+  const allIssuesCreated =
+    totalIssues > 0 && createdCount === totalIssues && failedCount === 0;
 
-  const hasCompleteDestination = Boolean(selectedProject && selectedIssueType);
+  const submitIssues = async (actionsToSubmit: EditableActionDraft[]) => {
+    if (
+      submittingRef.current ||
+      !resolvedProject ||
+      !readiness.isReady ||
+      actionsToSubmit.length === 0
+    ) {
+      return;
+    }
+
+    const issuePayloads = actionsToSubmit.map((action) => {
+      const issueTypeId = resolveIssueTypeIdForAction(action.id);
+      return buildJiraIssuePayload(action, draft, issueTypeId ?? '');
+    });
+
+    if (issuePayloads.some((item) => !item.issueTypeId)) {
+      return;
+    }
+
+    submittingRef.current = true;
+    setIsCreating(true);
+    setSubmittingCount(actionsToSubmit.length);
+
+    try {
+      const response = await createJiraIssues({
+        projectKey: resolvedProject.key,
+        issues: issuePayloads,
+      });
+
+      setResultsByActionId((prev) => {
+        const next = { ...prev };
+        response.results.forEach((item, idx) => {
+          const targetId = item.clientId ?? actionsToSubmit[idx]?.id;
+          if (targetId) {
+            next[targetId] = item;
+          }
+        });
+        return next;
+      });
+      setHasSubmitted(true);
+    } catch (error: unknown) {
+      const message = getRequestErrorMessage(error);
+      setResultsByActionId((prev) => {
+        const next = { ...prev };
+        actionsToSubmit.forEach((action, index) => {
+          next[action.id] = {
+            index,
+            clientId: action.id,
+            summary: formatAiGeneratedJiraSummary(action.summary),
+            status: 'failed',
+            error: message,
+          };
+        });
+        return next;
+      });
+      setHasSubmitted(true);
+    } finally {
+      submittingRef.current = false;
+      setIsCreating(false);
+      setSubmittingCount(0);
+    }
+  };
+
+  const handleCreateAll = () => {
+    const remainingActions = activeActions.filter(
+      (action) => resultsByActionId[action.id]?.status !== 'created',
+    );
+    void submitIssues(remainingActions);
+  };
+
+  const handleRetryFailed = () => {
+    const actionsToRetry = failedEntries.map(({ action }) => action);
+    void submitIssues(actionsToRetry);
+  };
+
+  const canCreateIssues =
+    readiness.isReady &&
+    totalIssues > 0 &&
+    !isCreating &&
+    !isLoadingProjects &&
+    !isLoadingIssueTypes &&
+    !allIssuesCreated;
+
+  const outcomeSeverity =
+    failedCount === 0
+      ? 'success'
+      : createdCount > 0
+        ? 'warning'
+        : 'error';
+
+  const outcomeMessage =
+    failedCount === 0
+      ? `All ${createdCount} Jira ${createdCount === 1 ? 'issue was' : 'issues were'} created successfully.`
+      : createdCount > 0
+        ? `Created ${createdCount} of ${orderedResults.length} issues. ${failedCount} failed.`
+        : `Failed to create ${failedCount} Jira ${failedCount === 1 ? 'issue' : 'issues'}.`;
 
   return (
     <Stack spacing={3}>
       <Heading
         variant="section"
         title="Create Jira Issues"
-        subtitle="Review the destination and verify the issues generated from your transcript."
+        subtitle="Review the issues generated from your transcript and choose each issue type before creating."
       />
 
       <Box
         sx={{
           display: 'grid',
-          gridTemplateColumns: { xs: '1fr', md: 'repeat(3, 1fr)' },
+          gridTemplateColumns: { xs: '1fr', md: 'repeat(2, 1fr)' },
           gap: 2,
         }}
       >
@@ -198,149 +326,6 @@ export const ExportResultsStep = ({
                   {workspaceName}
                 </Typography>
               </Box>
-            </Stack>
-          </CardContent>
-        </Card>
-
-        <Card variant="outlined">
-          <CardContent>
-            <Stack spacing={1.5}>
-              <Typography variant="subtitle2" color="text.secondary">
-                Destination project
-              </Typography>
-
-              {isLoadingProjects ? (
-                <Stack direction="row" spacing={1} alignItems="center">
-                  <CircularProgress size={16} aria-label="Loading projects" />
-                  <Typography variant="body2" color="text.secondary">
-                    Loading Jira projects…
-                  </Typography>
-                </Stack>
-              ) : projectsError ? (
-                <Alert
-                  severity="error"
-                  action={
-                    <Button
-                      size="small"
-                      color="inherit"
-                      onClick={retryProjects}
-                    >
-                      Retry
-                    </Button>
-                  }
-                >
-                  {projectsError}
-                </Alert>
-              ) : projects.length === 0 ? (
-                <Typography variant="body2" color="text.secondary">
-                  No Jira projects available for this account.
-                </Typography>
-              ) : (
-                <TextField
-                  select
-                  size="small"
-                  fullWidth
-                  label="Destination project"
-                  value={selectedProjectValue}
-                  onChange={(event) => handleProjectChange(event.target.value)}
-                  inputProps={{ 'aria-label': 'Destination project' }}
-                >
-                  <MenuItem value="">
-                    <em>Select a project…</em>
-                  </MenuItem>
-                  {projects.map((project) => (
-                    <MenuItem key={project.id} value={project.key}>
-                      {project.key} — {project.name}
-                    </MenuItem>
-                  ))}
-                </TextField>
-              )}
-
-              {selectedProject && (
-                <Stack spacing={1}>
-                  <Box>
-                    <Typography variant="caption" color="text.secondary">
-                      Project key
-                    </Typography>
-                    <Typography variant="body2" fontWeight={500}>
-                      {selectedProject.key}
-                    </Typography>
-                  </Box>
-                  <Box>
-                    <Typography variant="caption" color="text.secondary">
-                      Project name
-                    </Typography>
-                    <Typography variant="body2" fontWeight={500}>
-                      {selectedProject.name}
-                    </Typography>
-                  </Box>
-                </Stack>
-              )}
-
-              <Divider flexItem />
-
-              <Typography variant="subtitle2" color="text.secondary">
-                Issue type
-              </Typography>
-
-              {isLoadingIssueTypes ? (
-                <Stack direction="row" spacing={1} alignItems="center">
-                  <CircularProgress
-                    size={16}
-                    aria-label="Loading issue types"
-                  />
-                  <Typography variant="body2" color="text.secondary">
-                    Loading issue types…
-                  </Typography>
-                </Stack>
-              ) : issueTypesError ? (
-                <Alert
-                  severity="error"
-                  action={
-                    <Button
-                      size="small"
-                      color="inherit"
-                      onClick={retryIssueTypes}
-                    >
-                      Retry
-                    </Button>
-                  }
-                >
-                  {issueTypesError}
-                </Alert>
-              ) : selectedProject &&
-                issueTypesLoaded &&
-                issueTypes.length === 0 ? (
-                <Typography variant="body2" color="text.secondary">
-                  No creatable issue types found for {selectedProject.key}.
-                </Typography>
-              ) : (
-                <TextField
-                  select
-                  size="small"
-                  fullWidth
-                  label="Issue type"
-                  disabled={!selectedProject || issueTypes.length === 0}
-                  value={selectedIssueTypeValue}
-                  onChange={(event) =>
-                    handleIssueTypeChange(event.target.value)
-                  }
-                  inputProps={{ 'aria-label': 'Issue type' }}
-                >
-                  <MenuItem value="">
-                    <em>
-                      {selectedProject
-                        ? 'Select an issue type…'
-                        : 'Select a project first'}
-                    </em>
-                  </MenuItem>
-                  {issueTypes.map((item) => (
-                    <MenuItem key={item.id} value={item.id}>
-                      {item.name}
-                    </MenuItem>
-                  ))}
-                </TextField>
-              )}
             </Stack>
           </CardContent>
         </Card>
@@ -389,6 +374,45 @@ export const ExportResultsStep = ({
         </Card>
       </Box>
 
+      {projectsError && (
+        <Alert
+          severity="error"
+          action={
+            <Button size="small" color="inherit" onClick={retryProjects}>
+              Retry
+            </Button>
+          }
+        >
+          {projectsError}
+        </Alert>
+      )}
+
+      {issueTypesError && (
+        <Alert
+          severity="error"
+          action={
+            <Button
+              size="small"
+              color="inherit"
+              onClick={retryIssueTypes}
+            >
+              Retry
+            </Button>
+          }
+        >
+          {issueTypesError}
+        </Alert>
+      )}
+
+      {!issueTypesError &&
+        Boolean(resolvedProject) &&
+        issueTypesLoaded &&
+        availableIssueTypes.length === 0 && (
+          <Alert severity="error">
+            No creatable issue types are available for this Jira project.
+          </Alert>
+        )}
+
       <Card variant="outlined">
         <CardContent>
           <Stack spacing={2}>
@@ -402,63 +426,241 @@ export const ExportResultsStep = ({
               <Typography variant="subtitle1" fontWeight={600}>
                 Issues preview
               </Typography>
-              {totalIssues > MAX_PREVIEW_ISSUES && (
-                <Typography variant="body2" color="text.secondary">
-                  Showing {MAX_PREVIEW_ISSUES} of {totalIssues} tasks
-                </Typography>
+              {(isLoadingProjects || isLoadingIssueTypes) && (
+                <Stack direction="row" spacing={1} alignItems="center">
+                  <CircularProgress size={16} aria-label="Loading issue types" />
+                  <Typography variant="body2" color="text.secondary">
+                    Loading issue types…
+                  </Typography>
+                </Stack>
               )}
             </Stack>
 
-            {previewIssues.length === 0 ? (
+            {activeActions.length === 0 ? (
               <Typography variant="body2" color="text.secondary">
                 No issues to create.
               </Typography>
             ) : (
-              <Stack spacing={1.5}>
-                {!hasCompleteDestination && (
-                  <Typography variant="body2" color="text.secondary">
-                    Select a destination project and issue type to apply Jira
-                    target details to these tasks.
-                  </Typography>
-                )}
-                <Stack divider={<Divider flexItem />} spacing={1.5}>
-                  {previewIssues.map((issue) => (
+              <Stack divider={<Divider flexItem />} spacing={2}>
+                {activeActions.map((issue) => {
+                  const title = issue.summary.trim() || 'Untitled issue';
+                  const formattedSummary = issue.summary.trim()
+                    ? formatAiGeneratedJiraSummary(issue.summary)
+                    : 'Untitled issue';
+                  const descriptionAdf = buildJiraIssueDescription(
+                    issue,
+                    draft,
+                  );
+                  const resolvedTypeId = resolveIssueTypeIdForAction(issue.id);
+                  const selectValue =
+                    resolvedTypeId &&
+                    availableIssueTypes.some(
+                      (item) => item.id === resolvedTypeId,
+                    )
+                      ? resolvedTypeId
+                      : '';
+
+                  return (
+                    <Stack key={issue.id} spacing={1.5}>
+                      <Stack
+                        direction={{ xs: 'column', sm: 'row' }}
+                        justifyContent="space-between"
+                        alignItems={{ xs: 'stretch', sm: 'center' }}
+                        spacing={1.5}
+                      >
+                        <Typography variant="body1" fontWeight={500}>
+                          {formattedSummary}
+                        </Typography>
+                        <TextField
+                          select
+                          size="small"
+                          label="Issue type"
+                          disabled={
+                            isCreating ||
+                            isLoadingProjects ||
+                            isLoadingIssueTypes ||
+                            availableIssueTypes.length === 0
+                          }
+                          value={selectValue}
+                          onChange={(event) =>
+                            updateIssueTypeForAction(
+                              issue.id,
+                              event.target.value || null,
+                            )
+                          }
+                          inputProps={{
+                            'aria-label': `Issue type for ${title}`,
+                          }}
+                          sx={{ minWidth: { xs: '100%', sm: 180 } }}
+                        >
+                          {availableIssueTypes.length === 0 ? (
+                            <MenuItem value="">
+                              <em>No issue types available</em>
+                            </MenuItem>
+                          ) : (
+                            [
+                              ...(selectValue === ''
+                                ? [
+                                    <MenuItem key="__placeholder__" value="">
+                                      <em>Select an issue type…</em>
+                                    </MenuItem>,
+                                  ]
+                                : []),
+                              ...availableIssueTypes.map((item) => (
+                                <MenuItem key={item.id} value={item.id}>
+                                  {item.name}
+                                </MenuItem>
+                              )),
+                            ]
+                          )}
+                        </TextField>
+                      </Stack>
+                      <AdfDescriptionPreview document={descriptionAdf} />
+                    </Stack>
+                  );
+                })}
+              </Stack>
+            )}
+          </Stack>
+        </CardContent>
+      </Card>
+
+      <Stack
+        direction={{ xs: 'column', sm: 'row' }}
+        spacing={2}
+        alignItems={{ xs: 'stretch', sm: 'center' }}
+        justifyContent="flex-end"
+      >
+        <Button
+          variant="contained"
+          onClick={handleCreateAll}
+          disabled={!canCreateIssues}
+          loading={isCreating}
+        >
+          Create Jira Issues
+        </Button>
+      </Stack>
+
+      {isCreating && (
+        <Card variant="outlined">
+          <CardContent>
+            <Stack spacing={1.5}>
+              <Typography variant="body2" fontWeight={500}>
+                Creating {submittingCount} Jira{' '}
+                {submittingCount === 1 ? 'issue' : 'issues'}…
+              </Typography>
+              <LinearProgress aria-label="Creating Jira issues" />
+            </Stack>
+          </CardContent>
+        </Card>
+      )}
+
+      {hasSubmitted && orderedResults.length > 0 && (
+        <Card variant="outlined">
+          <CardContent>
+            <Stack spacing={2}>
+              <Stack
+                direction={{ xs: 'column', sm: 'row' }}
+                justifyContent="space-between"
+                alignItems={{ xs: 'flex-start', sm: 'center' }}
+                spacing={1}
+              >
+                <Typography variant="subtitle1" fontWeight={600}>
+                  Creation results
+                </Typography>
+                <Stack direction="row" spacing={1} flexWrap="wrap">
+                  <Chip
+                    size="small"
+                    color="success"
+                    variant="outlined"
+                    label={`Created: ${createdCount}`}
+                  />
+                  <Chip
+                    size="small"
+                    color={failedCount > 0 ? 'error' : 'default'}
+                    variant="outlined"
+                    label={`Failed: ${failedCount}`}
+                  />
+                </Stack>
+              </Stack>
+
+              <Alert severity={outcomeSeverity}>{outcomeMessage}</Alert>
+
+              <Stack divider={<Divider flexItem />} spacing={1.5}>
+                {orderedResults.map(({ action, result }) => (
+                  <Stack key={action.id} spacing={0.5}>
                     <Stack
-                      key={issue.id}
                       direction={{ xs: 'column', sm: 'row' }}
                       justifyContent="space-between"
                       alignItems={{ xs: 'flex-start', sm: 'center' }}
                       spacing={1}
                     >
                       <Typography variant="body1" fontWeight={500}>
-                        {issue.summary.trim() || 'Untitled issue'}
+                        {action.summary.trim() || 'Untitled issue'}
                       </Typography>
-                      {(selectedIssueType || selectedProject) && (
-                        <Stack direction="row" spacing={1} flexWrap="wrap">
-                          {selectedIssueType && (
-                            <Chip
-                              size="small"
-                              variant="outlined"
-                              label={selectedIssueType.name}
-                            />
+                      <Stack direction="row" spacing={1} alignItems="center">
+                        {result.status === 'created' &&
+                          result.key &&
+                          result.url && (
+                            <Link
+                              href={result.url}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              underline="hover"
+                              sx={{
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                gap: 0.5,
+                                fontWeight: 600,
+                              }}
+                            >
+                              {result.key}
+                              <OpenInNewIcon sx={{ fontSize: 14 }} />
+                            </Link>
                           )}
-                          {selectedProject && (
-                            <Chip
-                              size="small"
-                              variant="outlined"
-                              label={selectedProject.key}
-                            />
-                          )}
-                        </Stack>
-                      )}
+                        {result.status === 'created' ? (
+                          <Chip
+                            size="small"
+                            color="success"
+                            icon={<CheckCircleOutlineIcon />}
+                            label="Created"
+                          />
+                        ) : (
+                          <Chip
+                            size="small"
+                            color="error"
+                            icon={<ErrorOutlineIcon />}
+                            label="Failed"
+                          />
+                        )}
+                      </Stack>
                     </Stack>
-                  ))}
-                </Stack>
+                    {result.status === 'failed' && result.error && (
+                      <Typography variant="body2" color="error.main">
+                        {result.error}
+                      </Typography>
+                    )}
+                  </Stack>
+                ))}
               </Stack>
-            )}
-          </Stack>
-        </CardContent>
-      </Card>
+
+              {failedCount > 0 && (
+                <Box sx={{ display: 'flex', justifyContent: 'flex-end' }}>
+                  <Button
+                    variant="outlined"
+                    color="primary"
+                    onClick={handleRetryFailed}
+                    disabled={isCreating || !readiness.isReady}
+                    loading={isCreating}
+                  >
+                    Retry Failed Issues ({failedCount})
+                  </Button>
+                </Box>
+              )}
+            </Stack>
+          </CardContent>
+        </Card>
+      )}
     </Stack>
   );
 };

@@ -2,6 +2,7 @@ import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
+  createJiraIssues,
   fetchJiraProjectIssueTypes,
   fetchJiraProjects,
   testJiraConnection,
@@ -9,6 +10,9 @@ import {
   type JiraProject,
 } from '../../../../shared/services';
 import { renderWithProviders } from '../../../../test/renderWithProviders';
+import {
+  buildJiraIssueDescription,
+} from '../../helpers/buildJiraIssueDescription';
 import type {
   ActiveMeetingDraft,
   EditableActionDraft,
@@ -23,25 +27,23 @@ vi.mock('../../../../shared/services', async (importOriginal) => {
     testJiraConnection: vi.fn(),
     fetchJiraProjects: vi.fn(),
     fetchJiraProjectIssueTypes: vi.fn(),
+    createJiraIssues: vi.fn(),
   };
 });
 
 const mockedTestJiraConnection = vi.mocked(testJiraConnection);
 const mockedFetchJiraProjects = vi.mocked(fetchJiraProjects);
 const mockedFetchJiraProjectIssueTypes = vi.mocked(fetchJiraProjectIssueTypes);
+const mockedCreateJiraIssues = vi.mocked(createJiraIssues);
 
 const PROJECTS: JiraProject[] = [
   { id: '10001', key: 'PROJ', name: 'Internal Platform' },
-  { id: '10002', key: 'DEV', name: 'Development' },
 ];
 
-const PROJ_ISSUE_TYPES: JiraIssueType[] = [
+const ISSUE_TYPES_WITH_TASK_AND_BUG: JiraIssueType[] = [
+  { id: '10041', name: 'Story', description: 'A story', subtask: false },
   { id: '10043', name: 'Task', description: 'A task', subtask: false },
   { id: '10042', name: 'Bug', description: 'A bug', subtask: false },
-];
-
-const DEV_ISSUE_TYPES: JiraIssueType[] = [
-  { id: '20001', name: 'Story', description: 'A story', subtask: false },
 ];
 
 const createAction = (
@@ -76,193 +78,473 @@ describe('ExportResultsStep', () => {
       user: { displayName: 'Yaroslav Petriv' },
     });
     mockedFetchJiraProjects.mockResolvedValue(PROJECTS);
-    mockedFetchJiraProjectIssueTypes.mockImplementation(async (projectKey) => {
-      if (projectKey === 'PROJ') return PROJ_ISSUE_TYPES;
-      if (projectKey === 'DEV') return DEV_ISSUE_TYPES;
-      return [];
+    mockedFetchJiraProjectIssueTypes.mockResolvedValue(
+      ISSUE_TYPES_WITH_TASK_AND_BUG,
+    );
+  });
+
+  it('does not render Destination project UI and defaults every active Action to Task', async () => {
+    renderWithProviders(
+      <ExportResultsStep
+        draft={createDraft([
+          createAction('a1', { summary: 'Disable login submit button' }),
+          createAction('a2', { summary: 'Fix refresh-token race condition' }),
+        ])}
+      />,
+    );
+
+    expect(
+      screen.queryByText(/destination project/i),
+    ).not.toBeInTheDocument();
+    expect(screen.queryByText(/project key/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/project name/i)).not.toBeInTheDocument();
+
+    const firstSelect = await screen.findByRole('combobox', {
+      name: /issue type for disable login submit button/i,
+    });
+    const secondSelect = screen.getByRole('combobox', {
+      name: /issue type for fix refresh-token race condition/i,
+    });
+
+    await waitFor(() => {
+      expect(firstSelect).toHaveTextContent('Task');
+      expect(secondSelect).toHaveTextContent('Task');
     });
   });
 
-  it('shows projects loading state, then loads projects and keeps issue type disabled until a project is selected', async () => {
-    let resolveProjects!: (projects: JiraProject[]) => void;
-    mockedFetchJiraProjects.mockReturnValue(
-      new Promise<JiraProject[]>((resolve) => {
-        resolveProjects = resolve;
+  it('allows changing one Action to Bug without affecting others, changing back to Task, and sends individual issueTypeIds in payload', async () => {
+    const user = userEvent.setup();
+    mockedCreateJiraIssues.mockResolvedValue({
+      summary: { total: 2, created: 2, failed: 0 },
+      results: [
+        {
+          index: 0,
+          clientId: 'a1',
+          summary: '[AI-generated] Disable login submit button',
+          status: 'created',
+          id: '10100',
+          key: 'PROJ-10',
+          url: 'https://example.atlassian.net/browse/PROJ-10',
+        },
+        {
+          index: 1,
+          clientId: 'a2',
+          summary: '[AI-generated] Fix refresh-token race condition',
+          status: 'created',
+          id: '10101',
+          key: 'PROJ-11',
+          url: 'https://example.atlassian.net/browse/PROJ-11',
+        },
+      ],
+    });
+
+    const action1 = createAction('a1', {
+      summary: 'Disable login submit button',
+    });
+    const action2 = createAction('a2', {
+      summary: 'Fix refresh-token race condition',
+    });
+    const draft = createDraft([action1, action2]);
+
+    renderWithProviders(<ExportResultsStep draft={draft} />);
+
+    const firstSelect = await screen.findByRole('combobox', {
+      name: /issue type for disable login submit button/i,
+    });
+    const secondSelect = screen.getByRole('combobox', {
+      name: /issue type for fix refresh-token race condition/i,
+    });
+
+    await waitFor(() => {
+      expect(firstSelect).toHaveTextContent('Task');
+      expect(secondSelect).toHaveTextContent('Task');
+    });
+
+    // Change Action 2 to Bug -> Action 1 stays Task
+    await user.click(secondSelect);
+    await user.click(await screen.findByRole('option', { name: 'Bug' }));
+    expect(secondSelect).toHaveTextContent('Bug');
+    expect(firstSelect).toHaveTextContent('Task');
+
+    // Change Action 2 back to Task, then back to Bug to verify round-trip
+    await user.click(secondSelect);
+    await user.click(await screen.findByRole('option', { name: 'Task' }));
+    expect(secondSelect).toHaveTextContent('Task');
+
+    await user.click(secondSelect);
+    await user.click(await screen.findByRole('option', { name: 'Bug' }));
+    expect(secondSelect).toHaveTextContent('Bug');
+
+    const createButton = screen.getByRole('button', {
+      name: 'Create Jira Issues',
+    });
+    await waitFor(() => {
+      expect(createButton).toBeEnabled();
+    });
+
+    await user.click(createButton);
+
+    expect(mockedCreateJiraIssues).toHaveBeenCalledWith({
+      projectKey: 'PROJ',
+      issues: [
+        {
+          clientId: 'a1',
+          issueTypeId: '10043',
+          summary: '[AI-generated] Disable login submit button',
+          description: buildJiraIssueDescription(action1, draft),
+        },
+        {
+          clientId: 'a2',
+          issueTypeId: '10042',
+          summary: '[AI-generated] Fix refresh-token race condition',
+          description: buildJiraIssueDescription(action2, draft),
+        },
+      ],
+    });
+
+    expect(
+      await screen.findByText('All 2 Jira issues were created successfully.'),
+    ).toBeInTheDocument();
+  });
+
+  it('disables the Issue Type dropdown while loading and enables it with actual Jira issue types once loaded', async () => {
+    let resolveIssueTypes!: (items: JiraIssueType[]) => void;
+    mockedFetchJiraProjectIssueTypes.mockReturnValue(
+      new Promise<JiraIssueType[]>((resolve) => {
+        resolveIssueTypes = resolve;
       }),
     );
 
     renderWithProviders(
-      <ExportResultsStep draft={createDraft([createAction('1')])} />,
-    );
-
-    expect(
-      screen.getByRole('heading', { name: 'Create Jira Issues' }),
-    ).toBeInTheDocument();
-    expect(screen.getByText(/loading jira projects/i)).toBeInTheDocument();
-    expect(
-      screen.getByRole('combobox', { name: /issue type/i }),
-    ).toHaveAttribute('aria-disabled', 'true');
-
-    resolveProjects(PROJECTS);
-
-    expect(
-      await screen.findByRole('combobox', { name: /destination project/i }),
-    ).toBeInTheDocument();
-    expect(await screen.findByText('Connected')).toBeInTheDocument();
-    expect(
-      screen.queryByRole('button', { name: /create.*jira issues/i }),
-    ).not.toBeInTheDocument();
-    expect(
-      screen.queryByText(/this action will create issues in jira\./i),
-    ).not.toBeInTheDocument();
-  });
-
-  it('selects project, loads issue types, selects issue type, updates preview and validation to 0 errors, and clears issue type when project changes', async () => {
-    const user = userEvent.setup();
-
-    renderWithProviders(
       <ExportResultsStep
         draft={createDraft([
-          createAction('1', { summary: 'Update export endpoint' }),
+          createAction('a1', { summary: 'Prepare monitoring dashboard' }),
         ])}
       />,
     );
 
-    const projectSelect = await screen.findByRole('combobox', {
-      name: /destination project/i,
+    const select = await screen.findByRole('combobox', {
+      name: /issue type for prepare monitoring dashboard/i,
     });
+    expect(select).toHaveAttribute('aria-disabled', 'true');
+    expect(screen.getByText(/loading issue types/i)).toBeInTheDocument();
 
-    // Initially missing project and issue type -> 2 validation errors
-    expect(
-      screen.getByText('Select a destination Jira project.'),
-    ).toBeInTheDocument();
-    expect(screen.getByText('Select a Jira issue type.')).toBeInTheDocument();
+    resolveIssueTypes([
+      { id: '10041', name: 'Story', subtask: false },
+      { id: '10043', name: 'Task', subtask: false },
+    ]);
 
-    await user.click(projectSelect);
-    await user.click(
-      await screen.findByRole('option', { name: 'PROJ — Internal Platform' }),
-    );
-
-    expect(mockedFetchJiraProjectIssueTypes).toHaveBeenCalledWith(
-      'PROJ',
-      expect.any(AbortSignal),
-    );
-    expect(screen.getByText('Internal Platform')).toBeInTheDocument();
-
-    const issueTypeSelect = await screen.findByRole('combobox', {
-      name: /issue type/i,
-    });
     await waitFor(() => {
-      expect(issueTypeSelect).not.toHaveAttribute('aria-disabled', 'true');
+      expect(select).not.toHaveAttribute('aria-disabled', 'true');
+      expect(select).toHaveTextContent('Task');
     });
 
-    await user.click(issueTypeSelect);
-    await user.click(await screen.findByRole('option', { name: 'Task' }));
-
-    // Preview shows actual issue type and project key, and validation errors drop to 0
-    expect(screen.getByText('Update export endpoint')).toBeInTheDocument();
-    expect(
-      screen.queryByText('Select a destination Jira project.'),
-    ).not.toBeInTheDocument();
-    expect(
-      screen.queryByText('Select a Jira issue type.'),
-    ).not.toBeInTheDocument();
-    expect(screen.getByText('0')).toBeInTheDocument();
-
-    // Switching project clears previously selected issue type and fetches new issue types
-    await user.click(projectSelect);
-    await user.click(
-      await screen.findByRole('option', { name: 'DEV — Development' }),
-    );
-
-    expect(mockedFetchJiraProjectIssueTypes).toHaveBeenCalledWith(
-      'DEV',
-      expect.any(AbortSignal),
-    );
-    expect(
-      await screen.findByText('Select a Jira issue type.'),
-    ).toBeInTheDocument();
-  });
-
-  it('handles project and issue type fetch errors with retry', async () => {
     const user = userEvent.setup();
-    mockedFetchJiraProjects
-      .mockRejectedValueOnce(new Error('Projects unavailable'))
-      .mockResolvedValueOnce(PROJECTS);
-    mockedFetchJiraProjectIssueTypes
-      .mockRejectedValueOnce(new Error('Issue types unavailable'))
-      .mockResolvedValueOnce(PROJ_ISSUE_TYPES);
-
-    renderWithProviders(
-      <ExportResultsStep draft={createDraft([createAction('1')])} />,
-    );
-
+    await user.click(select);
     expect(
-      await screen.findByText('Projects unavailable'),
+      await screen.findByRole('option', { name: 'Task' }),
     ).toBeInTheDocument();
+    expect(screen.getByRole('option', { name: 'Story' })).toBeInTheDocument();
+  });
 
-    await user.click(screen.getByRole('button', { name: /retry/i }));
-
-    const projectSelect = await screen.findByRole('combobox', {
-      name: /destination project/i,
+  it('keeps dropdown enabled when Task is unavailable, allows selecting an available type, and sends its ID in payload', async () => {
+    const user = userEvent.setup();
+    mockedFetchJiraProjectIssueTypes.mockResolvedValue([
+      { id: '10004', name: 'Story', subtask: false },
+      { id: '10001', name: 'Epic', subtask: false },
+    ]);
+    mockedCreateJiraIssues.mockResolvedValue({
+      summary: { total: 1, created: 1, failed: 0 },
+      results: [
+        {
+          index: 0,
+          clientId: 'a1',
+          summary: '[AI-generated] Prepare monitoring dashboard',
+          status: 'created',
+          id: '10200',
+          key: 'PROJ-20',
+          url: 'https://example.atlassian.net/browse/PROJ-20',
+        },
+      ],
     });
-    await user.click(projectSelect);
-    await user.click(
-      await screen.findByRole('option', { name: 'PROJ — Internal Platform' }),
-    );
 
-    expect(
-      await screen.findByText('Issue types unavailable'),
-    ).toBeInTheDocument();
+    const action = createAction('a1', {
+      summary: 'Prepare monitoring dashboard',
+    });
+    const draft = createDraft([action]);
 
-    await user.click(screen.getByRole('button', { name: /retry/i }));
+    renderWithProviders(<ExportResultsStep draft={draft} />);
 
-    const issueTypeSelect = await screen.findByRole('combobox', {
-      name: /issue type/i,
+    const select = await screen.findByRole('combobox', {
+      name: /issue type for prepare monitoring dashboard/i,
     });
     await waitFor(() => {
-      expect(issueTypeSelect).not.toHaveAttribute('aria-disabled', 'true');
+      expect(select).not.toHaveAttribute('aria-disabled', 'true');
+    });
+
+    // Does not silently assign Story; prompts user to select an issue type
+    expect(
+      screen.getByText('Select an issue type for Task #1.'),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: 'Create Jira Issues' }),
+    ).toBeDisabled();
+
+    await user.click(select);
+    await user.click(await screen.findByRole('option', { name: 'Story' }));
+    expect(select).toHaveTextContent('Story');
+
+    const createButton = screen.getByRole('button', {
+      name: 'Create Jira Issues',
+    });
+    await waitFor(() => {
+      expect(createButton).toBeEnabled();
+    });
+
+    await user.click(createButton);
+    expect(mockedCreateJiraIssues).toHaveBeenCalledWith({
+      projectKey: 'PROJ',
+      issues: [
+        {
+          clientId: 'a1',
+          issueTypeId: '10004',
+          summary: '[AI-generated] Prepare monitoring dashboard',
+          description: buildJiraIssueDescription(action, draft),
+        },
+      ],
     });
   });
 
-  it('limits preview to 3 issues, shows Showing 3 of N tasks, and reports empty task summary validation error', async () => {
+  it('disables dropdown and shows a clear error when Jira returns no creatable issue types', async () => {
+    mockedFetchJiraProjectIssueTypes.mockResolvedValue([]);
+
     renderWithProviders(
       <ExportResultsStep
         draft={createDraft([
-          createAction('1', { summary: 'First task' }),
-          createAction('2', { summary: 'Second task' }),
-          createAction('3', { summary: 'Third task' }),
-          createAction('4', { summary: '   ' }),
-          createAction('5', { summary: 'Fifth task' }),
+          createAction('a1', { summary: 'Prepare monitoring dashboard' }),
         ])}
-        jiraConfig={{
-          project: PROJECTS[0],
-          issueType: PROJ_ISSUE_TYPES[0],
+      />,
+    );
+
+    expect(
+      (
+        await screen.findAllByText(
+          'No creatable issue types are available for this Jira project.',
+        )
+      ).length,
+    ).toBeGreaterThanOrEqual(1);
+    expect(
+      screen.getByRole('combobox', {
+        name: /issue type for prepare monitoring dashboard/i,
+      }),
+    ).toHaveAttribute('aria-disabled', 'true');
+    expect(
+      screen.getByRole('button', { name: 'Create Jira Issues' }),
+    ).toBeDisabled();
+  });
+
+  it('excludes rejected Actions from preview, counts, and creation payload', async () => {
+    const user = userEvent.setup();
+    mockedCreateJiraIssues.mockResolvedValue({
+      summary: { total: 1, created: 1, failed: 0 },
+      results: [
+        {
+          index: 0,
+          clientId: 'a1',
+          summary: '[AI-generated] Active task',
+          status: 'created',
+          id: '10105',
+          key: 'PROJ-15',
+          url: 'https://example.atlassian.net/browse/PROJ-15',
+        },
+      ],
+    });
+
+    const activeAction = createAction('a1', {
+      summary: 'Active task',
+      reviewStatus: 'active',
+    });
+    const rejectedAction = createAction('a2', {
+      summary: 'Rejected task',
+      reviewStatus: 'rejected',
+    });
+    const draft = createDraft([activeAction, rejectedAction]);
+
+    renderWithProviders(<ExportResultsStep draft={draft} />);
+
+    expect(
+      await screen.findByText('[AI-generated] Active task'),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/Rejected task/)).not.toBeInTheDocument();
+
+    const createButton = screen.getByRole('button', {
+      name: 'Create Jira Issues',
+    });
+    await waitFor(() => {
+      expect(createButton).toBeEnabled();
+    });
+
+    await user.click(createButton);
+
+    expect(mockedCreateJiraIssues).toHaveBeenCalledWith({
+      projectKey: 'PROJ',
+      issues: [
+        {
+          clientId: 'a1',
+          issueTypeId: '10043',
+          summary: '[AI-generated] Active task',
+          description: buildJiraIssueDescription(activeAction, draft),
+        },
+      ],
+    });
+  });
+
+  it('handles partial failures and retries only failed issues with their individual issueTypeId', async () => {
+    const user = userEvent.setup();
+    mockedCreateJiraIssues
+      .mockResolvedValueOnce({
+        summary: { total: 2, created: 1, failed: 1 },
+        results: [
+          {
+            index: 0,
+            clientId: 'a1',
+            summary: '[AI-generated] First task',
+            status: 'created',
+            id: '10101',
+            key: 'PROJ-11',
+            url: 'https://example.atlassian.net/browse/PROJ-11',
+          },
+          {
+            index: 1,
+            clientId: 'a2',
+            summary: '[AI-generated] Second bug',
+            status: 'failed',
+            error: 'Temporary Jira error',
+          },
+        ],
+      })
+      .mockResolvedValueOnce({
+        summary: { total: 1, created: 1, failed: 0 },
+        results: [
+          {
+            index: 0,
+            clientId: 'a2',
+            summary: '[AI-generated] Second bug',
+            status: 'created',
+            id: '10102',
+            key: 'PROJ-12',
+            url: 'https://example.atlassian.net/browse/PROJ-12',
+          },
+        ],
+      });
+
+    const firstAction = createAction('a1', { summary: 'First task' });
+    const secondAction = createAction('a2', { summary: 'Second bug' });
+    const draft = createDraft([firstAction, secondAction]);
+
+    renderWithProviders(
+      <ExportResultsStep draft={draft} issueTypeByActionId={{ a2: '10042' }} />,
+    );
+
+    const createButton = await screen.findByRole('button', {
+      name: 'Create Jira Issues',
+    });
+    await waitFor(() => {
+      expect(createButton).toBeEnabled();
+    });
+
+    await user.click(createButton);
+
+    expect(
+      await screen.findByText('Created 1 of 2 issues. 1 failed.'),
+    ).toBeInTheDocument();
+
+    await user.click(
+      screen.getByRole('button', { name: /retry failed issues \(1\)/i }),
+    );
+
+    expect(mockedCreateJiraIssues).toHaveBeenLastCalledWith({
+      projectKey: 'PROJ',
+      issues: [
+        {
+          clientId: 'a2',
+          issueTypeId: '10042',
+          summary: '[AI-generated] Second bug',
+          description: buildJiraIssueDescription(secondAction, draft),
+        },
+      ],
+    });
+    expect(
+      await screen.findByText('All 2 Jira issues were created successfully.'),
+    ).toBeInTheDocument();
+  });
+
+  it('renders structured ADF preview matching the submitted payload and updates immediately when outcomes are edited, rejected, or restored', async () => {
+    const action = createAction('a1', {
+      summary: 'Roll out caching',
+      description: 'Add Redis layer.',
+      ownerName: 'Dana',
+      missingInformation: ['Confirm TTL'],
+      evidenceQuote: 'Dana will add Redis caching.',
+    });
+    const decision = {
+      id: 'd1',
+      summary: 'Use Redis cluster',
+      description: 'Shared cache across pods.',
+      context: null,
+      relatedActionIds: ['a1'],
+      evidence: { quote: '' },
+      reviewStatus: 'active' as const,
+    };
+    const initialDraft: ActiveMeetingDraft = {
+      actions: [action],
+      decisions: [decision],
+      risks: [],
+      openQuestions: [],
+    };
+
+    const { rerender } = renderWithProviders(
+      <ExportResultsStep draft={initialDraft} />,
+    );
+
+    expect(
+      await screen.findByText('[AI-generated] Roll out caching'),
+    ).toBeInTheDocument();
+    expect(screen.getByText('Add Redis layer.')).toBeInTheDocument();
+    expect(screen.getByText('Related Decisions')).toBeInTheDocument();
+    expect(screen.getByText(/Use Redis cluster/)).toBeInTheDocument();
+    expect(screen.getByText('Confirm TTL')).toBeInTheDocument();
+    expect(
+      screen.getByText('Dana will add Redis caching.'),
+    ).toBeInTheDocument();
+
+    // Reject decision -> immediately disappears from preview
+    rerender(
+      <ExportResultsStep
+        draft={{
+          ...initialDraft,
+          decisions: [{ ...decision, reviewStatus: 'rejected' }],
         }}
       />,
     );
+    expect(screen.queryByText('Related Decisions')).not.toBeInTheDocument();
 
-    expect(await screen.findByText('Connected')).toBeInTheDocument();
-    expect(screen.getByText('First task')).toBeInTheDocument();
-    expect(screen.getByText('Second task')).toBeInTheDocument();
-    expect(screen.getByText('Third task')).toBeInTheDocument();
-    expect(screen.queryByText('Fifth task')).not.toBeInTheDocument();
-    expect(screen.getByText('Showing 3 of 5 tasks')).toBeInTheDocument();
-    expect(screen.getByText('Task #4 is missing a summary.')).toBeInTheDocument();
-    expect(screen.getByText('5')).toBeInTheDocument();
-    expect(screen.getByText('1')).toBeInTheDocument();
-  });
-
-  it('renders empty states when no projects or no issues exist and disconnected state on connection failure', async () => {
-    mockedTestJiraConnection.mockRejectedValue(new Error('Not configured'));
-    mockedFetchJiraProjects.mockResolvedValue([]);
-
-    renderWithProviders(<ExportResultsStep draft={createDraft([])} />);
-
-    expect(await screen.findByText('Disconnected')).toBeInTheDocument();
-    expect(
-      screen.getByText('No Jira projects available for this account.'),
-    ).toBeInTheDocument();
-    expect(screen.getByText('No issues to create.')).toBeInTheDocument();
+    // Restore and edit decision -> immediately reappears with updated text
+    rerender(
+      <ExportResultsStep
+        draft={{
+          ...initialDraft,
+          decisions: [
+            {
+              ...decision,
+              summary: 'Use managed Redis',
+              reviewStatus: 'active',
+            },
+          ],
+        }}
+      />,
+    );
+    expect(screen.getByText('Related Decisions')).toBeInTheDocument();
+    expect(screen.getByText(/Use managed Redis/)).toBeInTheDocument();
   });
 });

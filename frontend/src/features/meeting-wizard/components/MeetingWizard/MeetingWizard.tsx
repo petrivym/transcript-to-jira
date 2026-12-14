@@ -57,8 +57,9 @@ export const MeetingWizard = () => {
   const [meetingDraft, setMeetingDraft] = useState<MeetingAnalysisDraft | null>(
     null,
   );
-  const [activeMeetingDraft, setActiveMeetingDraft] =
-    useState<ActiveMeetingDraft | null>(null);
+  const activeMeetingDraft: ActiveMeetingDraft | null = meetingDraft
+    ? getActiveMeetingDraft(meetingDraft)
+    : null;
   const [analysisValidation, setAnalysisValidation] =
     useState<AnalysisValidation | null>(null);
   const [analysisUsage, setAnalysisUsage] = useState<ClaudeUsageStats | null>(
@@ -78,6 +79,9 @@ export const MeetingWizard = () => {
     project: null,
     issueType: null,
   });
+  const [issueTypeByActionId, setIssueTypeByActionId] = useState<
+    Record<string, string | null>
+  >({});
 
   const canGoNextFromStep0 = isTranscriptReady(transcript) && !isSubmitting;
   const canGoNextFromStep1 = isMeetingDraftReady(
@@ -98,7 +102,6 @@ export const MeetingWizard = () => {
       return;
     }
 
-    setActiveMeetingDraft(getActiveMeetingDraft(meetingDraft));
     setConfirmDeployOpen(false);
     setActiveStep(2);
   };
@@ -134,7 +137,6 @@ export const MeetingWizard = () => {
         content: result.transcript,
       }));
       setMeetingDraft(createMeetingAnalysisDraft(result.analysis));
-      setActiveMeetingDraft(null);
       setAnalysisValidation(result.validation);
       setAnalysisUsage(result.usage);
       setAnalysisCost(result.cost);
@@ -242,6 +244,8 @@ export const MeetingWizard = () => {
             validation={analysisValidation}
             jiraConfig={jiraConfig}
             onJiraConfigChange={setJiraConfig}
+            issueTypeByActionId={issueTypeByActionId}
+            onIssueTypeByActionIdChange={setIssueTypeByActionId}
           />
         )}
       </Box>

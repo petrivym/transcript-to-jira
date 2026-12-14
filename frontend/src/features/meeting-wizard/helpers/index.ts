@@ -1,4 +1,20 @@
 export { countWords } from './countWords';
+export {
+  buildJiraIssueDescription,
+  buildJiraIssuePayload,
+  type AdfBlockNode,
+  type AdfBlockquoteNode,
+  type AdfBulletListNode,
+  type AdfDocument,
+  type AdfHardBreakNode,
+  type AdfHeadingNode,
+  type AdfInlineNode,
+  type AdfListItemNode,
+  type AdfParagraphNode,
+  type AdfTextMark,
+  type AdfTextNode,
+  type BuiltJiraIssuePayload,
+} from './buildJiraIssueDescription';
 export { createEmptyTranscript } from './createEmptyTranscript';
 export {
   createEmptyMeetingAnalysisDraft,
@@ -44,6 +60,7 @@ export {
 export { isTranscriptReady } from './isTranscriptReady';
 export { isTxtFile } from './isTxtFile';
 export {
+  getAvailableExportIssueTypes,
   validateJiraCreationReadiness,
   type JiraCreationValidationInput,
   type JiraCreationValidationResult,
