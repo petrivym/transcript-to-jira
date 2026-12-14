@@ -4,14 +4,35 @@ import { AppToastContext } from './AppToastContext';
 
 const AUTO_HIDE_MS = 6000;
 
+type ToastSeverity = 'error' | 'success';
+
 export const AppToastProvider = ({ children }: { children: ReactNode }) => {
   const [open, setOpen] = useState(false);
   const [message, setMessage] = useState('');
+  const [severity, setSeverity] = useState<ToastSeverity>('error');
 
-  const showError = useCallback((nextMessage: string) => {
-    setMessage(nextMessage);
-    setOpen(true);
-  }, []);
+  const showToast = useCallback(
+    (nextMessage: string, nextSeverity: ToastSeverity) => {
+      setMessage(nextMessage);
+      setSeverity(nextSeverity);
+      setOpen(true);
+    },
+    [],
+  );
+
+  const showError = useCallback(
+    (nextMessage: string) => {
+      showToast(nextMessage, 'error');
+    },
+    [showToast],
+  );
+
+  const showSuccess = useCallback(
+    (nextMessage: string) => {
+      showToast(nextMessage, 'success');
+    },
+    [showToast],
+  );
 
   const handleClose = (
     _event?: React.SyntheticEvent | Event,
@@ -23,7 +44,10 @@ export const AppToastProvider = ({ children }: { children: ReactNode }) => {
     setOpen(false);
   };
 
-  const value = useMemo(() => ({ showError }), [showError]);
+  const value = useMemo(
+    () => ({ showError, showSuccess }),
+    [showError, showSuccess],
+  );
 
   return (
     <AppToastContext.Provider value={value}>
@@ -34,7 +58,7 @@ export const AppToastProvider = ({ children }: { children: ReactNode }) => {
         onClose={handleClose}
         anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}
       >
-        <Alert severity="error" variant="filled" onClose={handleClose}>
+        <Alert severity={severity} variant="filled" onClose={handleClose}>
           {message}
         </Alert>
       </Snackbar>

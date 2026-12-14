@@ -23,68 +23,107 @@ const getFileInput = () => {
 const mockAnalyzeSuccess = () => {
   vi.stubGlobal(
     'fetch',
-    vi.fn().mockResolvedValue({
-      ok: true,
-      status: 200,
-      json: async () => ({
-        success: true,
-        data: {
-          transcript: 'Action items from standup',
-          source: 'text',
-          characterCount: 25,
-          analysis: {
-            actions: [
-              {
-                id: 'action-1',
-                summary: 'Follow up on standup items',
-                description: 'Capture and track standup action items.',
-                ownerName: null,
-                dueDateText: null,
-                priority: null,
-                status: 'candidate',
-                missingInformation: ['owner'],
-                evidence: {
-                  quote: 'Action items from standup',
-                },
-              },
+    vi.fn().mockImplementation(async (input: RequestInfo | URL) => {
+      const url = String(input);
+
+      if (url.includes('/api/integrations/jira/test-connection')) {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            connected: true,
+            user: { displayName: 'Jira User' },
+          }),
+        };
+      }
+
+      if (url.includes('/issue-types')) {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            issueTypes: [
+              { id: '10043', name: 'Task', description: 'Task', subtask: false },
             ],
-            decisions: [],
-            risks: [],
-            openQuestions: [],
-          },
-          validation: {
-            isValid: true,
-            errors: [],
-            warnings: [],
-          },
-          usage: {
-            model: 'claude-haiku-5-5',
-            inputTokens: 10,
-            uncachedInputTokens: 10,
-            outputTokens: 5,
-            cacheCreationInputTokens: 0,
-            cacheReadInputTokens: 0,
-            totalInputTokens: 10,
-            totalTokens: 15,
-          },
-          cost: {
-            amount: 0.001,
-            currency: 'USD',
-            isEstimated: true,
-          },
-          modelInfo: {
-            preValidation: {
-              modelId: 'claude-haiku-5-5',
-              status: 'completed',
-            },
+          }),
+        };
+      }
+
+      if (url.includes('/api/integrations/jira/projects')) {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            projects: [
+              { id: '10001', key: 'TJT', name: 'Transcript to Jira Test' },
+            ],
+          }),
+        };
+      }
+
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({
+          success: true,
+          data: {
+            transcript: 'Action items from standup',
+            source: 'text',
+            characterCount: 25,
             analysis: {
-              modelId: 'claude-haiku-5-5',
-              effort: 'medium',
-              status: 'completed',
+              actions: [
+                {
+                  id: 'action-1',
+                  summary: 'Follow up on standup items',
+                  description: 'Capture and track standup action items.',
+                  ownerName: null,
+                  dueDateText: null,
+                  priority: null,
+                  status: 'candidate',
+                  missingInformation: ['owner'],
+                  evidence: {
+                    quote: 'Action items from standup',
+                  },
+                },
+              ],
+              decisions: [],
+              risks: [],
+              openQuestions: [],
+            },
+            validation: {
+              isValid: true,
+              errors: [],
+              warnings: [],
+            },
+            usage: {
+              model: 'claude-haiku-5-5',
+              inputTokens: 10,
+              uncachedInputTokens: 10,
+              outputTokens: 5,
+              cacheCreationInputTokens: 0,
+              cacheReadInputTokens: 0,
+              totalInputTokens: 10,
+              totalTokens: 15,
+            },
+            cost: {
+              amount: 0.001,
+              currency: 'USD',
+              isEstimated: true,
+            },
+            modelInfo: {
+              preValidation: {
+                modelId: 'claude-haiku-5-5',
+                status: 'completed',
+              },
+              analysis: {
+                modelId: 'claude-haiku-5-5',
+                effort: 'medium',
+                status: 'completed',
+              },
             },
           },
-        },
-      }),
+        }),
+      };
     }),
   );
 };
@@ -203,7 +242,7 @@ describe('MeetingWizard', () => {
     expect(
       screen.queryByLabelText(/analyzing transcript/i),
     ).not.toBeInTheDocument();
-  });
+  }, 20_000);
 
   it('keeps Next disabled until valid manual transcript is entered', async () => {
     const user = userEvent.setup();
@@ -241,56 +280,136 @@ describe('MeetingWizard', () => {
     expect(getNextButton()).toBeEnabled();
   });
 
-  it('navigates to Meeting Analysis after analyze and then to Export', async () => {
-    const user = userEvent.setup();
-    renderWithProviders(<MeetingWizard />);
+  it(
+    'navigates to Meeting Analysis after analyze and then to Export',
+    async () => {
+      const user = userEvent.setup();
+      renderWithProviders(<MeetingWizard />);
 
-    await user.type(getTranscriptField(), 'Action items from standup');
-    await user.click(getNextButton());
+      await user.type(getTranscriptField(), 'Action items from standup');
+      await user.click(getNextButton());
 
-    expect(
-      await screen.findByRole('heading', { name: /meeting analysis/i }),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByDisplayValue(/follow up on standup items/i),
-    ).toBeInTheDocument();
-    expect(screen.getByText(/Needs owner/i)).toBeInTheDocument();
-    expect(screen.getByLabelText(/due date/i)).toBeInTheDocument();
-    expect(screen.getByText(/AI Models/i)).toBeInTheDocument();
-    expect(screen.getByText(/Transcript validation/i)).toBeInTheDocument();
-    expect(screen.getAllByText(/Claude Haiku 5\.5/i).length).toBeGreaterThan(0);
+      expect(
+        await screen.findByRole('heading', { name: /meeting analysis/i }),
+      ).toBeInTheDocument();
+      expect(
+        screen.getByDisplayValue(/follow up on standup items/i),
+      ).toBeInTheDocument();
+      expect(screen.getByText(/Needs owner/i)).toBeInTheDocument();
+      expect(screen.getByLabelText(/due date/i)).toBeInTheDocument();
+      expect(screen.getByText(/AI Models/i)).toBeInTheDocument();
+      expect(screen.getByText(/Transcript validation/i)).toBeInTheDocument();
+      expect(screen.getAllByText(/Claude Haiku 5\.5/i).length).toBeGreaterThan(0);
+      expect(getNextButton()).toBeEnabled();
 
-    await user.click(
-      screen.getByRole('button', {
-        name: /reject action follow up on standup items/i,
-      }),
-    );
-    expect(screen.getByText(/Rejected items \(1\)/i)).toBeInTheDocument();
+      const summaryField = screen.getByDisplayValue(
+        /follow up on standup items/i,
+      );
+      await user.clear(summaryField);
+      expect(await screen.findByText(/summary is required/i)).toBeInTheDocument();
+      expect(getNextButton()).toBeDisabled();
 
-    await user.click(getNextButton());
+      await user.type(summaryField, 'Follow up on standup items');
+      expect(screen.queryByText(/summary is required/i)).not.toBeInTheDocument();
+      expect(getNextButton()).toBeEnabled();
 
-    expect(
-      screen.getByText(/Ready to export 0 actions/i),
-    ).toBeInTheDocument();
+      await user.click(
+        screen.getByRole('button', {
+          name: /reject action follow up on standup items/i,
+        }),
+      );
+      expect(
+        screen.getByDisplayValue(/follow up on standup items/i),
+      ).toBeDisabled();
+      expect(screen.queryByText(/Rejected items/i)).not.toBeInTheDocument();
 
-    await user.click(screen.getByRole('button', { name: /^back$/i }));
+      await user.click(getNextButton());
+      expect(
+        screen.getByRole('dialog', { name: /move to deploy stage/i }),
+      ).toBeInTheDocument();
+      await user.click(screen.getByRole('button', { name: /continue/i }));
 
-    expect(
-      screen.getByRole('heading', { name: /meeting analysis/i }),
-    ).toBeInTheDocument();
-    expect(screen.getByText(/Rejected items \(1\)/i)).toBeInTheDocument();
+      expect(
+        await screen.findByRole('heading', { name: /create jira issues/i }),
+      ).toBeInTheDocument();
+      expect(screen.getByText(/no issues to create\./i)).toBeInTheDocument();
+      await waitFor(() => {
+        expect(
+          screen.queryByRole('dialog', { name: /move to deploy stage/i }),
+        ).not.toBeInTheDocument();
+      });
 
-    await user.click(screen.getByText(/Rejected items \(1\)/i));
-    await user.click(
-      screen.getByRole('button', {
-        name: /restore action follow up on standup items/i,
-      }),
-    );
-    expect(screen.queryByText(/Rejected items/i)).not.toBeInTheDocument();
-    expect(
-      screen.getByDisplayValue(/follow up on standup items/i),
-    ).not.toBeDisabled();
-  });
+      await user.click(screen.getByRole('button', { name: /^back$/i }));
+
+      expect(
+        screen.getByRole('heading', { name: /meeting analysis/i }),
+      ).toBeInTheDocument();
+      expect(
+        screen.getByDisplayValue(/follow up on standup items/i),
+      ).toBeDisabled();
+
+      await user.click(
+        screen.getByRole('button', {
+          name: /restore action follow up on standup items/i,
+        }),
+      );
+      expect(
+        screen.getByDisplayValue(/follow up on standup items/i),
+      ).not.toBeDisabled();
+    },
+    20_000,
+  );
+
+  it(
+    'retains selected Jira project and issue type when navigating back and forward between steps',
+    async () => {
+      const user = userEvent.setup();
+      renderWithProviders(<MeetingWizard />);
+
+      await user.type(getTranscriptField(), 'Action items from standup');
+      await user.click(getNextButton());
+
+      expect(
+        await screen.findByRole('heading', { name: /meeting analysis/i }),
+      ).toBeInTheDocument();
+
+      await user.click(getNextButton());
+      await user.click(screen.getByRole('button', { name: /continue/i }));
+
+      const projectSelect = await screen.findByRole('combobox', {
+        name: /destination project/i,
+      });
+      await user.click(projectSelect);
+      await user.click(
+        await screen.findByRole('option', {
+          name: 'TJT — Transcript to Jira Test',
+        }),
+      );
+
+      const issueTypeSelect = await screen.findByRole('combobox', {
+        name: /issue type/i,
+      });
+      await waitFor(() => {
+        expect(issueTypeSelect).not.toHaveAttribute('aria-disabled', 'true');
+      });
+      await user.click(issueTypeSelect);
+      await user.click(await screen.findByRole('option', { name: 'Task' }));
+
+      await user.click(screen.getByRole('button', { name: /^back$/i }));
+      expect(
+        await screen.findByRole('heading', { name: /meeting analysis/i }),
+      ).toBeInTheDocument();
+
+      await user.click(getNextButton());
+      await user.click(screen.getByRole('button', { name: /continue/i }));
+
+      expect(
+        await screen.findByText('Transcript to Jira Test'),
+      ).toBeInTheDocument();
+      expect(await screen.findByText('0')).toBeInTheDocument();
+    },
+    20_000,
+  );
 
   it('enables Next after a valid .txt upload and disables the textarea', async () => {
     const user = userEvent.setup();

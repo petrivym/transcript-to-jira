@@ -5,6 +5,16 @@ dotenv.config();
 
 const analysisEffortSchema = z.enum(['low', 'medium', 'high', 'xhigh', 'max']);
 
+/** Treat blank env strings as unset so optional Jira config can be omitted. */
+const emptyToUndefined = (value) =>
+  typeof value === 'string' && value.trim() === '' ? undefined : value;
+
+const optionalUrl = z.preprocess(emptyToUndefined, z.string().url().optional());
+const optionalNonEmptyString = z.preprocess(
+  emptyToUndefined,
+  z.string().min(1).optional(),
+);
+
 const envSchema = z.object({
   NODE_ENV: z
     .enum(['development', 'test', 'production'])
@@ -27,6 +37,9 @@ const envSchema = z.object({
     .positive()
     .default(100_000),
   TRANSCRIPT_MAX_FILE_SIZE_MB: z.coerce.number().positive().default(1),
+  JIRA_BASE_URL: optionalUrl,
+  JIRA_EMAIL: optionalNonEmptyString,
+  JIRA_API_TOKEN: optionalNonEmptyString,
 });
 
 const parsed = envSchema.safeParse(process.env);

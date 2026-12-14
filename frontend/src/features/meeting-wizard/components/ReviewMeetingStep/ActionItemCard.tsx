@@ -3,14 +3,13 @@ import {
   Button,
   Card,
   CardContent,
-  Checkbox,
   Chip,
-  FormControlLabel,
   MenuItem,
   TextField,
   Tooltip,
   Typography,
 } from '@eleks-ui/components';
+import type { ReactNode } from 'react';
 import { PRIORITY_OPTIONS } from '../../constants/ticket';
 import {
   formatActionStatusLabel,
@@ -24,32 +23,40 @@ import { EvidenceBlock } from './EvidenceBlock';
 
 interface ActionItemCardProps {
   action: EditableActionDraft;
-  showFieldErrors: boolean;
   summaryError?: string;
   descriptionError?: string;
-  selected?: boolean;
-  onSelectedChange?: (selected: boolean) => void;
   onChange: (action: EditableActionDraft) => void;
   onReject?: () => void;
   onRestore?: () => void;
+  /** Nested related outcomes (rendered from canonical draft state). */
+  relatedContext?: ReactNode;
 }
 
 export const ActionItemCard = ({
   action,
-  showFieldErrors,
   summaryError,
   descriptionError,
-  selected = false,
-  onSelectedChange,
   onChange,
   onReject,
   onRestore,
+  relatedContext,
 }: ActionItemCardProps) => {
   const isRejected = action.reviewStatus === 'rejected';
   const statusLabel = formatActionStatusLabel(action.status);
   const statusHelp = getActionStatusHelpText(action.status);
   const statusColor = action.status === 'confirmed' ? 'success' : 'warning';
   const readOnly = isRejected;
+  const hasUnresolvedGaps =
+    !isRejected &&
+    (action.status === 'candidate' || action.missingInformation.length > 0);
+
+  const handleResolve = () => {
+    onChange({
+      ...action,
+      status: 'confirmed',
+      missingInformation: [],
+    });
+  };
 
   return (
     <Card
@@ -81,20 +88,6 @@ export const ActionItemCard = ({
               flexWrap: 'wrap',
             }}
           >
-            {!isRejected && onSelectedChange && (
-              <FormControlLabel
-                control={
-                  <Checkbox
-                    checked={selected}
-                    onChange={(_event, checked) => onSelectedChange(checked)}
-                    inputProps={{
-                      'aria-label': `Select action ${action.summary || action.id}`,
-                    }}
-                  />
-                }
-                label="Select"
-              />
-            )}
             <Tooltip title={statusHelp}>
               <span>
                 <Chip label={statusLabel} color={statusColor} size="small" />
@@ -107,6 +100,17 @@ export const ActionItemCard = ({
               <Typography variant="caption" color="warning.main">
                 Missing: {action.missingInformation.join(', ')}
               </Typography>
+            )}
+            {hasUnresolvedGaps && (
+              <Button
+                size="small"
+                variant="outlined"
+                color="warning"
+                onClick={handleResolve}
+                aria-label={`Resolve warnings for action ${action.summary || action.id}`}
+              >
+                Resolve
+              </Button>
             )}
           </Box>
 
@@ -144,10 +148,8 @@ export const ActionItemCard = ({
               summary: event.target.value,
             })
           }
-          error={!readOnly && showFieldErrors && Boolean(summaryError)}
-          helperText={
-            !readOnly && showFieldErrors ? summaryError : undefined
-          }
+          error={!readOnly && Boolean(summaryError)}
+          helperText={!readOnly ? summaryError : undefined}
         />
 
         <TextField
@@ -164,10 +166,8 @@ export const ActionItemCard = ({
               description: event.target.value,
             })
           }
-          error={!readOnly && showFieldErrors && Boolean(descriptionError)}
-          helperText={
-            !readOnly && showFieldErrors ? descriptionError : undefined
-          }
+          error={!readOnly && Boolean(descriptionError)}
+          helperText={!readOnly ? descriptionError : undefined}
         />
 
         <TextField
@@ -227,6 +227,8 @@ export const ActionItemCard = ({
         </TextField>
 
         <EvidenceBlock quote={action.evidenceQuote} />
+
+        {relatedContext}
       </CardContent>
     </Card>
   );

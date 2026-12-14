@@ -8,12 +8,18 @@ import {
 } from '@eleks-ui/components';
 import type { ReviewableDecision } from '../../types/meetingDraft';
 import { EvidenceBlock } from './EvidenceBlock';
+import {
+  type ActionLinkOption,
+  RelatedActionSelect,
+} from './RelatedActionSelect';
 
 interface EditableDecisionCardProps {
   decision: ReviewableDecision;
   onChange: (decision: ReviewableDecision) => void;
   onReject?: () => void;
   onRestore?: () => void;
+  actionLinkOptions?: ActionLinkOption[];
+  onLinkToAction?: (actionId: string) => void;
 }
 
 export const EditableDecisionCard = ({
@@ -21,9 +27,15 @@ export const EditableDecisionCard = ({
   onChange,
   onReject,
   onRestore,
+  actionLinkOptions,
+  onLinkToAction,
 }: EditableDecisionCardProps) => {
   const isRejected = decision.reviewStatus === 'rejected';
   const readOnly = isRejected;
+  const canLinkToAction =
+    !readOnly &&
+    Boolean(actionLinkOptions?.length) &&
+    typeof onLinkToAction === 'function';
 
   return (
     <Card
@@ -38,16 +50,34 @@ export const EditableDecisionCard = ({
         <Box
           sx={{
             display: 'flex',
+            alignItems: 'flex-start',
             justifyContent: 'space-between',
             gap: 1,
             flexWrap: 'wrap',
           }}
         >
-          {isRejected ? (
-            <Chip label="Rejected" size="small" variant="outlined" />
-          ) : (
-            <span />
-          )}
+          <Box
+            sx={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: 1,
+              flexWrap: 'wrap',
+              flex: 1,
+              minWidth: 0,
+            }}
+          >
+            {isRejected ? (
+              <Chip label="Rejected" size="small" variant="outlined" />
+            ) : null}
+            {canLinkToAction && actionLinkOptions && onLinkToAction ? (
+              <RelatedActionSelect
+                compact
+                options={actionLinkOptions}
+                onSelect={onLinkToAction}
+                ariaLabel={`Link decision ${decision.summary || decision.id} to action`}
+              />
+            ) : null}
+          </Box>
           {isRejected && onRestore ? (
             <Button
               size="small"

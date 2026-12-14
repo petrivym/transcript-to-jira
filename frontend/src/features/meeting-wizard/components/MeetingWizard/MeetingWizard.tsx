@@ -6,6 +6,11 @@ import {
   Button,
   CircularProgress,
   Container,
+  Dialog,
+  DialogActions,
+  DialogContent,
+  DialogContentText,
+  DialogTitle,
   Heading,
   IconButton,
   Stack,
@@ -23,6 +28,7 @@ import {
 import {
   analyzeTranscriptFile,
   analyzeTranscriptText,
+  type JiraConfiguration,
 } from '../../../../shared/services';
 import { WIZARD_STEPS } from '../../constants/transcript';
 import { createEmptyTranscript } from '../../helpers/createEmptyTranscript';
@@ -37,9 +43,9 @@ import type {
 } from '../../types/meetingDraft';
 import type { TranscriptData } from '../../types/transcript';
 import { AnalyzeErrorAlert } from '../AnalyzeErrorAlert/AnalyzeErrorAlert';
+import { ExportResultsStep } from '../ExportResultsStep/ExportResultsStep';
 import { ReviewMeetingStep } from '../ReviewMeetingStep/ReviewMeetingStep';
 import { TranscriptStep } from '../TranscriptStep/TranscriptStep';
-import { WizardPlaceholder } from '../WizardPlaceholder/WizardPlaceholder';
 import { WizardStepper } from '../WizardStepper/WizardStepper';
 
 export const MeetingWizard = () => {
@@ -67,7 +73,11 @@ export const MeetingWizard = () => {
   const [submitError, setSubmitError] = useState<ApiError | string | null>(
     null,
   );
-  const [showFieldErrors, setShowFieldErrors] = useState(false);
+  const [confirmDeployOpen, setConfirmDeployOpen] = useState(false);
+  const [jiraConfig, setJiraConfig] = useState<JiraConfiguration>({
+    project: null,
+    issueType: null,
+  });
 
   const canGoNextFromStep0 = isTranscriptReady(transcript) && !isSubmitting;
   const canGoNextFromStep1 = isMeetingDraftReady(
@@ -82,14 +92,23 @@ export const MeetingWizard = () => {
         ? canGoNextFromStep1
         : activeStep < WIZARD_STEPS.length - 1;
 
+  const goToDeployStage = () => {
+    if (!meetingDraft || !canGoNextFromStep1) {
+      setConfirmDeployOpen(false);
+      return;
+    }
+
+    setActiveMeetingDraft(getActiveMeetingDraft(meetingDraft));
+    setConfirmDeployOpen(false);
+    setActiveStep(2);
+  };
+
   const handleNext = async () => {
     if (activeStep === 1) {
       if (!meetingDraft || !canGoNextFromStep1) {
-        setShowFieldErrors(true);
         return;
       }
-      setActiveMeetingDraft(getActiveMeetingDraft(meetingDraft));
-      setActiveStep(2);
+      setConfirmDeployOpen(true);
       return;
     }
 
@@ -120,7 +139,6 @@ export const MeetingWizard = () => {
       setAnalysisUsage(result.usage);
       setAnalysisCost(result.cost);
       setAnalysisModelInfo(result.modelInfo ?? null);
-      setShowFieldErrors(false);
       setActiveStep(1);
     } catch (error) {
       if (error instanceof ApiError) {
@@ -215,18 +233,15 @@ export const MeetingWizard = () => {
               usage={analysisUsage}
               cost={analysisCost}
               modelInfo={analysisModelInfo ?? undefined}
-              showFieldErrors={showFieldErrors}
               onChange={setMeetingDraft}
             />
           )}
-        {activeStep === 2 && (
-          <WizardPlaceholder
-            title="Export results"
-            description={
-              activeMeetingDraft
-                ? `Ready to export ${activeMeetingDraft.actions.length} actions, ${activeMeetingDraft.decisions.length} decisions, ${activeMeetingDraft.risks.length} risks, and ${activeMeetingDraft.openQuestions.length} open questions.`
-                : undefined
-            }
+        {activeStep === 2 && activeMeetingDraft && (
+          <ExportResultsStep
+            draft={activeMeetingDraft}
+            validation={analysisValidation}
+            jiraConfig={jiraConfig}
+            onJiraConfigChange={setJiraConfig}
           />
         )}
       </Box>
@@ -254,7 +269,7 @@ export const MeetingWizard = () => {
               activeStep === 0
                 ? !canGoNextFromStep0
                 : activeStep === 1
-                  ? false
+                  ? !canGoNextFromStep1
                   : !canGoNext
             }
             loading={isSubmitting}
@@ -263,6 +278,34 @@ export const MeetingWizard = () => {
           </Button>
         )}
       </Stack>
+
+      <Dialog
+        open={confirmDeployOpen}
+        onClose={() => setConfirmDeployOpen(false)}
+        transitionDuration={0}
+        aria-labelledby="confirm-deploy-title"
+        aria-describedby="confirm-deploy-description"
+      >
+        <DialogTitle id="confirm-deploy-title">
+          Move to deploy stage?
+        </DialogTitle>
+        <DialogContent>
+          <DialogContentText id="confirm-deploy-description">
+            Are you sure you want to move to the deploy stage?
+          </DialogContentText>
+        </DialogContent>
+        <DialogActions>
+          <Button
+            variant="outlined"
+            onClick={() => setConfirmDeployOpen(false)}
+          >
+            Cancel
+          </Button>
+          <Button variant="contained" onClick={goToDeployStage} autoFocus>
+            Continue
+          </Button>
+        </DialogActions>
+      </Dialog>
     </Container>
   );
 };

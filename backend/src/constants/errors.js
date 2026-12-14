@@ -14,6 +14,11 @@ export const ERROR_CODES = {
   CLAUDE_PARSE_ERROR: 'CLAUDE_PARSE_ERROR',
   CLAUDE_CONTEXT_LENGTH: 'CLAUDE_CONTEXT_LENGTH',
   TRANSCRIPT_NOT_CONVERSATION: 'TRANSCRIPT_NOT_CONVERSATION',
+  JIRA_NOT_CONFIGURED: 'JIRA_NOT_CONFIGURED',
+  JIRA_AUTH_ERROR: 'JIRA_AUTH_ERROR',
+  JIRA_FORBIDDEN: 'JIRA_FORBIDDEN',
+  JIRA_CONNECTION_ERROR: 'JIRA_CONNECTION_ERROR',
+  JIRA_API_ERROR: 'JIRA_API_ERROR',
 };
 
 export const ERROR_STATUS = {
@@ -32,6 +37,11 @@ export const ERROR_STATUS = {
   [ERROR_CODES.CLAUDE_PARSE_ERROR]: 502,
   [ERROR_CODES.CLAUDE_CONTEXT_LENGTH]: 413,
   [ERROR_CODES.TRANSCRIPT_NOT_CONVERSATION]: 422,
+  [ERROR_CODES.JIRA_NOT_CONFIGURED]: 503,
+  [ERROR_CODES.JIRA_AUTH_ERROR]: 401,
+  [ERROR_CODES.JIRA_FORBIDDEN]: 403,
+  [ERROR_CODES.JIRA_CONNECTION_ERROR]: 502,
+  [ERROR_CODES.JIRA_API_ERROR]: 502,
 };
 
 export const ERROR_MESSAGES = {
@@ -57,6 +67,16 @@ export const ERROR_MESSAGES = {
     'Transcript exceeds the model context window and cannot be analyzed as a whole.',
   [ERROR_CODES.TRANSCRIPT_NOT_CONVERSATION]:
     'The provided text does not appear to be a valid conversation or meeting transcript. Please provide a transcript containing meaningful dialogue.',
+  [ERROR_CODES.JIRA_NOT_CONFIGURED]:
+    'Jira is not configured. Set JIRA_BASE_URL, JIRA_EMAIL, and JIRA_API_TOKEN.',
+  [ERROR_CODES.JIRA_AUTH_ERROR]:
+    'Jira authentication failed. Check the email and API token.',
+  [ERROR_CODES.JIRA_FORBIDDEN]:
+    'Jira access was denied. The account may lack required permissions.',
+  [ERROR_CODES.JIRA_CONNECTION_ERROR]:
+    'Unable to reach Jira. Check the base URL and network connection.',
+  [ERROR_CODES.JIRA_API_ERROR]:
+    'Jira returned an unexpected response. Please try again.',
   TRANSCRIPT_MUST_BE_STRING: 'Transcript must be a string.',
   TRANSCRIPT_MUST_NOT_BE_EMPTY: 'Transcript must not be empty.',
   TRANSCRIPT_FILE_REQUIRED: 'Transcript file is required.',

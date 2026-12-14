@@ -7,7 +7,7 @@
     "dev": "node --watch src/server.js",
     "start": "node src/server.js",
     "lint": "eslint .",
-    "test": "node --test tests/health.test.js tests/meetings-analyze.test.js",
+    "test": "node --test tests/health.test.js tests/meetings-analyze.test.js tests/jira-connection.test.js tests/unit/jira.service.test.js",
     "test:unit:validator": "node --test tests/unit/analysis-business.validator.test.js",
     "test:unit:prevalidation": "node --test tests/unit/transcript-prevalidation.service.test.js",
     "test:unit:haiku-experiment": "node --test tests/unit/haiku-experiment-config.test.js",

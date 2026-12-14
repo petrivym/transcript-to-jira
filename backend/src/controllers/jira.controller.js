@@ -1,0 +1,38 @@
+import {
+  getJiraProjectIssueTypes,
+  getJiraProjects,
+  testJiraConnection,
+} from "../services/jira.service.js";
+
+/**
+ * GET /api/integrations/jira/test-connection
+ *
+ * @param {import('express').Request} _req
+ * @param {import('express').Response} res
+ */
+export const testJiraConnectionHandler = async (_req, res) => {
+  const result = await testJiraConnection();
+  res.status(200).json(result);
+};
+
+/**
+ * GET /api/integrations/jira/projects
+ *
+ * @param {import('express').Request} _req
+ * @param {import('express').Response} res
+ */
+export const listJiraProjectsHandler = async (_req, res) => {
+  const result = await getJiraProjects();
+  res.status(200).json(result);
+};
+
+/**
+ * GET /api/integrations/jira/projects/:projectKey/issue-types
+ *
+ * @param {import('express').Request} req
+ * @param {import('express').Response} res
+ */
+export const listJiraProjectIssueTypesHandler = async (req, res) => {
+  const result = await getJiraProjectIssueTypes(req.params.projectKey);
+  res.status(200).json(result);
+};

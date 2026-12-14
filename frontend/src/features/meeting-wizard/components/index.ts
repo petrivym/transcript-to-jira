@@ -1,4 +1,5 @@
 export { AnalysisUsageStats } from './AnalysisUsageStats';
+export { ExportResultsStep } from './ExportResultsStep';
 export { MeetingWizard } from './MeetingWizard';
 export { ReviewMeetingStep } from './ReviewMeetingStep';
 export { TranscriptFileUpload } from './TranscriptFileUpload';

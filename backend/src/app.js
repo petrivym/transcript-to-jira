@@ -6,6 +6,7 @@ import { env } from './config/env.js';
 import { errorHandler } from './middleware/error-handler.js';
 import { notFound } from './middleware/not-found.js';
 import { healthRouter } from './routes/health.routes.js';
+import { jiraRouter } from './routes/jira.routes.js';
 import { meetingRouter } from './routes/meeting.routes.js';
 
 export const createApp = () => {
@@ -21,6 +22,7 @@ export const createApp = () => {
 
   app.use('/api/health', healthRouter);
   app.use('/api/meetings', meetingRouter);
+  app.use('/api/integrations/jira', jiraRouter);
 
   app.use(notFound);
   app.use(errorHandler);

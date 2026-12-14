@@ -1,0 +1,121 @@
+import { getApiBaseUrl } from '../api/config';
+import { parseApiError } from '../api/http';
+import { API_PATHS } from '../constants/api';
+
+export interface JiraConnectionStatus {
+  connected: boolean;
+  user?: {
+    displayName: string;
+  };
+  instanceName?: string;
+}
+
+export interface JiraProject {
+  id: string;
+  key: string;
+  name: string;
+}
+
+export interface JiraIssueType {
+  id: string;
+  name: string;
+  description?: string;
+  subtask?: boolean;
+}
+
+export interface JiraConfiguration {
+  project: JiraProject | null;
+  issueType: JiraIssueType | null;
+}
+
+export const testJiraConnection = async (
+  signal?: AbortSignal,
+): Promise<JiraConnectionStatus> => {
+  const response = await fetch(
+    `${getApiBaseUrl()}${API_PATHS.JIRA_TEST_CONNECTION}`,
+    {
+      method: 'GET',
+      headers: {
+        Accept: 'application/json',
+      },
+      signal,
+    },
+  );
+
+  if (!response.ok) {
+    throw await parseApiError(response);
+  }
+
+  const payload = (await response.json()) as Partial<JiraConnectionStatus>;
+
+  return {
+    connected: Boolean(payload.connected),
+    user: payload.user,
+    instanceName: payload.instanceName,
+  };
+};
+
+export const fetchJiraProjects = async (
+  signal?: AbortSignal,
+): Promise<JiraProject[]> => {
+  const response = await fetch(`${getApiBaseUrl()}${API_PATHS.JIRA_PROJECTS}`, {
+    method: 'GET',
+    headers: {
+      Accept: 'application/json',
+    },
+    signal,
+  });
+
+  if (!response.ok) {
+    throw await parseApiError(response);
+  }
+
+  const payload = (await response.json()) as { projects?: unknown };
+
+  if (!payload || !Array.isArray(payload.projects)) {
+    throw new Error('Unexpected Jira projects response.');
+  }
+
+  return payload.projects.filter(
+    (item): item is JiraProject =>
+      Boolean(item) &&
+      typeof item === 'object' &&
+      typeof (item as JiraProject).id === 'string' &&
+      typeof (item as JiraProject).key === 'string' &&
+      typeof (item as JiraProject).name === 'string',
+  );
+};
+
+export const fetchJiraProjectIssueTypes = async (
+  projectKey: string,
+  signal?: AbortSignal,
+): Promise<JiraIssueType[]> => {
+  const response = await fetch(
+    `${getApiBaseUrl()}${API_PATHS.jiraProjectIssueTypes(projectKey)}`,
+    {
+      method: 'GET',
+      headers: {
+        Accept: 'application/json',
+      },
+      signal,
+    },
+  );
+
+  if (!response.ok) {
+    throw await parseApiError(response);
+  }
+
+  const payload = (await response.json()) as { issueTypes?: unknown };
+
+  if (!payload || !Array.isArray(payload.issueTypes)) {
+    throw new Error('Unexpected Jira issue types response.');
+  }
+
+  return payload.issueTypes.filter(
+    (item): item is JiraIssueType =>
+      Boolean(item) &&
+      typeof item === 'object' &&
+      typeof (item as JiraIssueType).id === 'string' &&
+      typeof (item as JiraIssueType).name === 'string',
+  );
+};

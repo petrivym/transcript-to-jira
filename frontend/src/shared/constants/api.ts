@@ -2,6 +2,10 @@ export const DEFAULT_API_BASE_URL = 'http://localhost:3000';
 
 export const API_PATHS = {
   MEETINGS_ANALYZE: '/api/meetings/analyze',
+  JIRA_TEST_CONNECTION: '/api/integrations/jira/test-connection',
+  JIRA_PROJECTS: '/api/integrations/jira/projects',
+  jiraProjectIssueTypes: (projectKey: string): string =>
+    `/api/integrations/jira/projects/${encodeURIComponent(projectKey)}/issue-types`,
 } as const;
 
 export const API_ERROR_CODES = {

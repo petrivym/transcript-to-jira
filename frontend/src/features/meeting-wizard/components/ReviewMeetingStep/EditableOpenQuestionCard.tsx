@@ -8,12 +8,18 @@ import {
 } from '@eleks-ui/components';
 import type { ReviewableOpenQuestion } from '../../types/meetingDraft';
 import { EvidenceBlock } from './EvidenceBlock';
+import {
+  type ActionLinkOption,
+  RelatedActionSelect,
+} from './RelatedActionSelect';
 
 interface EditableOpenQuestionCardProps {
   question: ReviewableOpenQuestion;
   onChange: (question: ReviewableOpenQuestion) => void;
   onReject?: () => void;
   onRestore?: () => void;
+  actionLinkOptions?: ActionLinkOption[];
+  onLinkToAction?: (actionId: string) => void;
 }
 
 export const EditableOpenQuestionCard = ({
@@ -21,9 +27,15 @@ export const EditableOpenQuestionCard = ({
   onChange,
   onReject,
   onRestore,
+  actionLinkOptions,
+  onLinkToAction,
 }: EditableOpenQuestionCardProps) => {
   const isRejected = question.reviewStatus === 'rejected';
   const readOnly = isRejected;
+  const canLinkToAction =
+    !readOnly &&
+    Boolean(actionLinkOptions?.length) &&
+    typeof onLinkToAction === 'function';
 
   return (
     <Card
@@ -38,16 +50,34 @@ export const EditableOpenQuestionCard = ({
         <Box
           sx={{
             display: 'flex',
+            alignItems: 'flex-start',
             justifyContent: 'space-between',
             gap: 1,
             flexWrap: 'wrap',
           }}
         >
-          {isRejected ? (
-            <Chip label="Rejected" size="small" variant="outlined" />
-          ) : (
-            <span />
-          )}
+          <Box
+            sx={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: 1,
+              flexWrap: 'wrap',
+              flex: 1,
+              minWidth: 0,
+            }}
+          >
+            {isRejected ? (
+              <Chip label="Rejected" size="small" variant="outlined" />
+            ) : null}
+            {canLinkToAction && actionLinkOptions && onLinkToAction ? (
+              <RelatedActionSelect
+                compact
+                options={actionLinkOptions}
+                onSelect={onLinkToAction}
+                ariaLabel={`Link open question ${question.question || question.id} to action`}
+              />
+            ) : null}
+          </Box>
           {isRejected && onRestore ? (
             <Button
               size="small"
@@ -96,19 +126,22 @@ export const EditableOpenQuestionCard = ({
             });
           }}
         />
-        <TextField
-          label="Related action"
-          fullWidth
-          value={question.relatedActionSummary ?? ''}
-          disabled={readOnly}
-          onChange={(event) => {
-            const value = event.target.value;
-            onChange({
-              ...question,
-              relatedActionSummary: value.trim().length === 0 ? null : value,
-            });
-          }}
-        />
+        {!canLinkToAction && (
+          <TextField
+            label="Related action"
+            fullWidth
+            value={question.relatedActionSummary ?? ''}
+            disabled={readOnly}
+            onChange={(event) => {
+              const value = event.target.value;
+              onChange({
+                ...question,
+                relatedActionSummary:
+                  value.trim().length === 0 ? null : value,
+              });
+            }}
+          />
+        )}
         <TextField
           label="Owner"
           fullWidth
