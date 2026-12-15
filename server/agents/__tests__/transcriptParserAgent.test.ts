@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest'
+import { beforeAll, describe, expect, it, vi } from 'vitest'
 import {
   APIConnectionTimeoutError,
   AuthenticationError,
@@ -16,7 +16,16 @@ import {
   type AnthropicMessagesClient,
 } from '../transcriptParserAgent.ts'
 
+/** Fixture model name. CI has no `.env`, and the parser still requires a model when tests inject a fake client. */
+const TEST_ANTHROPIC_MODEL = 'claude-sonnet-5-5'
+
 describe('Agent 1 — Transcript Parser Claude Agent (Anthropic Tool-Use Contract)', () => {
+  beforeAll(() => {
+    if (!process.env.ANTHROPIC_MODEL?.trim()) {
+      process.env.ANTHROPIC_MODEL = TEST_ANTHROPIC_MODEL
+    }
+  })
+
   it('derives the tool input schema from the Zod ticket contract', () => {
     const schema = EMIT_PARSED_TICKETS_TOOL.input_schema
     expect(schema.type).toBe('object')
