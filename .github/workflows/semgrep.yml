@@ -1,0 +1,35 @@
+# Static analysis with Semgrep Community Edition.
+# No Semgrep account or SEMGREP_APP_TOKEN is required.
+# ERROR-severity findings fail the check.
+name: Semgrep
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: semgrep-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  semgrep:
+    name: Scan
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      - name: Install Semgrep
+        run: python -m pip install "semgrep==1.189.0"
+
+      - name: Scan
+        run: semgrep scan --config p/default --severity ERROR --error --metrics=off
