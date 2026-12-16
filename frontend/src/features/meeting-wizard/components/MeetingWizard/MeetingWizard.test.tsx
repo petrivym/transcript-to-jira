@@ -168,13 +168,14 @@ describe('MeetingWizard', () => {
   });
 
   afterEach(() => {
+    // Vitest 3.x exposes unstubAllGlobals only (no unstubGlobal).
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
   });
 
   it('toggles theme from the header icon button', async () => {
     const user = userEvent.setup();
-    localStorage.clear();
+    window.localStorage.clear();
     renderWithProviders(<MeetingWizard />);
 
     const toggle = screen.getByRole('button', {
@@ -185,7 +186,7 @@ describe('MeetingWizard', () => {
     expect(
       screen.getByRole('button', { name: /switch to dark theme/i }),
     ).toBeInTheDocument();
-    expect(localStorage.getItem('eleks-ui-theme')).toBe('light');
+    expect(window.localStorage.getItem('eleks-ui-theme')).toBe('light');
   });
 
   it('shows a fullscreen loader while analyzing the transcript', async () => {

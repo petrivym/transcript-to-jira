@@ -140,7 +140,6 @@ const renderReview = (
 
 describe('ReviewMeetingStep', () => {
   afterEach(() => {
-    vi.unstubAllGlobals();
     vi.restoreAllMocks();
   });
 
