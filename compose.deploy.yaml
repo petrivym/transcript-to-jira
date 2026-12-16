@@ -1,0 +1,54 @@
+# Server deployment: pull prebuilt images from GHCR (no local build / no app source).
+# Required next to this file: backend.env (secrets). Optional: .env for IMAGE_TAG / APP_HOST_PORT.
+name: transcript-to-jira
+
+services:
+  backend:
+    container_name: transcript-to-jira-backend
+    image: ghcr.io/petrivym/transcript-to-jira-backend:${IMAGE_TAG:-stage}
+    restart: unless-stopped
+    env_file:
+      - ./backend.env
+    environment:
+      NODE_ENV: production
+      PORT: 3000
+    expose:
+      - '3000'
+    healthcheck:
+      test:
+        [
+          'CMD',
+          'node',
+          '-e',
+          "fetch('http://127.0.0.1:3000/api/health').then((r)=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))",
+        ]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    networks:
+      - transcript-to-jira-net
+
+  frontend:
+    container_name: transcript-to-jira-frontend
+    image: ghcr.io/petrivym/transcript-to-jira-frontend:${IMAGE_TAG:-stage}
+    restart: unless-stopped
+    # No env_file / secrets — SPA + /api proxy are baked into the image (Nginx).
+    ports:
+      - '${APP_HOST_PORT:-8080}:8080'
+    depends_on:
+      backend:
+        condition: service_healthy
+    healthcheck:
+      test: ['CMD', 'wget', '-q', '--spider', 'http://127.0.0.1:8080/healthz']
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 5s
+    networks:
+      - transcript-to-jira-net
+
+networks:
+  transcript-to-jira-net:
+    name: transcript-to-jira-net
+    driver: bridge
