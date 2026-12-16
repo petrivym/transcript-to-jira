@@ -4,7 +4,7 @@ Express API for accepting meeting transcripts and returning a multi-category mee
 
 ## Prerequisites
 
-- Node.js 20+ (developed against Node 24)
+- Node.js **26+** (see repo root `.nvmrc`; Docker/CI use Node 26)
 - npm
 
 ## Installation

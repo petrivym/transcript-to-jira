@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1
 
-# Vite 8 requires Node ^20.19.0 || >=22.12.0 (Node 26 satisfies >=22.12.0)
+# Project standard: Node 26 (see root .nvmrc).
 FROM node:26-alpine AS build
 
 WORKDIR /app

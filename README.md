@@ -8,6 +8,17 @@ backend/    Node.js + Express API
 docs/       Shared docs (API contract)
 ```
 
+## Node.js
+
+**Standard version: Node.js 26** (root `.nvmrc` / `.node-version`). Same major is used in Docker (`node:26-alpine`) and CI.
+
+```bash
+nvm install   # or: nvm use
+node -v       # expect v26.x
+```
+
+`frontend` / `backend` `package.json` → `"engines": { "node": ">=26" }`.
+
 ## Frontend
 
 ```bash

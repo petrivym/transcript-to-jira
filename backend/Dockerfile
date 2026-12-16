@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1
 
-# Backend engines >=20; aligned with frontend Node 26 image.
+# Project standard: Node 26 (see root .nvmrc).
 FROM node:26-alpine AS production
 
 WORKDIR /app
