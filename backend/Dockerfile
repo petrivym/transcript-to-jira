@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1
 
-# Align with backend engines (>=20) and frontend Vite Node requirement.
-FROM node:22-alpine AS production
+# Backend engines >=20; aligned with frontend Node 26 image.
+FROM node:26-alpine AS production
 
 WORKDIR /app
 

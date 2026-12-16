@@ -1,0 +1,74 @@
+# Production stack: Nginx (SPA + /api proxy) + Express backend.
+# Project name prefixes resources to avoid clashes with other Compose apps.
+name: transcript-to-jira
+
+services:
+  backend:
+    container_name: transcript-to-jira-backend
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    # Only backend-needed vars (from host `.env` interpolation). Never attach
+    # env_file / secrets to the frontend service.
+    environment:
+      NODE_ENV: production
+      PORT: 3000
+      FRONTEND_ORIGIN: ${FRONTEND_ORIGIN}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY}
+      CLAUDE_MODEL: ${CLAUDE_MODEL:-claude-haiku-5-5}
+      CLAUDE_MAX_TOKENS: ${CLAUDE_MAX_TOKENS:-32768}
+      CLAUDE_ANALYSIS_EFFORT: ${CLAUDE_ANALYSIS_EFFORT:-medium}
+      CLAUDE_PREVALIDATION_MODEL: ${CLAUDE_PREVALIDATION_MODEL:-claude-haiku-5-5}
+      CLAUDE_PREVALIDATION_MAX_TOKENS: ${CLAUDE_PREVALIDATION_MAX_TOKENS:-256}
+      TRANSCRIPT_MAX_CHARACTERS: ${TRANSCRIPT_MAX_CHARACTERS:-100000}
+      TRANSCRIPT_MAX_FILE_SIZE_MB: ${TRANSCRIPT_MAX_FILE_SIZE_MB:-1}
+      JIRA_BASE_URL: ${JIRA_BASE_URL:-}
+      JIRA_EMAIL: ${JIRA_EMAIL:-}
+      JIRA_API_TOKEN: ${JIRA_API_TOKEN:-}
+      JIRA_PROJECT_KEY: ${JIRA_PROJECT_KEY:-}
+    expose:
+      - '3000'
+    healthcheck:
+      test:
+        [
+          'CMD',
+          'node',
+          '-e',
+          "fetch('http://127.0.0.1:3000/api/health').then((r)=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))",
+        ]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    networks:
+      - transcript-to-jira-net
+
+  frontend:
+    container_name: transcript-to-jira-frontend
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      args:
+        # VITE_API_BASE_URL defaults to empty in frontend/Dockerfile (same-origin /api via Nginx).
+        VITE_TRANSCRIPT_MAX_CHARACTERS: ${VITE_TRANSCRIPT_MAX_CHARACTERS:-100000}
+        VITE_TRANSCRIPT_MAX_FILE_SIZE_MB: ${VITE_TRANSCRIPT_MAX_FILE_SIZE_MB:-1}
+    restart: unless-stopped
+    ports:
+      - '${APP_HOST_PORT:-8080}:80'
+    depends_on:
+      backend:
+        condition: service_healthy
+    healthcheck:
+      test: ['CMD', 'wget', '-q', '--spider', 'http://127.0.0.1/healthz']
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 5s
+    networks:
+      - transcript-to-jira-net
+
+networks:
+  transcript-to-jira-net:
+    name: transcript-to-jira-net
+    driver: bridge
