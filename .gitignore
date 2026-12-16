@@ -15,10 +15,12 @@ dist-ssr
 # Env files with secrets (keep *.example tracked)
 .env
 .env.*
+backend.env
 !.env.example
 !**/.env.example
 !frontend/.env.example
 !backend/.env.example
+!backend.env.example
 
 # Docker local overrides
 compose.override.yaml
