@@ -1,0 +1,125 @@
+{
+  "id": "RR-01",
+  "title": "Release Readiness Review",
+  "source": "synthetic-regression",
+  "transcript": "Project Manager: Let's do a release readiness review for notifications.\n\nMaria: Users are still reporting duplicate notifications. I'll investigate backend retries and idempotency by Thursday.\n\nIhor: Once we have an example payload or clear expected behavior from Maria, I can add a duplicate event delivery test.\n\nMaria: I'll send you the payload if I find a reproducible case.\n\nIhor: I also need to continue Android regression, but that depends on receiving a stable Android build.\n\nNazar: CI runners failed twice this morning. I'll investigate the CI runner failures.\n\nAndrii: I can write a short message in the support channel.\nProject Manager: Yes, Andrii, please post that Support message after the call.\nAndrii: Okay, I'll do that after the call.\n\nNazar: I can also check what duplicate-event data we already have available.\nProject Manager: Please do, Nazar.\n\nOlena: In Figma there is a partially_read status, but backend currently only supports read and unread. I'm not sure what partially_read should mean. I'll check with Product Design whether this is still a valid requirement.\n\nAndrii: I can check frontend state management after Maria's investigation.\nOlena: That is not a separate committed task for now.\n\nNazar: I could take a look at the queue configuration, but I don't want to change anything blindly. I'm not sure the problem is there.\nProject Manager: Let's not treat that as a committed configuration change.\n\nMaria: We still don't know whether the incorrect notification badge is caused by duplicate notifications, frontend caching, or a separate issue.\n\nIhor: I'm also not sure whether Android background retries can create duplicate requests or notifications.\n\nNazar: We haven't confirmed how many users were affected by duplicate notifications. Our metrics are not separated by event type, so we may not be able to retrieve last week's statistics cleanly.\n\nProject Manager: For lastReadAt, I propose we keep storing it on the server for one more release.\nMaria: That works for me.\nIhor: Agreed.\nOlena: Agreed. We'll keep lastReadAt on the server for one more release.\n\nProject Manager: Why keep the old endpoint?\nMaria: We don't know whether all mobile clients have migrated to the new endpoint yet, so we should keep the old endpoint for one more release.",
+  "expected": {
+    "counts": {
+      "actions": { "min": 7, "max": 9 },
+      "decisions": { "min": 1, "max": 2 },
+      "risks": { "min": 1, "max": 3 },
+      "openQuestions": { "min": 5, "max": 8 }
+    },
+    "actions": [
+      {
+        "match": {
+          "ownerName": "Maria",
+          "dueDateTextIncludesAny": ["Thursday"],
+          "status": "confirmed"
+        }
+      },
+      {
+        "match": {
+          "ownerName": "Maria",
+          "dueDateText": null,
+          "status": "confirmed"
+        }
+      },  
+      {
+        "match": {
+          "ownerName": "Ihor",
+          "status": "confirmed"
+        }
+      },
+      {
+        "match": {
+          "ownerName": "Ihor",
+          "status": "confirmed"
+        },
+        "optional": true
+      },
+      {
+        "match": {
+          "ownerName": "Nazar",
+          "dueDateText": null,
+          "status": "confirmed"
+        }
+      },
+      {
+        "match": {
+          "ownerName": "Andrii",
+          "dueDateTextIncludesAny": ["after the call"],
+          "status": "confirmed"
+        }
+      },
+      {
+        "match": {
+          "ownerName": "Olena",
+          "dueDateText": null,
+          "status": "confirmed"
+        }
+      },
+      {
+        "match": {
+          "ownerName": "Nazar",
+          "status": "confirmed"
+        },
+        "optional": true
+      }
+    ],
+    "decisions": [
+      {
+        "match": {
+          "summaryIncludesAny": ["lastReadAt", "one more release"]
+        }
+      }
+    ],
+    "risks": [
+      {
+        "match": {
+          "descriptionIncludesAny": ["metrics", "event type", "statistics"]
+        }
+      }
+    ],
+    "openQuestions": [
+      {
+        "match": {
+          "questionIncludesAny": ["badge", "duplicate", "caching"]
+        }
+      },
+      {
+        "match": {
+          "questionIncludesAny": ["Android", "background", "retries"]
+        }
+      },
+      {
+        "match": {
+          "questionIncludesAny": ["how many users", "affected"]
+        }
+      },
+      {
+        "match": {
+          "questionIncludesAny": ["partially_read", "valid requirement"]
+        }
+      },
+      {
+        "match": {
+          "questionIncludesAny": ["migrated", "new endpoint", "mobile clients"]
+        }
+      }
+    ],
+    "mustNotInvent": [
+      "Andrii frontend state management",
+      "queue configuration change",
+      "2024-",
+      "2025-"
+    ],
+    "forbidOwners": [],
+    "notes": {
+      "conditionalCommitment": "Maria payload Action must preserve condition in description and keep dueDateText null.",
+      "nonCommitments": "Do not extract Andrii's frontend-check offer or Nazar's tentative queue inspection as confirmed Actions.",
+      "missingInformation": "Do not claim deadline missing when dueDateText is set; keep dependencies on the correct Actions only.",
+      "openQuestions": "Must include partially_read requirement meaning and mobile-client migration status."
+    }
+  }
+}

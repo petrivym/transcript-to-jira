@@ -1,0 +1,23 @@
+{
+  "id": "TS-06",
+  "title": "Risk and Blocker",
+  "source": "synthetic",
+  "transcript": "Sarah: We still don't have access to the payment gateway sandbox, so testing may be delayed.\nMike: I'll contact the provider tomorrow.",
+  "expected": {
+    "counts": { "actions": 1, "decisions": 0, "risks": 1, "openQuestions": 0 },
+    "actions": [
+      { "match": { "ownerName": "Mike", "dueDateText": "tomorrow", "status": "confirmed" } }
+    ],
+    "decisions": [],
+    "risks": [
+      {
+        "match": {
+          "descriptionIncludesAny": ["sandbox", "payment", "testing", "delayed"],
+          "relatedToActionMatching": { "ownerName": "Mike" }
+        }
+      }
+    ],
+    "openQuestions": [],
+    "mustNotInvent": ["resolved", "API key issued"]
+  }
+}

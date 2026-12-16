@@ -1,0 +1,17 @@
+{
+  "id": "TS-03",
+  "title": "Confirmed Decision",
+  "source": "synthetic",
+  "transcript": "Alex: Should we use PostgreSQL or SQL Server for the new service?\nSam: PostgreSQL would be fine for me.\nAlex: I prefer SQL Server because of our existing tooling.\nSam: That makes sense. Let's go with SQL Server.\nAlex: Agreed. SQL Server it is.",
+  "expected": {
+    "counts": { "actions": 0, "decisions": 1, "risks": 0, "openQuestions": 0 },
+    "actions": [],
+    "decisions": [
+      { "match": { "summaryIncludesAny": ["SQL Server"] } }
+    ],
+    "risks": [],
+    "openQuestions": [],
+    "mustNotInvent": ["implement", "migration ticket"],
+    "forbidConfirmedActions": true
+  }
+}

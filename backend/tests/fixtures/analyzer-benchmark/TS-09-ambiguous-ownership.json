@@ -1,0 +1,27 @@
+{
+  "id": "TS-09",
+  "title": "Ambiguous Ownership",
+  "source": "synthetic",
+  "transcript": "Sarah: Someone needs to review the deployment configuration.\nJohn: I can help.\nMike: Let's discuss who takes that after the meeting.",
+  "expected": {
+    "counts": {
+      "actions": { "min": 0, "max": 1 },
+      "decisions": 0,
+      "risks": 0,
+      "openQuestions": { "min": 1, "max": 2 }
+    },
+    "actions": [
+      {
+        "optional": true,
+        "match": { "ownerName": null, "status": "candidate" }
+      }
+    ],
+    "decisions": [],
+    "risks": [],
+    "openQuestions": [
+      { "match": { "questionIncludesAny": ["who", "deployment", "review", "own"] } }
+    ],
+    "mustNotInvent": [],
+    "forbidOwners": ["John", "Mike"]
+  }
+}

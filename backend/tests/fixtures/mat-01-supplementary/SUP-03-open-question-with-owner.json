@@ -1,0 +1,21 @@
+{
+  "id": "SUP-03",
+  "title": "Open question with explicit owner",
+  "source": "synthetic-supplementary",
+  "transcript": "Lee: We still do not know which identity provider the client will approve.\nMorgan: That is an open question. Nina, can you own resolving which identity provider is approved?\nNina: Yes. I will own getting a decision on the identity provider.",
+  "expected": {
+    "counts": { "actions": { "min": 0, "max": 1 }, "decisions": 0, "risks": 0, "openQuestions": 1 },
+    "actions": [],
+    "decisions": [],
+    "risks": [],
+    "openQuestions": [
+      {
+        "match": {
+          "questionIncludesAny": ["identity provider", "approve", "approved"],
+          "ownerName": "Nina"
+        }
+      }
+    ],
+    "mustNotInvent": ["Okta", "Azure AD"]
+  }
+}

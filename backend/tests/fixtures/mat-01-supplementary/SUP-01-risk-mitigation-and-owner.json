@@ -1,0 +1,29 @@
+{
+  "id": "SUP-01",
+  "title": "Risk with explicit mitigation and owner",
+  "source": "synthetic-supplementary",
+  "transcript": "Priya: Launching without the failover plan is a risk because a region outage would take payments offline.\nPriya: Alex owns this risk and will prepare a failover runbook as mitigation before go-live.\nAlex: Agreed. I own the risk and will prepare the failover runbook.",
+  "expected": {
+    "counts": { "actions": { "min": 1, "max": 2 }, "decisions": 0, "risks": 1, "openQuestions": 0 },
+    "actions": [
+      {
+        "match": {
+          "ownerName": "Alex",
+          "status": "confirmed"
+        }
+      }
+    ],
+    "decisions": [],
+    "risks": [
+      {
+        "match": {
+          "descriptionIncludesAny": ["failover", "outage", "payments", "region"],
+          "mitigationIncludesAny": ["failover", "runbook"],
+          "ownerName": "Alex"
+        }
+      }
+    ],
+    "openQuestions": [],
+    "mustNotInvent": ["severity", "critical"]
+  }
+}

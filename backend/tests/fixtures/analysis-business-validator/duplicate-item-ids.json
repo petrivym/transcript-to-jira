@@ -1,0 +1,40 @@
+{
+  "transcript": "John: I will fix auth by Thursday. Sarah: I will prepare tests before Friday.",
+  "analysis": {
+    "actions": [
+      {
+        "id": "action-1",
+        "summary": "Fix authentication",
+        "description": "Fix the authentication bug.",
+        "ownerName": "John",
+        "dueDateText": "Thursday",
+        "priority": null,
+        "status": "confirmed",
+        "missingInformation": [],
+        "evidence": {
+          "quote": "John: I will fix auth by Thursday."
+        }
+      },
+      {
+        "id": "action-1",
+        "summary": "Prepare tests",
+        "description": "Prepare test cases.",
+        "ownerName": "Sarah",
+        "dueDateText": "Friday",
+        "priority": null,
+        "status": "confirmed",
+        "missingInformation": [],
+        "evidence": {
+          "quote": "Sarah: I will prepare tests before Friday."
+        }
+      }
+    ],
+    "decisions": [],
+    "risks": [],
+    "openQuestions": []
+  },
+  "expected": {
+    "isValid": false,
+    "errorCodes": ["DUPLICATE_ITEM_ID"]
+  }
+}

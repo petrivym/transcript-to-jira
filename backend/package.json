@@ -1,0 +1,37 @@
+{
+  "name": "transcript-to-jira-backend",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "node --watch src/server.js",
+    "start": "node src/server.js",
+    "lint": "eslint .",
+    "test": "node --test tests/health.test.js tests/meetings-analyze.test.js tests/jira-connection.test.js tests/unit/jira.service.test.js",
+    "test:unit:validator": "node --test tests/unit/analysis-business.validator.test.js",
+    "test:unit:prevalidation": "node --test tests/unit/transcript-prevalidation.service.test.js",
+    "test:unit:haiku-experiment": "node --test tests/unit/haiku-experiment-config.test.js",
+    "test:integration:mat01": "node --test tests/integration/mat-01-analyze.integration.test.js tests/integration/mat-01-error-handling.integration.test.js tests/integration/mat-01-supplementary.integration.test.js",
+    "test:integration:regression": "node --test tests/integration/rr-01-release-readiness.regression.test.js",
+    "test:integration:prevalidation": "node --test tests/integration/transcript-prevalidation.integration.test.js",
+    "evaluate:analyzer": "node tests/evaluation/analyzer.evaluation.js",
+    "evaluate:haiku-experiment": "node tests/evaluation/haiku-experiment.evaluation.js"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.19.0",
+    "cors": "^2.8.6",
+    "dotenv": "^18.0.10",
+    "express": "^5.3.0",
+    "helmet": "^9.0.0",
+    "multer": "^2.5.0",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "eslint": "^10.16.0",
+    "globals": "^17.15.0"
+  }
+}

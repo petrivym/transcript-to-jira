@@ -1,0 +1,24 @@
+{
+  "transcript": "Sarah: Agreed we will postpone reporting to the next iteration.",
+  "analysis": {
+    "actions": [],
+    "decisions": [
+      {
+        "id": "decision-1",
+        "summary": "Postpone reporting",
+        "description": "Reporting moves to the next iteration.",
+        "context": null,
+        "evidence": {
+          "quote": "Sarah: Agreed we will postpone reporting to the next iteration."
+        }
+      }
+    ],
+    "risks": [],
+    "openQuestions": []
+  },
+  "expected": {
+    "isValid": false,
+    "errorCodes": ["INVALID_RELATED_ACTION_IDS"],
+    "decisionCount": 0
+  }
+}

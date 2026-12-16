@@ -1,0 +1,62 @@
+{
+  "transcript": "John: I will fix authentication by Thursday. Mike: I will contact infrastructure today. Testing is blocked without staging access. Who will own API documentation?",
+  "analysis": {
+    "actions": [
+      {
+        "id": "action-1",
+        "summary": "Fix authentication",
+        "description": "Fix authentication bug.",
+        "ownerName": "John",
+        "dueDateText": "Thursday",
+        "priority": null,
+        "status": "confirmed",
+        "missingInformation": [],
+        "evidence": {
+          "quote": "John: I will fix authentication by Thursday."
+        }
+      },
+      {
+        "id": "action-2",
+        "summary": "Contact infrastructure",
+        "description": "Contact infrastructure for staging.",
+        "ownerName": "Mike",
+        "dueDateText": "today",
+        "priority": null,
+        "status": "confirmed",
+        "missingInformation": [],
+        "evidence": {
+          "quote": "Mike: I will contact infrastructure today."
+        }
+      }
+    ],
+    "decisions": [],
+    "risks": [
+      {
+        "id": "risk-1",
+        "description": "Testing is blocked without staging access.",
+        "impact": null,
+        "relatedActionIds": ["action-2", "action-1"],
+        "evidence": {
+          "quote": "Testing is blocked without staging access."
+        }
+      }
+    ],
+    "openQuestions": [
+      {
+        "id": "question-1",
+        "question": "Who will own API documentation?",
+        "context": null,
+        "relatedActionSummary": null,
+        "relatedActionIds": [],
+        "evidence": {
+          "quote": "Who will own API documentation?"
+        }
+      }
+    ]
+  },
+  "expected": {
+    "isValid": true,
+    "errorCodes": [],
+    "riskRelatedActionIds": ["action-2", "action-1"]
+  }
+}

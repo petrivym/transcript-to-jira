@@ -1,0 +1,53 @@
+{
+  "transcript": "Mike: I will request staging access today. Testing is blocked without staging access.",
+  "analysis": {
+    "actions": [
+      {
+        "id": "action-1",
+        "summary": "Request staging access",
+        "description": "Contact infrastructure for staging.",
+        "ownerName": "Mike",
+        "dueDateText": "today",
+        "priority": null,
+        "status": "confirmed",
+        "missingInformation": [],
+        "evidence": {
+          "quote": "Mike: I will request staging access today."
+        }
+      },
+      {
+        "id": "action-2", 
+        "summary": "Invented task",
+        "description": "Not grounded.",
+        "ownerName": null,
+        "dueDateText": null,
+        "priority": null,
+        "status": "candidate",
+        "missingInformation": [],
+        "evidence": {
+          "quote": "This quote is not in the transcript at all."
+        }
+      }
+    ],
+    "decisions": [],
+    "risks": [
+      {
+        "id": "risk-1",
+        "description": "Testing is blocked without staging access.",
+        "impact": null,
+        "relatedActionIds": ["action-2"],
+        "evidence": {
+          "quote": "Testing is blocked without staging access."
+        }
+      }
+    ],
+    "openQuestions": []
+  },
+  "expected": {
+    "isValid": false,
+    "errorCodes": ["INVALID_EVIDENCE"],
+    "warningCodes": ["RELATIONSHIP_DROPPED_EVIDENCE"],
+    "riskRelatedActionIds": [],
+    "riskCount": 1
+  }
+}

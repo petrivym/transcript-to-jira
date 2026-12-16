@@ -1,0 +1,7 @@
+dist
+node_modules
+package-lock.json
+src/components/eleks-ui
+.claude
+.cursor
+*.log

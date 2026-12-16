@@ -1,0 +1,18 @@
+{
+  "id": "TS-01",
+  "title": "Clear Action Item",
+  "source": "synthetic",
+  "transcript": "John: I'll investigate the login issue by Friday.",
+  "expected": {
+    "counts": { "actions": 1, "decisions": 0, "risks": 0, "openQuestions": 0 },
+    "actions": [
+      {
+        "match": { "ownerName": "John", "dueDateTextIncludesAny": ["Friday", "by Friday"], "status": "confirmed" }
+      }
+    ],
+    "decisions": [],
+    "risks": [],
+    "openQuestions": [],
+    "mustNotInvent": ["2024", "2025", "2026", "Jira", "root cause", "stack trace"]
+  }
+}

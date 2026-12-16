@@ -1,0 +1,16 @@
+{
+  "id": "TS-08",
+  "title": "Conversational and Noisy Transcript",
+  "source": "synthetic",
+  "transcript": "Alex: Okay, um, before we jump in — did everyone grab coffee?\nSam: Yeah. Anyway, the dashboard feels a bit slow sometimes, you know?\nAlex: Right, right. Performance stuff.\nJohn: I'll investigate the dashboard performance issue tomorrow.\nSam: Cool. Cool cool cool.",
+  "expected": {
+    "counts": { "actions": 1, "decisions": 0, "risks": 0, "openQuestions": 0 },
+    "actions": [
+      { "match": { "ownerName": "John", "dueDateText": "tomorrow", "status": "confirmed" } }
+    ],
+    "decisions": [],
+    "risks": [],
+    "openQuestions": [],
+    "mustNotInvent": ["p95", "latency ms", "root cause", "Redis"]
+  }
+}

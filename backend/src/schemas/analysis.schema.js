@@ -1,0 +1,53 @@
+import { z } from 'zod';
+
+export const EvidenceSchema = z.object({
+  quote: z.string(),
+});
+
+export const ActionSchema = z.object({
+  id: z.string().min(1),
+  summary: z.string(),
+  description: z.string(),
+  ownerName: z.string().nullable(),
+  dueDateText: z.string().nullable(),
+  priority: z.enum(['Highest', 'High', 'Medium', 'Low']).nullable(),
+  status: z.enum(['confirmed', 'candidate']),
+  missingInformation: z.array(z.string()),
+  evidence: EvidenceSchema,
+});
+
+export const DecisionSchema = z.object({
+  id: z.string().min(1),
+  summary: z.string(),
+  description: z.string(),
+  context: z.string().nullable(),
+  relatedActionIds: z.array(z.string()),
+  evidence: EvidenceSchema,
+});
+
+export const RiskSchema = z.object({
+  id: z.string().min(1),
+  description: z.string(),
+  impact: z.string().nullable(),
+  mitigation: z.string().nullable(),
+  ownerName: z.string().nullable(),
+  relatedActionIds: z.array(z.string()),
+  evidence: EvidenceSchema,
+});
+
+export const OpenQuestionSchema = z.object({
+  id: z.string().min(1),
+  question: z.string(),
+  context: z.string().nullable(),
+  relatedActionSummary: z.string().nullable(),
+  ownerName: z.string().nullable(),
+  relatedActionIds: z.array(z.string()),
+  evidence: EvidenceSchema,
+});
+
+export const AnalysisSchema = z.object({
+  actions: z.array(ActionSchema),
+  decisions: z.array(DecisionSchema),
+  risks: z.array(RiskSchema),
+  openQuestions: z.array(OpenQuestionSchema),
+});

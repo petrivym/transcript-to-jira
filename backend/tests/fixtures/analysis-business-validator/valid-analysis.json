@@ -1,0 +1,49 @@
+{
+  "transcript": "Mike: I will request staging access today. Sarah: Agreed we will postpone reporting to the next iteration. Mike: Testing is blocked without staging access.",
+  "analysis": {
+    "actions": [
+      {
+        "id": "action-1",
+        "summary": "Request staging access",
+        "description": "Contact infrastructure to request staging access.",
+        "ownerName": "Mike",
+        "dueDateText": "today",
+        "priority": null,
+        "status": "confirmed",
+        "missingInformation": [],
+        "evidence": {
+          "quote": "Mike: I will request staging access today."
+        }
+      }
+    ],
+    "decisions": [
+      {
+        "id": "decision-1",
+        "summary": "Postpone reporting",
+        "description": "Reporting moves to the next iteration.",
+        "context": null,
+        "relatedActionIds": [],
+        "evidence": {
+          "quote": "Sarah: Agreed we will postpone reporting to the next iteration."
+        }
+      }
+    ],
+    "risks": [
+      {
+        "id": "risk-1",
+        "description": "Testing is blocked without staging access.",
+        "impact": null,
+        "relatedActionIds": ["action-1"],
+        "evidence": {
+          "quote": "Mike: Testing is blocked without staging access."
+        }
+      }
+    ],
+    "openQuestions": []
+  },
+  "expected": {
+    "isValid": true,
+    "errorCodes": [],
+    "warningCodes": []
+  }
+}
