@@ -720,6 +720,89 @@ export const isAdfDocument = (value) =>
       Array.isArray(value.content),
   );
 
+const PRIORITY_FIELD_ID = 'priority';
+
+/**
+ * Read the priorities offered by a project's create screen for one issue type via
+ * GET /rest/api/3/issue/createmeta/{projectIdOrKey}/issuetypes/{issueTypeId}.
+ * Returns an empty list when the priority field is not offered or the lookup
+ * fails: callers then omit the priority instead of guessing.
+ *
+ * @param {string} projectKey
+ * @param {string} issueTypeId
+ * @param {{ config?: { baseUrl?: string, email?: string, apiToken?: string } }} [options]
+ * @returns {Promise<Array<{ id: string, name: string }>>}
+ */
+export const getJiraCreatePriorities = async (
+  projectKey,
+  issueTypeId,
+  options = {},
+) => {
+  try {
+    let startAt = 0;
+
+    for (let page = 0; page < JIRA_MAX_PAGES; page += 1) {
+      const payload = await fetchJiraJson(
+        `/rest/api/3/issue/createmeta/${encodeURIComponent(projectKey)}/issuetypes/${encodeURIComponent(issueTypeId)}?startAt=${startAt}&maxResults=${JIRA_PAGE_SIZE}`,
+        options,
+      );
+
+      if (!payload || typeof payload !== 'object') {
+        return [];
+      }
+
+      const rawFields =
+        'fields' in payload && Array.isArray(payload.fields)
+          ? payload.fields
+          : 'values' in payload && Array.isArray(payload.values)
+            ? payload.values
+            : [];
+
+      const priorityField = rawFields.find(
+        (field) =>
+          field &&
+          typeof field === 'object' &&
+          (field.fieldId === PRIORITY_FIELD_ID ||
+            field.key === PRIORITY_FIELD_ID),
+      );
+
+      if (priorityField) {
+        const allowedValues = Array.isArray(priorityField.allowedValues)
+          ? priorityField.allowedValues
+          : [];
+
+        return allowedValues
+          .filter(
+            (value) =>
+              value &&
+              typeof value === 'object' &&
+              (typeof value.id === 'string' || typeof value.id === 'number') &&
+              typeof value.name === 'string',
+          )
+          .map((value) => ({
+            id: String(value.id).trim(),
+            name: value.name.trim(),
+          }))
+          .filter((value) => value.id && value.name);
+      }
+
+      startAt += rawFields.length;
+      const total =
+        'total' in payload && typeof payload.total === 'number'
+          ? payload.total
+          : null;
+
+      if (rawFields.length === 0 || total === null || startAt >= total) {
+        break;
+      }
+    }
+  } catch {
+    // Metadata is best-effort: without it the priority is omitted.
+  }
+
+  return [];
+};
+
 /**
  * Create a batch of Jira issues via POST /rest/api/3/issue.
  * Handles partial failures without aborting the entire batch.
@@ -733,6 +816,7 @@ export const isAdfDocument = (value) =>
  *     issueTypeId?: string,
  *     summary?: string,
  *     description?: string | { type: 'doc', version: 1, content: unknown[] },
+ *     priority?: string,
  *   }>,
  * }} input
  * @param {{
@@ -809,6 +893,23 @@ export const createJiraIssues = async (input, options = {}) => {
   let createdCount = 0;
   let failedCount = 0;
 
+  /** Create-screen priorities per project + issue type, fetched at most once. */
+  const priorityCache = new Map();
+  const resolvePriorityId = async (projectKey, issueTypeId, priorityName) => {
+    const cacheKey = `${projectKey}|${issueTypeId}`;
+    if (!priorityCache.has(cacheKey)) {
+      priorityCache.set(
+        cacheKey,
+        getJiraCreatePriorities(projectKey, issueTypeId, options),
+      );
+    }
+    const available = await priorityCache.get(cacheKey);
+    const wanted = priorityName.trim().toLowerCase();
+    return (
+      available.find((item) => item.name.toLowerCase() === wanted)?.id ?? null
+    );
+  };
+
   for (let index = 0; index < input.issues.length; index += 1) {
     const rawItem = input.issues[index];
     const item = rawItem && typeof rawItem === 'object' ? rawItem : {};
@@ -869,6 +970,21 @@ export const createJiraIssues = async (input, options = {}) => {
       issuetype: { id: issueTypeId },
       summary: summary.slice(0, 255),
     };
+
+    // Native Priority: resolve the id from the project's Jira metadata by name.
+    // Omitted when no priority was given or the project does not offer it.
+    const priorityName =
+      typeof item.priority === 'string' ? item.priority.trim() : '';
+    if (priorityName) {
+      const priorityId = await resolvePriorityId(
+        projectKey,
+        issueTypeId,
+        priorityName,
+      );
+      if (priorityId) {
+        fields.priority = { id: priorityId };
+      }
+    }
 
     const adfDescription = isAdfDocument(rawDescription)
       ? rawDescription.content.length > 0

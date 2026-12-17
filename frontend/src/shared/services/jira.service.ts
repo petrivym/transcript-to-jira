@@ -52,6 +52,8 @@ export interface CreateJiraIssueItemInput {
   issueTypeId: string;
   summary: string;
   description: string | JiraAdfDocument;
+  /** Priority name; the backend resolves the Jira priority id from project metadata. */
+  priority?: string;
 }
 
 export interface CreateJiraIssuesRequest {

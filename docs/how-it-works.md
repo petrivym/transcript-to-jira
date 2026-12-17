@@ -180,7 +180,7 @@ Sections are added only when they have content:
 | ------------------------ | --------------------------------------------------------- |
 | Action description       | `action.description`                                      |
 | Acceptance Criteria      | Nested `action.acceptanceCriteria`, not rejected          |
-| Meeting details          | Owner, Due date, Priority, Status (bullet list)           |
+| Meeting details          | Owner, Due date, Status (bullet list; Priority is sent as the native Jira field, not as text) |
 | Related Decisions        | Decisions linked by `relatedActionIds`, not rejected      |
 | Related Risks & Blockers | Risks linked by `relatedActionIds`, not rejected          |
 | Related Open Questions   | Open Questions linked by `relatedActionIds`, not rejected |

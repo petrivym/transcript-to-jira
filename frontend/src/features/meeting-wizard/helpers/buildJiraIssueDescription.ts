@@ -70,6 +70,8 @@ export interface BuiltJiraIssuePayload {
   issueTypeId: string;
   summary: string;
   description: AdfDocument;
+  /** Priority name (e.g. "High"); the backend resolves the Jira priority id. */
+  priority?: string;
 }
 
 const createHeading = (text: string): AdfHeadingNode => ({
@@ -267,9 +269,7 @@ export const buildJiraIssueDescription = (
       createLabeledParagraph('Due date', action.dueDateText.trim()),
     ]);
   }
-  if (action.priority) {
-    detailItems.push([createLabeledParagraph('Priority', action.priority)]);
-  }
+  // Priority is sent as Jira's native field (resolved by the backend), not as text.
   if (action.status) {
     detailItems.push([
       createLabeledParagraph('Status', formatActionStatusLabel(action.status)),
@@ -347,4 +347,5 @@ export const buildJiraIssuePayload = (
   issueTypeId,
   summary: formatAiGeneratedJiraSummary(action.summary),
   description: buildJiraIssueDescription(action, draft),
+  ...(action.priority ? { priority: action.priority } : {}),
 });
