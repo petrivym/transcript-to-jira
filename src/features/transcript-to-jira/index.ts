@@ -5,6 +5,8 @@ export {
   TicketReviewSkeleton,
 } from './components/TicketReviewList'
 export { TranscriptInputPanel } from './components/TranscriptInputPanel'
+export { DiscardRunDialog, ReparseConfirmDialog } from './components/WorkflowNavigationDialogs'
+export { WorkflowStepNotice } from './components/WorkflowStepNotice'
 export { WorkflowStepper } from './components/WorkflowStepper'
 export { useTranscriptWorkflow } from './hooks/useTranscriptWorkflow'
 export type { WorkflowPhase } from './types/workflow.types'

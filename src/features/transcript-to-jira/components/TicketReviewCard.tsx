@@ -40,6 +40,9 @@ export interface TicketReviewCardProps {
   readonly index: number
   readonly isRejected: boolean
   readonly isCreating: boolean
+  readonly readOnly?: boolean
+  readonly alreadyCreated?: boolean
+  readonly jiraKey?: string
   readonly onEdit: (ticket: DraftTicket) => void
   readonly onReject: (ticketId: string) => void
   readonly onRestore: (ticketId: string) => void
@@ -50,6 +53,9 @@ export function TicketReviewCard({
   index,
   isRejected,
   isCreating,
+  readOnly = false,
+  alreadyCreated = false,
+  jiraKey,
   onEdit,
   onReject,
   onRestore,
@@ -87,48 +93,57 @@ export function TicketReviewCard({
                 #{index + 1} — {ticket.summary}
               </Typography>
 
-              <Stack direction="row" spacing={1} useFlexGap sx={{ flexShrink: 0 }}>
-                {isRejected ? (
+              {!readOnly && !alreadyCreated && (
+                <Stack direction="row" spacing={1} useFlexGap sx={{ flexShrink: 0 }}>
+                  {isRejected ? (
+                    <Button
+                      variant="outlined"
+                      size="small"
+                      startIcon={<UndoIcon />}
+                      disabled={isCreating}
+                      aria-label={`Restore ${ticket.summary}`}
+                      data-testid={`restore-draft-ticket-${ticket.id}`}
+                      onClick={() => onRestore(ticket.id)}
+                    >
+                      Restore
+                    </Button>
+                  ) : (
+                    <Button
+                      variant="outlined"
+                      color="error"
+                      size="small"
+                      startIcon={<BlockIcon />}
+                      disabled={isCreating}
+                      aria-label={`Reject ${ticket.summary}`}
+                      data-testid={`reject-draft-ticket-${ticket.id}`}
+                      onClick={() => onReject(ticket.id)}
+                    >
+                      Reject
+                    </Button>
+                  )}
                   <Button
                     variant="outlined"
                     size="small"
-                    startIcon={<UndoIcon />}
-                    disabled={isCreating}
-                    aria-label={`Restore ${ticket.summary}`}
-                    data-testid={`restore-draft-ticket-${ticket.id}`}
-                    onClick={() => onRestore(ticket.id)}
+                    startIcon={<EditOutlinedIcon />}
+                    disabled={isCreating || isRejected}
+                    aria-label={`Edit ${ticket.summary}`}
+                    data-testid={`edit-draft-ticket-${ticket.id}`}
+                    onClick={() => onEdit(ticket)}
                   >
-                    Restore
+                    Edit
                   </Button>
-                ) : (
-                  <Button
-                    variant="outlined"
-                    color="error"
-                    size="small"
-                    startIcon={<BlockIcon />}
-                    disabled={isCreating}
-                    aria-label={`Reject ${ticket.summary}`}
-                    data-testid={`reject-draft-ticket-${ticket.id}`}
-                    onClick={() => onReject(ticket.id)}
-                  >
-                    Reject
-                  </Button>
-                )}
-                <Button
-                  variant="outlined"
-                  size="small"
-                  startIcon={<EditOutlinedIcon />}
-                  disabled={isCreating || isRejected}
-                  aria-label={`Edit ${ticket.summary}`}
-                  data-testid={`edit-draft-ticket-${ticket.id}`}
-                  onClick={() => onEdit(ticket)}
-                >
-                  Edit
-                </Button>
-              </Stack>
+                </Stack>
+              )}
             </Stack>
 
             <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: 'wrap' }}>
+              {alreadyCreated && (
+                <Chip
+                  label={jiraKey ? `In Jira · ${jiraKey}` : 'Created in Jira'}
+                  color="success"
+                  size="small"
+                />
+              )}
               {isRejected && <Chip label="Rejected" color="error" size="small" />}
               <Chip label={typeBadge.label} color={typeBadge.color} size="small" />
               <Chip
@@ -139,6 +154,12 @@ export function TicketReviewCard({
               />
             </Stack>
           </Stack>
+
+          {alreadyCreated && (
+            <Typography variant="body2" role="status" sx={{ color: 'success.main' }}>
+              This ticket is already in Jira.
+            </Typography>
+          )}
 
           {isRejected && (
             <Typography variant="body2" role="status" sx={{ color: 'error.main' }}>

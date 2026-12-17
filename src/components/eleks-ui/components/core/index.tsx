@@ -76,7 +76,7 @@ export { SpeedDial } from './SpeedDial/index';
 export { Stack } from './Stack/index';
 
 export { Stepper } from './Stepper/index';
-export { Step, StepLabel } from './Stepper/Step/index';
+export { Step, StepButton, StepLabel } from './Stepper/Step/index';
 export { DesktopStepper } from './Stepper/DesktopStepper/index';
 export { MobileStepper } from './Stepper/MobileStepper/index';
 

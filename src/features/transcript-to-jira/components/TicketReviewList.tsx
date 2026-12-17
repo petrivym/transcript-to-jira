@@ -40,14 +40,21 @@ export function TicketReviewSkeleton({ label }: TicketReviewSkeletonProps) {
   )
 }
 
-function approveButtonLabel(isCreating: boolean, includedCount: number): string {
+function approveButtonLabel(
+  isCreating: boolean,
+  pendingCount: number,
+  hasCreatedTickets: boolean,
+): string {
   if (isCreating) {
     return 'Creating tickets in Jira...'
   }
-  if (includedCount === 0) {
-    return 'Approve & Create in Jira'
+  if (pendingCount === 0) {
+    return hasCreatedTickets ? 'Create restored tickets in Jira' : 'Approve & Create in Jira'
   }
-  return `Approve & Create ${includedCount} Ticket(s) in Jira`
+  if (hasCreatedTickets) {
+    return `Create ${pendingCount} restored ticket(s) in Jira`
+  }
+  return `Approve & Create ${pendingCount} Ticket(s) in Jira`
 }
 
 interface TicketEditorSession {
@@ -61,7 +68,13 @@ export interface TicketReviewListProps {
   readonly sourceFileName?: string
   readonly extractedCharacters?: number
   readonly isCreating: boolean
+  readonly readOnly?: boolean
   readonly errorMessage?: string
+  readonly rejectedTicketIds?: ReadonlySet<string>
+  readonly createdDraftIds?: ReadonlySet<string>
+  readonly createdTicketKeys?: ReadonlyMap<string, string>
+  readonly onRejectTicket?: (ticketId: string) => void
+  readonly onRestoreTicket?: (ticketId: string) => void
   readonly onApproveAll: (tickets: readonly DraftTicket[]) => void
   readonly onRejectAndEdit: () => void
   readonly onDiscardAll: () => void
@@ -73,19 +86,45 @@ export function TicketReviewList({
   sourceFileName,
   extractedCharacters,
   isCreating,
+  readOnly = false,
   errorMessage,
+  rejectedTicketIds,
+  createdDraftIds,
+  createdTicketKeys,
+  onRejectTicket,
+  onRestoreTicket,
   onApproveAll,
   onRejectAndEdit,
   onDiscardAll,
   onUpdateTicket,
 }: TicketReviewListProps) {
   const [editor, setEditor] = useState<TicketEditorSession | null>(null)
-  const { isRejected, rejectTicket, restoreTicket, includedTickets, rejectedCount } =
-    useTicketReviewDecisions(tickets)
-  const allTicketsRejected = tickets.length > 0 && includedTickets.length === 0
+  const decisions = useTicketReviewDecisions(tickets)
+  const decisionsAreControlled =
+    rejectedTicketIds !== undefined &&
+    onRejectTicket !== undefined &&
+    onRestoreTicket !== undefined
+  const isRejected = decisionsAreControlled
+    ? (ticketId: string) => rejectedTicketIds.has(ticketId)
+    : decisions.isRejected
+  const isAlreadyCreated = (ticketId: string) => createdDraftIds?.has(ticketId) ?? false
+  const isRejectedTicket = (ticketId: string) =>
+    !isAlreadyCreated(ticketId) && isRejected(ticketId)
+  const rejectTicket = decisionsAreControlled ? onRejectTicket : decisions.rejectTicket
+  const restoreTicket = decisionsAreControlled ? onRestoreTicket : decisions.restoreTicket
+  const includedTickets = (
+    decisionsAreControlled
+      ? tickets.filter((ticket) => !rejectedTicketIds.has(ticket.id))
+      : decisions.includedTickets
+  ).filter((ticket) => !isAlreadyCreated(ticket.id))
+  const pendingTickets = includedTickets
+  const createdCount = tickets.filter((ticket) => isAlreadyCreated(ticket.id)).length
+  const rejectedCount = tickets.filter((ticket) => isRejectedTicket(ticket.id)).length
+  const hasCreatedTickets = createdCount > 0
+  const allTicketsRejected = !readOnly && rejectedCount > 0 && pendingTickets.length === 0
 
   const openEditor = (ticket: DraftTicket) => {
-    if (isCreating || isRejected(ticket.id)) {
+    if (readOnly || isAlreadyCreated(ticket.id) || isCreating || isRejectedTicket(ticket.id)) {
       return
     }
     setEditor((current) => ({
@@ -106,9 +145,12 @@ export function TicketReviewList({
   const subtitleParts: string[] = [
     `${tickets.length} ticket(s) extracted by Transcript Parser Claude Agent`,
   ]
+  if (createdCount > 0) {
+    subtitleParts.push(`${createdCount} already in Jira`)
+  }
   if (rejectedCount > 0) {
     subtitleParts.push(`${rejectedCount} rejected`)
-    subtitleParts.push(`${includedTickets.length} ready to create`)
+    subtitleParts.push(`${pendingTickets.length} ready to create`)
   }
   if (sourceFileName) {
     subtitleParts.push(`Source file: ${sourceFileName}`)
@@ -145,6 +187,7 @@ export function TicketReviewList({
                 }}
               >
                 <NoResultState description="No actionable engineering tasks, bugs, or user stories were found in this transcript." />
+                {!readOnly && (
                 <Stack direction="row" spacing={2} useFlexGap>
                   <Button
                     variant="outlined"
@@ -162,6 +205,7 @@ export function TicketReviewList({
                     Discard & Start Fresh
                   </Button>
                 </Stack>
+                )}
               </Stack>
             ) : (
               <Stack spacing={2}>
@@ -170,8 +214,11 @@ export function TicketReviewList({
                     key={ticket.id}
                     ticket={ticket}
                     index={index}
-                    isRejected={isRejected(ticket.id)}
+                    isRejected={isRejectedTicket(ticket.id)}
                     isCreating={isCreating}
+                    readOnly={readOnly}
+                    alreadyCreated={isAlreadyCreated(ticket.id)}
+                    jiraKey={createdTicketKeys?.get(ticket.id)}
                     onEdit={openEditor}
                     onReject={rejectTicket}
                     onRestore={restoreTicket}
@@ -181,12 +228,17 @@ export function TicketReviewList({
             )}
 
             {allTicketsRejected && (
-              <Alert severity="info" title="All tickets rejected">
-                Restore at least one ticket to create it in Jira, or discard this review.
+              <Alert
+                severity="info"
+                title={hasCreatedTickets ? 'Rejected tickets were not created' : 'All tickets rejected'}
+              >
+                {hasCreatedTickets
+                  ? 'Restore a rejected ticket to create it in Jira. Tickets already in Jira stay as they are.'
+                  : 'Restore at least one ticket to create it in Jira, or discard this review.'}
               </Alert>
             )}
 
-            {tickets.length > 0 && (
+            {!readOnly && tickets.length > 0 && (
               <>
                 <Divider />
                 <Stack
@@ -233,10 +285,10 @@ export function TicketReviewList({
                     <Button
                       variant="contained"
                       startIcon={<CheckCircleOutlineIcon />}
-                      disabled={isCreating || includedTickets.length === 0}
-                      onClick={() => onApproveAll(includedTickets)}
+                      disabled={isCreating || pendingTickets.length === 0}
+                      onClick={() => onApproveAll(pendingTickets)}
                     >
-                      {approveButtonLabel(isCreating, includedTickets.length)}
+                      {approveButtonLabel(isCreating, pendingTickets.length, hasCreatedTickets)}
                     </Button>
                   </Stack>
                 </Stack>

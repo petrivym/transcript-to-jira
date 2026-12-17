@@ -1,5 +1,10 @@
 import { useCallback, useEffect, useState } from 'react'
-import type { DraftTicket, TranscriptParserUsage } from '../../../shared/ticket.types'
+import type {
+  CreatedJiraTicket,
+  DraftTicket,
+  TicketCreationFailure,
+  TranscriptParserUsage,
+} from '../../../shared/ticket.types'
 import {
   TranscriptRequestError,
   createJiraTicketsRequest,
@@ -9,8 +14,16 @@ import {
 import {
   ParseCostOutcome,
   type ParseCostRecord,
+  type SavedTicketReview,
   type WorkflowPhase,
+  type WorkflowStepIndex,
+  isWorkflowStepIndex,
 } from '../types/workflow.types'
+import {
+  furthestReachableStep,
+  liveStepIndexForPhase,
+  resolveDisplayedStep,
+} from '../utils/workflowNavigation'
 
 const MAX_CLIENT_FILE_BYTES = 10 * 1024 * 1024 // 10 MB
 const ALLOWED_EXTENSIONS = ['.txt'] as const
@@ -50,6 +63,10 @@ export function useTranscriptWorkflow() {
   const [attachedFile, setAttachedFile] = useState<File | null>(null)
   const [fileError, setFileError] = useState<string | null>(null)
   const [phase, setPhase] = useState<WorkflowPhase>({ status: 'idle' })
+  const [savedReview, setSavedReview] = useState<SavedTicketReview | null>(null)
+  const [rejectedTicketIds, setRejectedTicketIds] = useState<ReadonlySet<string>>(() => new Set())
+  const [createdInJira, setCreatedInJira] = useState<readonly CreatedJiraTicket[]>([])
+  const [viewedStep, setViewedStep] = useState<WorkflowStepIndex | null>(null)
   const [parseCosts, setParseCosts] = useState<readonly ParseCostRecord[]>([])
   const [pricingEnabled, setPricingEnabled] = useState<boolean | null>(null)
 
@@ -72,16 +89,14 @@ export function useTranscriptWorkflow() {
     transcriptText.trim().length > 0 || (attachedFile !== null && !fileError)
   const canParse = hasInput && !isBusy
 
-  const activeStepIndex =
-    phase.status === 'idle' ||
-    phase.status === 'parsing' ||
-    (phase.status === 'error' && phase.stage === 'parse')
-      ? 0
-      : phase.status === 'review' ||
-          phase.status === 'creating' ||
-          (phase.status === 'error' && phase.stage === 'create')
-        ? 1
-        : 2
+  const liveStepIndex = liveStepIndexForPhase(phase)
+  const createdDraftIds = new Set(createdInJira.map((ticket) => ticket.draftId))
+  const furthestStep = furthestReachableStep(
+    phase,
+    savedReview !== null,
+    createdInJira.length > 0,
+  )
+  const displayedStep = resolveDisplayedStep(viewedStep, liveStepIndex, furthestStep)
 
   const handleTranscriptChange = useCallback((nextText: string) => {
     setTranscriptText(nextText)
@@ -144,6 +159,7 @@ export function useTranscriptWorkflow() {
       return
     }
 
+    setViewedStep(null)
     setPhase({ status: 'parsing' })
     try {
       const response = await parseTranscriptRequest({
@@ -161,6 +177,14 @@ export function useTranscriptWorkflow() {
       } else {
         setParseCosts([])
       }
+      setRejectedTicketIds(new Set())
+      setCreatedInJira([])
+      setSavedReview({
+        tickets: response.tickets,
+        sourceFileName: response.sourceFileName,
+        extractedCharacters: response.extractedCharacters,
+      })
+      setViewedStep(null)
       setPhase({
         status: 'review',
         tickets: response.tickets,
@@ -198,21 +222,31 @@ export function useTranscriptWorkflow() {
             ? phase.previousTickets
             : undefined)
 
-      if (!targetTickets || targetTickets.length === 0) {
+      const pendingTickets = targetTickets?.filter(
+        (ticket) => !createdInJira.some((created) => created.draftId === ticket.id),
+      )
+
+      if (!pendingTickets || pendingTickets.length === 0) {
         return
       }
 
+      const priorCreated = createdInJira
+      const priorFailed = phase.status === 'completed' ? phase.failed : []
+      setViewedStep(null)
       setPhase({
         status: 'creating',
-        tickets: targetTickets,
+        tickets: pendingTickets,
       })
 
       try {
-        const result = await createJiraTicketsRequest(targetTickets)
+        const result = await createJiraTicketsRequest(pendingTickets)
+        const mergedCreated = mergeCreatedTickets(priorCreated, result.created)
+        const mergedIds = new Set(mergedCreated.map((ticket) => ticket.draftId))
+        setCreatedInJira(mergedCreated)
         setPhase({
           status: 'completed',
-          created: result.created,
-          failed: result.failed,
+          created: mergedCreated,
+          failed: mergeCreationFailures(priorFailed, result.failed, mergedIds),
         })
       } catch (error: unknown) {
         const message =
@@ -223,14 +257,19 @@ export function useTranscriptWorkflow() {
           status: 'error',
           stage: 'create',
           message,
-          previousTickets: targetTickets,
+          previousTickets: pendingTickets,
         })
       }
     },
-    [phase],
+    [createdInJira, phase],
   )
 
   const updateReviewedTicket = useCallback((updatedTicket: DraftTicket) => {
+    setSavedReview((current) =>
+      current
+        ? { ...current, tickets: replaceDraftTicket(current.tickets, updatedTicket) }
+        : current,
+    )
     setPhase((current) => {
       if (current.status === 'review') {
         return {
@@ -250,7 +289,48 @@ export function useTranscriptWorkflow() {
     })
   }, [])
 
+  const rejectReviewedTicket = useCallback((ticketId: string) => {
+    setRejectedTicketIds((current) => {
+      if (current.has(ticketId)) {
+        return current
+      }
+      const next = new Set(current)
+      next.add(ticketId)
+      return next
+    })
+  }, [])
+
+  const restoreReviewedTicket = useCallback((ticketId: string) => {
+    setRejectedTicketIds((current) => {
+      if (!current.has(ticketId)) {
+        return current
+      }
+      const next = new Set(current)
+      next.delete(ticketId)
+      return next
+    })
+  }, [])
+
+  const selectStep = useCallback(
+    (stepIndex: number): boolean => {
+      if (isBusy || !isWorkflowStepIndex(stepIndex) || stepIndex > furthestStep) {
+        return false
+      }
+
+      const nextViewed = stepIndex === liveStepIndex ? null : stepIndex
+      const nextDisplayed = resolveDisplayedStep(nextViewed, liveStepIndex, furthestStep)
+      if (nextDisplayed === displayedStep) {
+        return false
+      }
+
+      setViewedStep(nextViewed)
+      return true
+    },
+    [displayedStep, furthestStep, isBusy, liveStepIndex],
+  )
+
   const rejectAndEditTranscript = useCallback(() => {
+    setViewedStep(null)
     setPhase({ status: 'idle' })
   }, [])
 
@@ -258,6 +338,10 @@ export function useTranscriptWorkflow() {
     setTranscriptText('')
     setAttachedFile(null)
     setFileError(null)
+    setSavedReview(null)
+    setRejectedTicketIds(new Set())
+    setCreatedInJira([])
+    setViewedStep(null)
     setPhase({ status: 'idle' })
   }, [])
 
@@ -268,7 +352,13 @@ export function useTranscriptWorkflow() {
     phase,
     parseCosts,
     pricingEnabled,
-    activeStepIndex,
+    savedReview,
+    rejectedTicketIds,
+    createdInJira,
+    createdDraftIds,
+    liveStepIndex,
+    furthestStep,
+    displayedStep,
     canParse,
     isBusy,
     handleTranscriptChange,
@@ -279,9 +369,37 @@ export function useTranscriptWorkflow() {
     approveAndCreateTickets,
     updateReviewedTicket,
     rejectAndEditTranscript,
+    rejectReviewedTicket,
+    restoreReviewedTicket,
+    selectStep,
     discardAndReset,
     clearParseCosts,
   }
+}
+
+function mergeCreatedTickets(
+  current: readonly CreatedJiraTicket[],
+  next: readonly CreatedJiraTicket[],
+): readonly CreatedJiraTicket[] {
+  const byDraftId = new Map(current.map((ticket) => [ticket.draftId, ticket]))
+  for (const ticket of next) {
+    byDraftId.set(ticket.draftId, ticket)
+  }
+  return [...byDraftId.values()]
+}
+
+function mergeCreationFailures(
+  current: readonly TicketCreationFailure[],
+  next: readonly TicketCreationFailure[],
+  createdIds: ReadonlySet<string>,
+): readonly TicketCreationFailure[] {
+  const byDraftId = new Map<string, TicketCreationFailure>()
+  for (const failure of [...current, ...next]) {
+    if (!createdIds.has(failure.draftId)) {
+      byDraftId.set(failure.draftId, failure)
+    }
+  }
+  return [...byDraftId.values()]
 }
 
 function replaceDraftTicket(

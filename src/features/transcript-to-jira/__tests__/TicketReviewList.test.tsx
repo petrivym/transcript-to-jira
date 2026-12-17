@@ -251,4 +251,67 @@ describe('TicketReviewList component', () => {
     expect(screen.getByRole('button', { name: /Approve & Create in Jira/i })).toBeDisabled()
     expect(onApproveAll).toHaveBeenCalledOnce()
   })
+
+  it('hides edit and create actions when the submitted list is read-only', () => {
+    render(
+      <EleksUIThemeProvider>
+        <TicketReviewList
+          tickets={sampleTickets}
+          isCreating={false}
+          readOnly
+          onApproveAll={vi.fn()}
+          onRejectAndEdit={vi.fn()}
+          onDiscardAll={vi.fn()}
+          onUpdateTicket={vi.fn()}
+        />
+      </EleksUIThemeProvider>,
+    )
+
+    expect(screen.getByText(/Implement OAuth2 login session refresh handler/i)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Edit /i })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Approve & Create/i })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Reject & Edit Transcript/i })).not.toBeInTheDocument()
+  })
+
+  it('shows a rejected ticket beside one already created in Jira and creates only the restored ticket', async () => {
+    const user = userEvent.setup({
+      delay: null,
+      pointerEventsCheck: PointerEventsCheckLevel.Never,
+    })
+    const onApproveAll = vi.fn()
+    const onRestoreTicket = vi.fn()
+
+    render(
+      <EleksUIThemeProvider>
+        <TicketReviewList
+          tickets={sampleTickets.concat(layoutTicket)}
+          isCreating={false}
+          rejectedTicketIds={new Set([layoutTicket.id])}
+          createdDraftIds={new Set([oauthTicket.id])}
+          createdTicketKeys={new Map([[oauthTicket.id, 'KAN-101']])}
+          onRejectTicket={vi.fn()}
+          onRestoreTicket={onRestoreTicket}
+          onApproveAll={onApproveAll}
+          onRejectAndEdit={vi.fn()}
+          onDiscardAll={vi.fn()}
+          onUpdateTicket={vi.fn()}
+        />
+      </EleksUIThemeProvider>,
+    )
+
+    expect(screen.getByText('In Jira · KAN-101')).toBeInTheDocument()
+    expect(screen.getByText('This ticket is already in Jira.')).toBeInTheDocument()
+    expect(screen.getByText('Rejected')).toBeInTheDocument()
+    expect(
+      screen.queryByRole('button', { name: /Reject Implement OAuth2/i }),
+    ).not.toBeInTheDocument()
+    expect(screen.getByRole('alert')).toHaveTextContent(/Rejected tickets were not created/i)
+
+    await user.click(
+      screen.getByRole('button', { name: /Restore Fix mobile layout overflow/i }),
+    )
+    expect(onRestoreTicket).toHaveBeenCalledWith(layoutTicket.id)
+    expect(screen.getByRole('button', { name: 'Create restored tickets in Jira' })).toBeDisabled()
+    expect(onApproveAll).not.toHaveBeenCalled()
+  })
 })

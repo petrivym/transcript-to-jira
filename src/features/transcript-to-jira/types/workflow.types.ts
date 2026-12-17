@@ -28,6 +28,29 @@ export const WORKFLOW_STEPS = [
 
 export type WorkflowStepLabel = (typeof WORKFLOW_STEPS)[number]
 
+export const WorkflowStepIndex = {
+  Input: 0,
+  Review: 1,
+  Created: 2,
+} as const
+
+export type WorkflowStepIndex = (typeof WorkflowStepIndex)[keyof typeof WorkflowStepIndex]
+
+export function isWorkflowStepIndex(value: number): value is WorkflowStepIndex {
+  return (
+    value === WorkflowStepIndex.Input ||
+    value === WorkflowStepIndex.Review ||
+    value === WorkflowStepIndex.Created
+  )
+}
+
+/** Ticket draft kept so a finished step can be reopened without parsing again. */
+export interface SavedTicketReview {
+  readonly tickets: readonly DraftTicket[]
+  readonly sourceFileName?: string
+  readonly extractedCharacters?: number
+}
+
 export type WorkflowPhase =
   | { readonly status: 'idle' }
   | { readonly status: 'parsing' }

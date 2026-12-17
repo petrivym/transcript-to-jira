@@ -1,6 +1,8 @@
 import {
   Step as MuiStep,
   type StepProps as MuiStepProps,
+  StepButton as MuiStepButton,
+  type StepButtonProps as MuiStepButtonProps,
   StepLabel as MuiStepLabel,
   type StepLabelProps as MuiStepLabelProps
 } from '@mui/material';
@@ -17,4 +19,10 @@ export interface StepLabelProps extends MuiStepLabelProps { }
 
 export const StepLabel = ({ ...props }: StepLabelProps) => {
   return <MuiStepLabel {...props} />;
+};
+
+export interface StepButtonProps extends MuiStepButtonProps { }
+
+export const StepButton = ({ ...props }: StepButtonProps) => {
+  return <MuiStepButton {...props} />;
 };
