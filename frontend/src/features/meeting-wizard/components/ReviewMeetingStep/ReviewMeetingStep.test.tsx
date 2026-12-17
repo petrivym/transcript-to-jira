@@ -613,9 +613,12 @@ describe('ReviewMeetingStep', () => {
     expect(
       screen.getByDisplayValue('Investigate retries edited'),
     ).toBeDisabled();
+    // Detached from its only action, the decision becomes meeting-level.
     expect(
-      screen.queryByDisplayValue('Keep lastReadAt edited'),
-    ).not.toBeInTheDocument();
+      within(
+        document.getElementById('review-section-meeting-level') as HTMLElement,
+      ).getByDisplayValue('Keep lastReadAt edited'),
+    ).toBeInTheDocument();
 
     await user.click(
       screen.getByRole('button', {

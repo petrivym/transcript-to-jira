@@ -32,10 +32,11 @@ export const DueDatePicker = ({
   onBlur,
 }: DueDatePickerProps) => {
   const parsed = value ? dayjs(value, DATE_FORMAT) : null;
-  const hint =
-    !value && transcriptText?.trim()
-      ? `Transcript said "${transcriptText.trim()}". Pick the exact date.`
-      : undefined;
+  const hint = transcriptText?.trim()
+    ? value
+      ? `Transcript said "${transcriptText.trim()}". Change the date if needed.`
+      : `Transcript said "${transcriptText.trim()}". Pick the exact date.`
+    : undefined;
 
   return (
     <LocalizationProvider dateAdapter={AdapterDayjs}>

@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   createJiraIssues,
+  fetchJiraAssignableUsers,
   fetchJiraBoardProjects,
   fetchJiraBoards,
   fetchJiraProjectIssueTypes,
@@ -28,6 +29,7 @@ vi.mock('../../../../shared/services', async (importOriginal) => {
     fetchJiraBoards: vi.fn(),
     fetchJiraBoardProjects: vi.fn(),
     fetchJiraProjectIssueTypes: vi.fn(),
+    fetchJiraAssignableUsers: vi.fn(),
     createJiraIssues: vi.fn(),
   };
 });
@@ -36,6 +38,7 @@ const mockedTestJiraConnection = vi.mocked(testJiraConnection);
 const mockedFetchJiraBoards = vi.mocked(fetchJiraBoards);
 const mockedFetchJiraBoardProjects = vi.mocked(fetchJiraBoardProjects);
 const mockedFetchJiraProjectIssueTypes = vi.mocked(fetchJiraProjectIssueTypes);
+const mockedFetchJiraAssignableUsers = vi.mocked(fetchJiraAssignableUsers);
 const mockedCreateJiraIssues = vi.mocked(createJiraIssues);
 
 const TJT_PROJECT: JiraProject = {
@@ -72,10 +75,14 @@ const createAction = (
   id,
   summary: `Action ${id}`,
   description: `Description for ${id}`,
+  assignee: null,
+  assigneeCandidates: [],
   ownerName: null,
   dueDateText: null,
+  dueDate: null,
   priority: null,
   status: 'confirmed',
+  jiraIssueType: 'Task',
   missingInformation: [],
   acceptanceCriteria: [],
   evidenceQuote: 'Quote',
@@ -103,6 +110,7 @@ describe('ExportResultsStep', () => {
       if (boardId === '20') return [TJT_PROJECT, SCRUM_PROJECT];
       return [];
     });
+    mockedFetchJiraAssignableUsers.mockResolvedValue([]);
     mockedFetchJiraProjectIssueTypes.mockImplementation(async (projectKey) => {
       if (projectKey === 'TJT') return TJT_ISSUE_TYPES;
       if (projectKey === 'SCRUM') return SCRUM_ISSUE_TYPES;
@@ -260,7 +268,9 @@ describe('ExportResultsStep', () => {
     await waitFor(() => {
       expect(issueTypeSelect).not.toHaveAttribute('aria-disabled', 'true');
       expect(
-        screen.getByText('Select an issue type for Task #1.'),
+        screen.getByText(
+          '"Task" is not available in this project. Select an available issue type.',
+        ),
       ).toBeInTheDocument();
     });
 

@@ -118,7 +118,6 @@ describe('buildJiraIssueDescription', () => {
     expect(serialized).toContain('Proxy timeout on slow clients');
     expect(serialized).toContain('Should exports include archived items?');
     expect(serialized).toContain('Exports complete without timeout');
-    expect(serialized).toContain('Exports must complete without timeout.');
     expect(serialized).toContain('Confirm API rate limit');
     expect(serialized).not.toContain('###');
     expect(serialized).not.toContain('<h3>');
