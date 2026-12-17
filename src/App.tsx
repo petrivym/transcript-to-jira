@@ -11,6 +11,7 @@ import {
   TicketReviewSkeleton,
   TranscriptInputPanel,
   useTranscriptWorkflow,
+  WorkflowActionsProvider,
   WorkflowStepNotice,
   WorkflowStepper,
 } from './features/transcript-to-jira'
@@ -244,37 +245,39 @@ function App() {
   const stepBody = displayedStep === liveStepIndex ? renderPhaseContent() : renderVisitedStep()
 
   return (
-    <Stack sx={{ minHeight: '100dvh', bgcolor: 'background.default', color: 'text.primary' }}>
+    <Stack sx={{ height: '100dvh', overflow: 'hidden', bgcolor: 'background.default', color: 'text.primary' }}>
       <AppHeader />
 
-      <Container
-        component="main"
-        maxWidth="md"
-        sx={(theme) => ({
-          flexGrow: 1,
-          py: 3,
-          [theme.breakpoints.up('sm')]: { py: 5 },
-        })}
-      >
-        <Stack spacing={3}>
-          <WorkflowStepper
-            activeStep={displayedStep}
-            furthestStep={furthestStep}
-            navigationLocked={isBusy}
-            onSelectStep={handleSelectStep}
-          />
-          {pricingEnabled === true && (
-            <ParserCostPanel records={parseCosts} onClear={clearParseCosts} />
-          )}
-          <Box
-            ref={stepContentRef}
-            tabIndex={-1}
-            sx={{ outline: 'none' }}
-          >
-            {stepBody}
-          </Box>
-        </Stack>
-      </Container>
+      <WorkflowActionsProvider>
+        <Container
+          component="main"
+          maxWidth="md"
+          sx={(theme) => ({
+            flexGrow: 1,
+            py: 3,
+            [theme.breakpoints.up('sm')]: { py: 5 },
+          })}
+        >
+          <Stack spacing={3}>
+            <WorkflowStepper
+              activeStep={displayedStep}
+              furthestStep={furthestStep}
+              navigationLocked={isBusy}
+              onSelectStep={handleSelectStep}
+            />
+            {pricingEnabled === true && (
+              <ParserCostPanel records={parseCosts} onClear={clearParseCosts} />
+            )}
+            <Box
+              ref={stepContentRef}
+              tabIndex={-1}
+              sx={{ outline: 'none' }}
+            >
+              {stepBody}
+            </Box>
+          </Stack>
+        </Container>
+      </WorkflowActionsProvider>
 
       <ReparseConfirmDialog
         open={reparseConfirmOpen}

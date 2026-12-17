@@ -7,7 +7,6 @@ import {
   Button,
   Card,
   CardContent,
-  Divider,
   Heading,
   NoResultState,
   Skeleton,
@@ -17,6 +16,7 @@ import {
 import type { DraftTicket } from '../../../shared/ticket.types'
 import { useTicketReviewDecisions } from '../hooks/useTicketReviewDecisions'
 import { EditTicketDialog } from './EditTicketDialog'
+import { StickyActionBar } from './StickyActionBar'
 import { TicketReviewCard } from './TicketReviewCard'
 
 export interface TicketReviewSkeletonProps {
@@ -239,8 +239,7 @@ export function TicketReviewList({
             )}
 
             {!readOnly && tickets.length > 0 && (
-              <>
-                <Divider />
+              <StickyActionBar>
                 <Stack
                   spacing={2}
                   useFlexGap
@@ -292,7 +291,7 @@ export function TicketReviewList({
                     </Button>
                   </Stack>
                 </Stack>
-              </>
+              </StickyActionBar>
             )}
           </Stack>
         </CardContent>

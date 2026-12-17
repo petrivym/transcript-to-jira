@@ -6,7 +6,6 @@ import {
   Card,
   CardContent,
   Chip,
-  Divider,
   Heading,
   Link,
   Stack,
@@ -16,6 +15,7 @@ import type {
   CreatedJiraTicket,
   TicketCreationFailure,
 } from '../../../shared/ticket.types'
+import { StickyActionBar } from './StickyActionBar'
 
 export interface CreatedTicketsSummaryProps {
   readonly created: readonly CreatedJiraTicket[]
@@ -94,17 +94,17 @@ export function CreatedTicketsSummary({
             ))}
           </Stack>
 
-          <Divider />
-
-          <Stack direction="row" sx={{ justifyContent: 'flex-end' }}>
-            <Button
-              variant="contained"
-              startIcon={<AddCircleOutlineIcon />}
-              onClick={onReset}
-            >
-              Parse Another Transcript
-            </Button>
-          </Stack>
+          <StickyActionBar>
+            <Stack direction="row" sx={{ justifyContent: 'flex-end' }}>
+              <Button
+                variant="contained"
+                startIcon={<AddCircleOutlineIcon />}
+                onClick={onReset}
+              >
+                Parse Another Transcript
+              </Button>
+            </Stack>
+          </StickyActionBar>
         </Stack>
       </CardContent>
     </Card>

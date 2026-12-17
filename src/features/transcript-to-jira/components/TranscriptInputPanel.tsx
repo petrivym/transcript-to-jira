@@ -15,6 +15,7 @@ import {
 } from '@eleks-ui/components'
 import type { FileUploadItemData } from '@eleks-ui/components'
 import { formatFileSize, transcriptFileAccept } from '../hooks/useTranscriptWorkflow'
+import { StickyActionBar } from './StickyActionBar'
 
 export interface TranscriptInputPanelProps {
   readonly transcriptText: string
@@ -122,58 +123,61 @@ export function TranscriptInputPanel({
             />
           </Stack>
 
-          <Divider />
-
           {isParsing && (
-            <Stack
-              direction="row"
-              spacing={1.5}
-              alignItems="center"
-              role="status"
-              aria-live="polite"
-            >
-              <CircularProgress size={22} aria-label="Analyzing transcript" />
-              <Typography variant="body2" color="text.secondary">
-                Analyzing your transcript and drafting Jira tickets.
-              </Typography>
-            </Stack>
+            <>
+              <Divider />
+              <Stack
+                direction="row"
+                spacing={1.5}
+                alignItems="center"
+                role="status"
+                aria-live="polite"
+              >
+                <CircularProgress size={22} aria-label="Analyzing transcript" />
+                <Typography variant="body2" color="text.secondary">
+                  Analyzing your transcript and drafting Jira tickets.
+                </Typography>
+              </Stack>
+            </>
           )}
 
-          <Stack
-            spacing={2}
-            useFlexGap
-            sx={(theme) => ({
-              flexDirection: 'column-reverse',
-              [theme.breakpoints.up('sm')]: {
-                flexDirection: 'row',
-                justifyContent: 'flex-end',
-              },
-            })}
-          >
-            <Button
-              variant="outlined"
-              color="inherit"
-              startIcon={<DeleteOutlineIcon />}
-              disabled={!hasContentToClear || isParsing}
-              onClick={onClearAll}
+          <StickyActionBar>
+            <Stack
+              spacing={2}
+              useFlexGap
+              sx={(theme) => ({
+                flexDirection: 'column-reverse',
+                [theme.breakpoints.up('sm')]: {
+                  flexDirection: 'row',
+                  justifyContent: 'flex-end',
+                },
+              })}
             >
-              Clear input
-            </Button>
-            <Button
-              variant="contained"
-              startIcon={
-                isParsing ? (
-                  <CircularProgress size={18} color="inherit" aria-hidden />
-                ) : (
-                  <AutoAwesomeOutlinedIcon />
-                )
-              }
-              disabled={!canParse}
-              onClick={onParse}
-            >
-              {isParsing ? 'Analyzing transcript...' : 'Parse transcript to tickets'}
-            </Button>
-          </Stack>
+              <Button
+                variant="outlined"
+                color="inherit"
+                startIcon={<DeleteOutlineIcon />}
+                disabled={!hasContentToClear || isParsing}
+                onClick={onClearAll}
+              >
+                Clear input
+              </Button>
+              <Button
+                variant="contained"
+                startIcon={
+                  isParsing ? (
+                    <CircularProgress size={18} color="inherit" aria-hidden />
+                  ) : (
+                    <AutoAwesomeOutlinedIcon />
+                  )
+                }
+                disabled={!canParse}
+                onClick={onParse}
+              >
+                {isParsing ? 'Analyzing transcript...' : 'Parse transcript to tickets'}
+              </Button>
+            </Stack>
+          </StickyActionBar>
         </Stack>
       </CardContent>
     </Card>
