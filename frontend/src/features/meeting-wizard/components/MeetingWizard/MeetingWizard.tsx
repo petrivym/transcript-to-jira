@@ -307,6 +307,24 @@ export const MeetingWizard = () => {
             onJiraConfigChange={setJiraConfig}
             issueTypeByActionId={issueTypeByActionId}
             onIssueTypeByActionIdChange={setIssueTypeByActionId}
+            onActionAssigneesChange={(updates) =>
+              setMeetingDraft((current) =>
+                current
+                  ? {
+                      ...current,
+                      actions: current.actions.map((action) =>
+                        Object.prototype.hasOwnProperty.call(updates, action.id)
+                          ? {
+                              ...action,
+                              assignee: updates[action.id],
+                              assigneeCandidates: [],
+                            }
+                          : action,
+                      ),
+                    }
+                  : current,
+              )
+            }
             onBack={handleBack}
           />
         )}

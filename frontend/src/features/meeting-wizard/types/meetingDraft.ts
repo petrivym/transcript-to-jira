@@ -1,6 +1,7 @@
 import type {
   ActionStatus,
   AnalysisValidation,
+  AssigneeCandidate,
   JiraIssueTypeName,
   MeetingAcceptanceCriterion,
   MeetingDecision,
@@ -12,6 +13,7 @@ import type {
 export type {
   ActionStatus,
   AnalysisValidation,
+  AssigneeCandidate,
   JiraIssueTypeName,
   TicketPriority,
 };
@@ -25,6 +27,10 @@ export interface ReviewableAcceptanceCriterion
 
 export interface EditableActionDraft {
   id: string;
+  /** Selected Jira user (Owner). null = Unassigned. Shared by Steps 2 and 3. */
+  assignee: AssigneeCandidate | null;
+  /** Several Jira users matched the transcript owner: the user must confirm one. */
+  assigneeCandidates: AssigneeCandidate[];
   summary: string;
   description: string;
   ownerName: string | null;

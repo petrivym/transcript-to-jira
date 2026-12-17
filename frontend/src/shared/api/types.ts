@@ -14,8 +14,22 @@ export interface MeetingAcceptanceCriterion {
   evidence: EvidenceQuote;
 }
 
+export interface AssigneeCandidate {
+  accountId: string;
+  displayName: string;
+}
+
+export interface AssigneeMatch {
+  status: 'matched' | 'ambiguous' | 'none';
+  accountId: string | null;
+  candidates: AssigneeCandidate[];
+  /** Owner name the backend matched against Jira users. */
+  ownerName: string | null;
+}
+
 export interface MeetingAction {
   id: string;
+  assigneeMatch?: AssigneeMatch;
   summary: string;
   description: string;
   ownerName: string | null;

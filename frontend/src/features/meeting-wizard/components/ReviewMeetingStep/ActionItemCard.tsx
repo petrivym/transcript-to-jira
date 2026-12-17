@@ -17,16 +17,22 @@ import {
   getActionStatusHelpText,
 } from '../../helpers/formatActionStatus';
 import type {
+  AssigneeCandidate,
   EditableActionDraft,
   ReviewableAcceptanceCriterion,
   TicketPriority,
 } from '../../types/meetingDraft';
+import { AssigneeSelect } from '../AssigneeSelect/AssigneeSelect';
 import { IssueTypeBadge } from '../IssueTypeBadge/IssueTypeBadge';
 import { AcceptanceCriteriaCard } from './AcceptanceCriteriaCard';
 import { EvidenceBlock } from './EvidenceBlock';
 
 interface ActionItemCardProps {
   action: EditableActionDraft;
+  /** Active Jira users offered in the Owner dropdown. */
+  jiraUsers?: AssigneeCandidate[];
+  jiraUsersLoading?: boolean;
+  jiraUsersError?: string | null;
   summaryError?: string;
   descriptionError?: string;
   onChange: (action: EditableActionDraft) => void;
@@ -44,6 +50,9 @@ const HIGHLIGHT_HELPER_TEXT =
 
 export const ActionItemCard = ({
   action,
+  jiraUsers = [],
+  jiraUsersLoading = false,
+  jiraUsersError = null,
   summaryError,
   descriptionError,
   onChange,
@@ -205,24 +214,28 @@ export const ActionItemCard = ({
           helperText={!readOnly ? descriptionError : undefined}
         />
 
-        <TextField
+        <AssigneeSelect
           id={`action-${action.id}-ownerName`}
-          label="Owner"
-          fullWidth
-          value={action.ownerName ?? ''}
-          placeholder="Unassigned"
-          disabled={readOnly}
-          {...getHighlightProps('ownerName')}
-          helperText={
+          value={action.assignee}
+          users={jiraUsers}
+          candidates={action.assigneeCandidates}
+          disabled={readOnly || (jiraUsersLoading && jiraUsers.length === 0)}
+          warning={
             highlightedTarget === 'ownerName' ? HIGHLIGHT_HELPER_TEXT : undefined
           }
-          onChange={(event) => {
-            const value = event.target.value;
-            onChange({
-              ...action,
-              ownerName: value.trim().length === 0 ? null : value,
-            });
-          }}
+          helperText={
+            jiraUsersError
+              ? `Jira users could not be loaded: ${jiraUsersError}`
+              : !action.assignee && action.ownerName
+                ? `Transcript owner "${action.ownerName}" is not assigned to a Jira user.`
+                : undefined
+          }
+          ariaLabel={`Owner for ${action.summary || action.id}`}
+          onBlur={highlightedTarget === 'ownerName' ? onHighlightClear : undefined}
+          onChange={(assignee) =>
+            // Any explicit choice (including Unassigned) confirms the owner.
+            onChange({ ...action, assignee, assigneeCandidates: [] })
+          }
         />
 
         <TextField

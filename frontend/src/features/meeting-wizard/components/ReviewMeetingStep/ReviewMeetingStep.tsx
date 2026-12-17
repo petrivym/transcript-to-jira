@@ -21,6 +21,7 @@ import {
   parseValidationWarning,
   type ActionHighlightTarget,
 } from '../../helpers/parseValidationWarning';
+import { useJiraUsers } from '../../hooks/useJiraUsers';
 import type {
   AnalysisValidation,
   EditableActionDraft,
@@ -88,6 +89,7 @@ export const ReviewMeetingStep = ({
   modelInfo,
   onChange,
 }: ReviewMeetingStepProps) => {
+  const jiraUsers = useJiraUsers();
   const [meetingLevelExpanded, setMeetingLevelExpanded] = useState(true);
   const [highlight, setHighlight] = useState<{
     actionId: string;
@@ -442,6 +444,9 @@ export const ReviewMeetingStep = ({
           <ActionItemCard
             key={action.id}
             action={action}
+            jiraUsers={jiraUsers.users}
+            jiraUsersLoading={jiraUsers.isLoading}
+            jiraUsersError={jiraUsers.error}
             summaryError={fieldErrors[action.id]?.summary}
             descriptionError={fieldErrors[action.id]?.description}
             highlightedTarget={

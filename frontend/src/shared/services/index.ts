@@ -1,9 +1,11 @@
 export {
   createJiraIssues,
+  fetchJiraAssignableUsers,
   fetchJiraBoardProjects,
   fetchJiraBoards,
   fetchJiraProjectIssueTypes,
   fetchJiraProjects,
+  fetchJiraUsers,
   testJiraConnection,
   type CreateJiraIssueItemInput,
   type CreateJiraIssuesRequest,
@@ -16,6 +18,7 @@ export {
   type JiraIssueCreationItemResult,
   type JiraIssueType,
   type JiraProject,
+  type JiraUser,
 } from './jira.service';
 export {
   analyzeTranscriptFile,

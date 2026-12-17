@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   Alert,
   Box,
@@ -20,7 +20,7 @@ import CheckCircleOutlineIcon from '@mui/icons-material/CheckCircleOutline';
 import ErrorOutlineIcon from '@mui/icons-material/ErrorOutline';
 import HighlightOffIcon from '@mui/icons-material/HighlightOff';
 import OpenInNewIcon from '@mui/icons-material/OpenInNew';
-import { ApiError } from '../../../../shared/api';
+import { ApiError, type AssigneeCandidate } from '../../../../shared/api';
 import {
   createJiraIssues,
   type JiraConfiguration,
@@ -42,11 +42,13 @@ import {
   type SelectableIssueTypeName,
 } from '../../helpers/validateJiraCreationReadiness';
 import { useJiraConfigurationData } from '../../hooks/useJiraConfigurationData';
+import { useJiraAssignableUsers } from '../../hooks/useJiraUsers';
 import type {
   ActiveMeetingDraft,
   AnalysisValidation,
   EditableActionDraft,
 } from '../../types/meetingDraft';
+import { AssigneeSelect } from '../AssigneeSelect/AssigneeSelect';
 import { IssueTypeBadge, IssueTypeIcon } from '../IssueTypeBadge/IssueTypeBadge';
 import { AdfDescriptionPreview } from './AdfDescriptionPreview';
 
@@ -63,6 +65,10 @@ interface ExportResultsStepProps {
   onJiraConfigChange?: (nextConfig: JiraConfiguration) => void;
   issueTypeByActionId?: IssueTypeSelectionByActionId;
   onIssueTypeByActionIdChange?: (next: IssueTypeSelectionByActionId) => void;
+  /** Updates the Owner (Jira assignee) of Actions in the shared draft; null = Unassigned. */
+  onActionAssigneesChange?: (
+    updates: Record<string, AssigneeCandidate | null>,
+  ) => void;
   initialConnection?: JiraConnectionStatus;
   /** When set, a Back button is rendered in the same row as Create Jira Issues. */
   onBack?: () => void;
@@ -85,9 +91,13 @@ export const ExportResultsStep = ({
   onJiraConfigChange,
   issueTypeByActionId,
   onIssueTypeByActionIdChange,
+  onActionAssigneesChange,
   initialConnection,
   onBack,
 }: ExportResultsStepProps) => {
+  /** Actions whose assignee was reset because the user is not in the project. */
+  const [unavailableAssigneeByActionId, setUnavailableAssigneeByActionId] =
+    useState<Record<string, string>>({});
   const [internalConfig, setInternalConfig] = useState<JiraConfiguration>(
     EMPTY_JIRA_CONFIGURATION,
   );
@@ -200,6 +210,48 @@ export const ExportResultsStep = ({
       resolveIssueTypeNameForAction(action),
       availableIssueTypes,
     );
+
+  const {
+    users: assignableUsers,
+    isLoading: isLoadingAssignableUsers,
+    loaded: assignableUsersLoaded,
+    error: assignableUsersError,
+    retry: retryAssignableUsers,
+  } = useJiraAssignableUsers(resolvedProject?.key ?? null);
+
+  // Project changed (or users loaded): a selected owner who cannot be assigned in
+  // the destination project becomes Unassigned and is highlighted for re-selection.
+  // Owners who remain assignable keep their selection.
+  useEffect(() => {
+    if (!resolvedProject || !assignableUsersLoaded || !onActionAssigneesChange) {
+      return;
+    }
+    const assignableIds = new Set(assignableUsers.map((user) => user.accountId));
+    const unavailable = draft.actions.filter(
+      (action) => action.assignee && !assignableIds.has(action.assignee.accountId),
+    );
+    if (unavailable.length === 0) {
+      return;
+    }
+
+    setUnavailableAssigneeByActionId((prev) => {
+      const next = { ...prev };
+      unavailable.forEach((action) => {
+        next[action.id] =
+          `${action.assignee?.displayName ?? 'The selected user'} is not available in project ${resolvedProject.key}. Select an appropriate assignee.`;
+      });
+      return next;
+    });
+    onActionAssigneesChange(
+      Object.fromEntries(unavailable.map((action) => [action.id, null])),
+    );
+  }, [
+    assignableUsers,
+    assignableUsersLoaded,
+    draft.actions,
+    onActionAssigneesChange,
+    resolvedProject,
+  ]);
 
   const readiness = validateJiraCreationReadiness({
     isConnected,
@@ -329,6 +381,8 @@ export const ExportResultsStep = ({
   const canCreateIssues =
     readiness.isReady &&
     issueTypesLoaded &&
+    assignableUsersLoaded &&
+    !isLoadingAssignableUsers &&
     totalIssues > 0 &&
     !isCreating &&
     !isLoadingBoards &&
@@ -581,6 +635,19 @@ export const ExportResultsStep = ({
         </Alert>
       )}
 
+      {assignableUsersError && Boolean(resolvedProject) && (
+        <Alert
+          severity="error"
+          action={
+            <Button size="small" color="inherit" onClick={retryAssignableUsers}>
+              Retry
+            </Button>
+          }
+        >
+          {assignableUsersError}
+        </Alert>
+      )}
+
       {!issueTypesError &&
         Boolean(resolvedProject) &&
         issueTypesLoaded &&
@@ -744,6 +811,34 @@ export const ExportResultsStep = ({
                         </TextField>
                       </Stack>
                       <AdfDescriptionPreview document={descriptionAdf} />
+                      <AssigneeSelect
+                        id={`export-action-${issue.id}-assignee`}
+                        value={issue.assignee}
+                        users={assignableUsers}
+                        candidates={issue.assigneeCandidates.filter((user) =>
+                          assignableUsers.some(
+                            (item) => item.accountId === user.accountId,
+                          ),
+                        )}
+                        disabled={
+                          isCreating ||
+                          isLoadingAssignableUsers ||
+                          !assignableUsersLoaded ||
+                          !onActionAssigneesChange
+                        }
+                        warning={unavailableAssigneeByActionId[issue.id]}
+                        ariaLabel={`Owner for ${title}`}
+                        onChange={(assignee) => {
+                          setUnavailableAssigneeByActionId((prev) =>
+                            Object.fromEntries(
+                              Object.entries(prev).filter(
+                                ([actionId]) => actionId !== issue.id,
+                              ),
+                            ),
+                          );
+                          onActionAssigneesChange?.({ [issue.id]: assignee });
+                        }}
+                      />
                     </Stack>
                   );
                 })}
@@ -868,6 +963,11 @@ export const ExportResultsStep = ({
                         )}
                       </Stack>
                     </Stack>
+                    {result.status === 'created' && result.warning && (
+                      <Typography variant="body2" color="warning.main">
+                        {result.warning}
+                      </Typography>
+                    )}
                     {result.status === 'failed' && result.error && (
                       <Typography variant="body2" color="error.main">
                         {result.error}

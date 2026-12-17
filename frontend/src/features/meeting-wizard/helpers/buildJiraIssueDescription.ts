@@ -6,7 +6,6 @@ import type {
   ReviewableOpenQuestion,
   ReviewableRisk,
 } from '../types/meetingDraft';
-import { formatActionStatusLabel } from './formatActionStatus';
 import { formatAiGeneratedJiraSummary } from './formatAiGeneratedJiraSummary';
 
 export interface AdfTextMark {
@@ -72,6 +71,8 @@ export interface BuiltJiraIssuePayload {
   description: AdfDocument;
   /** Priority name (e.g. "High"); the backend resolves the Jira priority id. */
   priority?: string;
+  /** Jira accountId; omitted when Unassigned. */
+  assigneeAccountId?: string;
 }
 
 const createHeading = (text: string): AdfHeadingNode => ({
@@ -258,8 +259,11 @@ export const buildJiraIssueDescription = (
   }
 
   // 3. Meeting details
+  // The Owner is sent as Jira's native Assignee, so the text line is only kept
+  // when the issue is Unassigned (preserving who the transcript named).
+  // Priority is native too; Status is not exported.
   const detailItems: AdfParagraphNode[][] = [];
-  if (action.ownerName?.trim()) {
+  if (!action.assignee && action.ownerName?.trim()) {
     detailItems.push([
       createLabeledParagraph('Owner', action.ownerName.trim()),
     ]);
@@ -267,12 +271,6 @@ export const buildJiraIssueDescription = (
   if (action.dueDateText?.trim()) {
     detailItems.push([
       createLabeledParagraph('Due date', action.dueDateText.trim()),
-    ]);
-  }
-  // Priority is sent as Jira's native field (resolved by the backend), not as text.
-  if (action.status) {
-    detailItems.push([
-      createLabeledParagraph('Status', formatActionStatusLabel(action.status)),
     ]);
   }
 
@@ -348,4 +346,5 @@ export const buildJiraIssuePayload = (
   summary: formatAiGeneratedJiraSummary(action.summary),
   description: buildJiraIssueDescription(action, draft),
   ...(action.priority ? { priority: action.priority } : {}),
+  ...(action.assignee ? { assigneeAccountId: action.assignee.accountId } : {}),
 });

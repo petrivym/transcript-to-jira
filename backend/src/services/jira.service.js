@@ -720,6 +720,117 @@ export const isAdfDocument = (value) =>
       Array.isArray(value.content),
   );
 
+/**
+ * @param {unknown} item
+ * @returns {{ accountId: string, displayName: string } | null}
+ */
+const toJiraUser = (item) => {
+  if (!item || typeof item !== 'object') {
+    return null;
+  }
+  const accountId =
+    typeof item.accountId === 'string' ? item.accountId.trim() : '';
+  const displayName =
+    typeof item.displayName === 'string' ? item.displayName.trim() : '';
+  if (!accountId || !displayName) {
+    return null;
+  }
+  return { accountId, displayName };
+};
+
+/**
+ * Page through a Jira endpoint that returns a bare array of users.
+ *
+ * @param {(startAt: number) => string} buildPath
+ * @param {(item: any) => boolean} isIncluded
+ * @param {object} options
+ * @returns {Promise<Array<{ accountId: string, displayName: string }>>}
+ */
+const fetchJiraUserPages = async (buildPath, isIncluded, options) => {
+  /** @type {Array<{ accountId: string, displayName: string }>} */
+  const users = [];
+  const seen = new Set();
+  let startAt = 0;
+
+  for (let page = 0; page < JIRA_MAX_PAGES; page += 1) {
+    const payload = await fetchJiraJson(buildPath(startAt), options);
+
+    if (!Array.isArray(payload)) {
+      throw createAppError(ERROR_CODES.JIRA_API_ERROR);
+    }
+
+    for (const item of payload) {
+      if (!item || typeof item !== 'object' || !isIncluded(item)) {
+        continue;
+      }
+      const user = toJiraUser(item);
+      if (user && !seen.has(user.accountId)) {
+        seen.add(user.accountId);
+        users.push(user);
+      }
+    }
+
+    startAt += payload.length;
+    if (payload.length === 0) {
+      break;
+    }
+  }
+
+  return users;
+};
+
+/** Human, active Atlassian accounts only (no apps / customers). */
+const isActiveHuman = (item) =>
+  item.active !== false &&
+  (item.accountType === undefined || item.accountType === 'atlassian');
+
+/**
+ * Retrieve all active human Jira users via GET /rest/api/3/users/search.
+ *
+ * @param {{ config?: { baseUrl?: string, email?: string, apiToken?: string } }} [options]
+ * @returns {Promise<{ users: Array<{ accountId: string, displayName: string }> }>}
+ */
+export const getJiraUsers = async (options = {}) => ({
+  users: await fetchJiraUserPages(
+    (startAt) =>
+      `/rest/api/3/users/search?startAt=${startAt}&maxResults=${JIRA_PAGE_SIZE}`,
+    (item) => item.active === true && isActiveHuman(item),
+    options,
+  ),
+});
+
+/**
+ * Retrieve users who can be assigned issues in a project via
+ * GET /rest/api/3/user/assignable/search.
+ *
+ * @param {string} projectKey
+ * @param {{ config?: { baseUrl?: string, email?: string, apiToken?: string } }} [options]
+ * @returns {Promise<{ users: Array<{ accountId: string, displayName: string }> }>}
+ */
+export const getJiraAssignableUsers = async (projectKey, options = {}) => {
+  const normalizedKey =
+    typeof projectKey === 'string' ? projectKey.trim() : '';
+
+  if (!normalizedKey || !PROJECT_KEY_PATTERN.test(normalizedKey)) {
+    throw createAppError(
+      ERROR_CODES.VALIDATION_ERROR,
+      'Invalid Jira project key.',
+    );
+  }
+
+  return {
+    users: await fetchJiraUserPages(
+      (startAt) =>
+        `/rest/api/3/user/assignable/search?project=${encodeURIComponent(normalizedKey)}&startAt=${startAt}&maxResults=${JIRA_PAGE_SIZE}`,
+      isActiveHuman,
+      {
+        ...options,
+        notFoundMessage: `Jira project "${normalizedKey}" was not found.`,
+      },
+    ),
+  };
+};
+
 const PRIORITY_FIELD_ID = 'priority';
 
 /**
@@ -817,6 +928,7 @@ export const getJiraCreatePriorities = async (
  *     summary?: string,
  *     description?: string | { type: 'doc', version: 1, content: unknown[] },
  *     priority?: string,
+ *     assigneeAccountId?: string,
  *   }>,
  * }} input
  * @param {{
@@ -837,6 +949,7 @@ export const getJiraCreatePriorities = async (
  *     key?: string,
  *     url?: string,
  *     error?: string,
+ *     warning?: string,
  *   }>,
  * }>}
  */
@@ -908,6 +1021,61 @@ export const createJiraIssues = async (input, options = {}) => {
     return (
       available.find((item) => item.name.toLowerCase() === wanted)?.id ?? null
     );
+  };
+
+  /** Assignable accountIds per project, fetched at most once. */
+  const assignableCache = new Map();
+  const isAssignableInProject = async (projectKey, accountId) => {
+    if (!assignableCache.has(projectKey)) {
+      assignableCache.set(
+        projectKey,
+        getJiraAssignableUsers(projectKey, options).then(
+          (result) => new Set(result.users.map((user) => user.accountId)),
+          () => null,
+        ),
+      );
+    }
+    const assignable = await assignableCache.get(projectKey);
+    // null = lookup failed: report it instead of creating an unassigned issue.
+    return assignable === null ? null : assignable.has(accountId);
+  };
+
+  const readIssueAssigneeAccountId = async (issueKey) => {
+    try {
+      const payload = await fetchJiraJson(
+        `/rest/api/3/issue/${encodeURIComponent(issueKey)}?fields=assignee`,
+        options,
+      );
+      const assignee =
+        payload && typeof payload === 'object' && 'fields' in payload
+          ? payload.fields?.assignee
+          : null;
+      return assignee && typeof assignee.accountId === 'string'
+        ? assignee.accountId
+        : null;
+    } catch {
+      return undefined;
+    }
+  };
+
+  const forceIssueAssignee = async (issueKey, accountId) => {
+    try {
+      const assignResponse = await jiraFetch(
+        `${baseUrl}/rest/api/3/issue/${encodeURIComponent(issueKey)}/assignee`,
+        {
+          method: 'PUT',
+          headers: {
+            Authorization: authorization,
+            Accept: 'application/json',
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({ accountId }),
+        },
+      );
+      return assignResponse.ok;
+    } catch {
+      return false;
+    }
   };
 
   for (let index = 0; index < input.issues.length; index += 1) {
@@ -984,6 +1152,34 @@ export const createJiraIssues = async (input, options = {}) => {
       if (priorityId) {
         fields.priority = { id: priorityId };
       }
+    }
+
+    // Native Assignee: validate against the destination project first.
+    // Unassigned (no accountId) omits the field entirely.
+    const assigneeAccountId =
+      typeof item.assigneeAccountId === 'string'
+        ? item.assigneeAccountId.trim()
+        : '';
+    if (assigneeAccountId) {
+      const assignable = await isAssignableInProject(
+        projectKey,
+        assigneeAccountId,
+      );
+      if (assignable !== true) {
+        failedCount += 1;
+        results.push({
+          index,
+          ...(clientId ? { clientId } : {}),
+          summary,
+          status: 'failed',
+          error:
+            assignable === false
+              ? `The selected assignee cannot be assigned issues in Jira project ${projectKey}. Choose another user or Unassigned.`
+              : `Unable to verify that the selected assignee can be assigned issues in Jira project ${projectKey}.`,
+        });
+        continue;
+      }
+      fields.assignee = { accountId: assigneeAccountId };
     }
 
     const adfDescription = isAdfDocument(rawDescription)
@@ -1067,6 +1263,20 @@ export const createJiraIssues = async (input, options = {}) => {
       continue;
     }
 
+    // Ensure the created issue is really assigned to the selected user.
+    let warning;
+    if (assigneeAccountId) {
+      let actual = await readIssueAssigneeAccountId(key);
+      if (actual !== assigneeAccountId) {
+        await forceIssueAssignee(key, assigneeAccountId);
+        actual = await readIssueAssigneeAccountId(key);
+      }
+      if (actual !== assigneeAccountId) {
+        warning =
+          'The issue was created, but Jira did not confirm the selected assignee. Check the assignee in Jira.';
+      }
+    }
+
     createdCount += 1;
     results.push({
       index,
@@ -1076,6 +1286,7 @@ export const createJiraIssues = async (input, options = {}) => {
       id,
       key,
       url: `${baseUrl}/browse/${encodeURIComponent(key)}`,
+      ...(warning ? { warning } : {}),
     });
   }
 

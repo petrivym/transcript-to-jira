@@ -1,8 +1,29 @@
-import type { MeetingAnalysis } from '../../../shared/api';
+import type { AssigneeMatch, MeetingAnalysis } from '../../../shared/api';
 import type {
   EditableActionDraft,
   MeetingAnalysisDraft,
 } from '../types/meetingDraft';
+
+/**
+ * One match preselects the user, several keep the candidates for manual
+ * confirmation, none leaves the Action Unassigned (a valid state).
+ */
+const resolveInitialAssignee = (
+  match: AssigneeMatch | undefined,
+): Pick<EditableActionDraft, 'assignee' | 'assigneeCandidates'> => {
+  if (match?.status === 'matched' && match.accountId) {
+    const user = match.candidates.find(
+      (candidate) => candidate.accountId === match.accountId,
+    );
+    if (user) {
+      return { assignee: user, assigneeCandidates: [] };
+    }
+  }
+  if (match?.status === 'ambiguous' && match.candidates.length > 1) {
+    return { assignee: null, assigneeCandidates: [...match.candidates] };
+  }
+  return { assignee: null, assigneeCandidates: [] };
+};
 
 export const createEmptyMeetingAnalysisDraft = (): MeetingAnalysisDraft => ({
   actions: [],
@@ -20,6 +41,7 @@ export const createMeetingAnalysisDraft = (
 
   const actions: EditableActionDraft[] = analysis.actions.map((action) => ({
     id: action.id,
+    ...resolveInitialAssignee(action.assigneeMatch),
     summary: action.summary,
     description: action.description,
     ownerName: action.ownerName,
