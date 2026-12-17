@@ -307,6 +307,18 @@ export const MeetingWizard = () => {
             onJiraConfigChange={setJiraConfig}
             issueTypeByActionId={issueTypeByActionId}
             onIssueTypeByActionIdChange={setIssueTypeByActionId}
+            onActionDueDateChange={(actionId, dueDate) =>
+              setMeetingDraft((current) =>
+                current
+                  ? {
+                      ...current,
+                      actions: current.actions.map((action) =>
+                        action.id === actionId ? { ...action, dueDate } : action,
+                      ),
+                    }
+                  : current,
+              )
+            }
             onActionAssigneesChange={(updates) =>
               setMeetingDraft((current) =>
                 current

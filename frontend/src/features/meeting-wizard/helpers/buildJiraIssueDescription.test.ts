@@ -20,10 +20,14 @@ const createAction = (
   id,
   summary: `Action ${id}`,
   description: `Description for ${id}`,
+  assignee: null,
+  assigneeCandidates: [],
   ownerName: 'Alice',
   dueDateText: '2026-12-20',
+  dueDate: null,
   priority: 'High',
   status: 'confirmed',
+  jiraIssueType: 'Task',
   missingInformation: ['Confirm API rate limit'],
   acceptanceCriteria: [],
   evidenceQuote: 'Alice said she will handle this by Friday.',
@@ -37,7 +41,7 @@ const getHeadings = (content: AdfBlockNode[]): string[] =>
     .map((node) => node.content.map((t) => t.text).join(''));
 
 describe('buildJiraIssueDescription', () => {
-  it('builds valid Jira ADF with all 8 sections and preserves original text without Markdown or HTML', () => {
+  it('builds valid Jira ADF with all 7 sections and preserves original text without Markdown or HTML', () => {
     const criterion: ReviewableAcceptanceCriterion = {
       id: 'c1',
       description: 'Exports complete without timeout',
@@ -106,7 +110,6 @@ describe('buildJiraIssueDescription', () => {
       'Related Risks & Blockers',
       'Related Open Questions',
       'Missing Information',
-      'Evidence',
     ]);
 
     const serialized = JSON.stringify(adf);
@@ -117,13 +120,9 @@ describe('buildJiraIssueDescription', () => {
     expect(serialized).toContain('Exports complete without timeout');
     expect(serialized).toContain('Exports must complete without timeout.');
     expect(serialized).toContain('Confirm API rate limit');
-    expect(serialized).toContain('Alice said she will handle this by Friday.');
     expect(serialized).not.toContain('###');
     expect(serialized).not.toContain('<h3>');
     expect(serialized).not.toContain('**');
-
-    const blockquote = adf.content.find((node) => node.type === 'blockquote');
-    expect(blockquote).toBeDefined();
   });
 
   it('uses relatedActionIds as the only relationship source and excludes rejected or unlinked outcomes', () => {
@@ -285,7 +284,8 @@ describe('buildJiraIssueDescription', () => {
     };
 
     const adf = buildJiraIssueDescription(minimalAction, draft);
-    expect(getHeadings(adf.content)).toEqual(['Meeting details']);
+    // Status is no longer exported, so nothing remains once owner/due date are empty.
+    expect(getHeadings(adf.content)).toEqual([]);
   });
 
   it('adds [AI-generated] prefix exactly once in buildJiraIssuePayload', () => {

@@ -3,6 +3,7 @@ import type {
   EditableActionDraft,
   MeetingAnalysisDraft,
 } from '../types/meetingDraft';
+import { parseDueDateText } from './parseDueDateText';
 
 /**
  * One match preselects the user, several keep the candidates for manual
@@ -46,6 +47,7 @@ export const createMeetingAnalysisDraft = (
     description: action.description,
     ownerName: action.ownerName,
     dueDateText: action.dueDateText,
+    dueDate: parseDueDateText(action.dueDateText),
     priority: action.priority,
     status: action.status,
     jiraIssueType:

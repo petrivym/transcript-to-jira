@@ -56,6 +56,8 @@ export interface CreateJiraIssueItemInput {
   priority?: string;
   /** Jira accountId of the assignee; omitted for Unassigned. */
   assigneeAccountId?: string;
+  /** Due date as `YYYY-MM-DD` (native Jira field); omitted when empty. */
+  dueDate?: string;
 }
 
 export interface JiraUser {

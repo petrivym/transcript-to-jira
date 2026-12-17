@@ -49,6 +49,7 @@ import type {
   EditableActionDraft,
 } from '../../types/meetingDraft';
 import { AssigneeSelect } from '../AssigneeSelect/AssigneeSelect';
+import { DueDatePicker } from '../DueDatePicker/DueDatePicker';
 import { IssueTypeBadge, IssueTypeIcon } from '../IssueTypeBadge/IssueTypeBadge';
 import { AdfDescriptionPreview } from './AdfDescriptionPreview';
 
@@ -69,6 +70,8 @@ interface ExportResultsStepProps {
   onActionAssigneesChange?: (
     updates: Record<string, AssigneeCandidate | null>,
   ) => void;
+  /** Updates an Action's Due Date (`YYYY-MM-DD`, null = none) in the shared draft. */
+  onActionDueDateChange?: (actionId: string, dueDate: string | null) => void;
   initialConnection?: JiraConnectionStatus;
   /** When set, a Back button is rendered in the same row as Create Jira Issues. */
   onBack?: () => void;
@@ -92,6 +95,7 @@ export const ExportResultsStep = ({
   issueTypeByActionId,
   onIssueTypeByActionIdChange,
   onActionAssigneesChange,
+  onActionDueDateChange,
   initialConnection,
   onBack,
 }: ExportResultsStepProps) => {
@@ -838,6 +842,16 @@ export const ExportResultsStep = ({
                           );
                           onActionAssigneesChange?.({ [issue.id]: assignee });
                         }}
+                      />
+                      <DueDatePicker
+                        id={`export-action-${issue.id}-dueDate`}
+                        value={issue.dueDate}
+                        transcriptText={issue.dueDateText}
+                        disabled={isCreating || !onActionDueDateChange}
+                        ariaLabel={`Due date for ${title}`}
+                        onChange={(dueDate) =>
+                          onActionDueDateChange?.(issue.id, dueDate)
+                        }
                       />
                     </Stack>
                   );

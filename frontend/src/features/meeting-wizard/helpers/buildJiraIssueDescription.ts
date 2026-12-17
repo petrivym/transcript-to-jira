@@ -73,6 +73,8 @@ export interface BuiltJiraIssuePayload {
   priority?: string;
   /** Jira accountId; omitted when Unassigned. */
   assigneeAccountId?: string;
+  /** `YYYY-MM-DD`; sent as Jira's native Due Date, omitted when empty. */
+  dueDate?: string;
 }
 
 const createHeading = (text: string): AdfHeadingNode => ({
@@ -268,7 +270,9 @@ export const buildJiraIssueDescription = (
       createLabeledParagraph('Owner', action.ownerName.trim()),
     ]);
   }
-  if (action.dueDateText?.trim()) {
+  // A picked date goes to Jira's native Due Date; only unresolved relative
+  // wording from the transcript stays as text.
+  if (!action.dueDate && action.dueDateText?.trim()) {
     detailItems.push([
       createLabeledParagraph('Due date', action.dueDateText.trim()),
     ]);
@@ -347,4 +351,5 @@ export const buildJiraIssuePayload = (
   description: buildJiraIssueDescription(action, draft),
   ...(action.priority ? { priority: action.priority } : {}),
   ...(action.assignee ? { assigneeAccountId: action.assignee.accountId } : {}),
+  ...(action.dueDate ? { dueDate: action.dueDate } : {}),
 });

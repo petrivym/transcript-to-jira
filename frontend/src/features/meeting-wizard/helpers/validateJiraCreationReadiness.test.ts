@@ -15,10 +15,14 @@ const createAction = (
   id,
   summary: `Action ${id}`,
   description: '',
+  assignee: null,
+  assigneeCandidates: [],
   ownerName: null,
   dueDateText: null,
+  dueDate: null,
   priority: null,
   status: 'confirmed',
+  jiraIssueType: 'Task',
   missingInformation: [],
   acceptanceCriteria: [],
   evidenceQuote: 'Quote',
@@ -39,7 +43,7 @@ const BUG_TYPE = { id: '10042', name: 'Bug', subtask: false };
 const STORY_TYPE = { id: '10041', name: 'Story', subtask: false };
 
 describe('getAvailableExportIssueTypes', () => {
-  it('returns all non-subtask creatable issue types with Task first when present', () => {
+  it('returns selectable non-subtask issue types in API order and finds Task', () => {
     const result = getAvailableExportIssueTypes([
       STORY_TYPE,
       BUG_TYPE,
@@ -49,9 +53,9 @@ describe('getAvailableExportIssueTypes', () => {
 
     expect(result.defaultTaskIssueType).toEqual(TASK_TYPE);
     expect(result.availableIssueTypes).toEqual([
-      TASK_TYPE,
       STORY_TYPE,
       BUG_TYPE,
+      TASK_TYPE,
     ]);
   });
 
@@ -72,7 +76,7 @@ describe('validateJiraCreationReadiness', () => {
       projectsLoaded: true,
       issueTypes: [TASK_TYPE, BUG_TYPE, STORY_TYPE],
       issueTypesLoaded: true,
-      issueTypeByActionId: { '2': STORY_TYPE.id },
+      issueTypeByActionId: { '2': 'Story' },
       draft: createDraft([
         createAction('1'),
         createAction('2'),
@@ -98,7 +102,9 @@ describe('validateJiraCreationReadiness', () => {
     });
 
     expect(beforeSelect.isReady).toBe(false);
-    expect(beforeSelect.errors).toContain('Select an issue type for Task #1.');
+    expect(beforeSelect.errors).toContain(
+      'Task #1: the "Task" issue type is not available in Jira project PROJ. Choose another type or another project.',
+    );
 
     const afterSelect = validateJiraCreationReadiness({
       isConnected: true,
@@ -107,7 +113,7 @@ describe('validateJiraCreationReadiness', () => {
       projectsLoaded: true,
       issueTypes: [STORY_TYPE, BUG_TYPE],
       issueTypesLoaded: true,
-      issueTypeByActionId: { '1': STORY_TYPE.id },
+      issueTypeByActionId: { '1': 'Story' },
       draft: createDraft([createAction('1')]),
     });
 
@@ -129,7 +135,7 @@ describe('validateJiraCreationReadiness', () => {
 
     expect(result.isReady).toBe(false);
     expect(result.errors).toContain(
-      'No creatable issue types are available for this Jira project.',
+      'No creatable Task, Bug or Story issue types are available for this Jira project.',
     );
   });
 
@@ -141,7 +147,7 @@ describe('validateJiraCreationReadiness', () => {
       projectsLoaded: true,
       issueTypes: [TASK_TYPE],
       issueTypesLoaded: true,
-      issueTypeByActionId: { '1': BUG_TYPE.id },
+      issueTypeByActionId: { '1': 'Bug' },
       draft: createDraft([
         createAction('1', { summary: '   ' }),
         createAction('2', { summary: 'Valid task' }),
@@ -150,6 +156,8 @@ describe('validateJiraCreationReadiness', () => {
 
     expect(result.isReady).toBe(false);
     expect(result.errors).toContain('Task #1 is missing a summary.');
-    expect(result.errors).toContain('Task #1 has an unavailable issue type.');
+    expect(result.errors).toContain(
+      'Task #1: the "Bug" issue type is not available in Jira project PROJ. Choose another type or another project.',
+    );
   });
 });

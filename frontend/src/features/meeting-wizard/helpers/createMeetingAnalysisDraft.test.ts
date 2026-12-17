@@ -12,6 +12,7 @@ const sampleAnalysis = (): MeetingAnalysis => ({
       dueDateText: 'Friday',
       priority: 'High',
       status: 'confirmed',
+      jiraIssueType: 'Task',
       missingInformation: [],
       acceptanceCriteria: [
         {
@@ -65,7 +66,9 @@ describe('createMeetingAnalysisDraft', () => {
     expect(draft.actions[0]?.reviewStatus).toBe('active');
     expect(draft.actions[0]?.dueDateText).toBe('Friday');
     expect(draft.decisions[0]?.id).toBe('decision-1');
-    expect(draft.decisions[0]?.relatedActionIds).toEqual(['action-42']);
+    // AI links are only suggestions until the user adds them.
+    expect(draft.decisions[0]?.relatedActionIds).toEqual([]);
+    expect(draft.decisions[0]?.suggestedActionIds).toEqual(['action-42']);
     expect(draft.risks[0]?.reviewStatus).toBe('active');
     expect(draft.openQuestions[0]?.reviewStatus).toBe('active');
     expect(draft.actions[0]?.acceptanceCriteria[0]?.id).toBe('criterion-1');

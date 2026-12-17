@@ -31,6 +31,8 @@ export interface EditableActionDraft {
   assignee: AssigneeCandidate | null;
   /** Several Jira users matched the transcript owner: the user must confirm one. */
   assigneeCandidates: AssigneeCandidate[];
+  /** Due date as `YYYY-MM-DD` (native Jira Due Date); null = none. Shared by Steps 2 and 3. */
+  dueDate: string | null;
   summary: string;
   description: string;
   ownerName: string | null;

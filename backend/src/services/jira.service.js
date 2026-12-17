@@ -929,6 +929,7 @@ export const getJiraCreatePriorities = async (
  *     description?: string | { type: 'doc', version: 1, content: unknown[] },
  *     priority?: string,
  *     assigneeAccountId?: string,
+ *     dueDate?: string,
  *   }>,
  * }} input
  * @param {{
@@ -1152,6 +1153,29 @@ export const createJiraIssues = async (input, options = {}) => {
       if (priorityId) {
         fields.priority = { id: priorityId };
       }
+    }
+
+    // Native Due Date: `YYYY-MM-DD` only; omitted when empty.
+    const dueDate =
+      typeof item.dueDate === 'string' ? item.dueDate.trim() : '';
+    if (dueDate) {
+      const parsedDueDate = new Date(`${dueDate}T00:00:00Z`);
+      const isValidDueDate =
+        /^\d{4}-\d{2}-\d{2}$/.test(dueDate) &&
+        !Number.isNaN(parsedDueDate.getTime()) &&
+        parsedDueDate.toISOString().slice(0, 10) === dueDate;
+      if (!isValidDueDate) {
+        failedCount += 1;
+        results.push({
+          index,
+          ...(clientId ? { clientId } : {}),
+          summary,
+          status: 'failed',
+          error: 'The due date must be a valid date (YYYY-MM-DD).',
+        });
+        continue;
+      }
+      fields.duedate = dueDate;
     }
 
     // Native Assignee: validate against the destination project first.

@@ -23,6 +23,7 @@ import type {
   TicketPriority,
 } from '../../types/meetingDraft';
 import { AssigneeSelect } from '../AssigneeSelect/AssigneeSelect';
+import { DueDatePicker } from '../DueDatePicker/DueDatePicker';
 import { IssueTypeBadge } from '../IssueTypeBadge/IssueTypeBadge';
 import { AcceptanceCriteriaCard } from './AcceptanceCriteriaCard';
 import { EvidenceBlock } from './EvidenceBlock';
@@ -238,28 +239,19 @@ export const ActionItemCard = ({
           }
         />
 
-        <TextField
+        <DueDatePicker
           id={`action-${action.id}-dueDateText`}
-          label="Due Date"
-          fullWidth
-          value={action.dueDateText ?? ''}
-          placeholder="e.g. Friday, tomorrow, next week"
+          value={action.dueDate}
+          transcriptText={action.dueDateText}
           disabled={readOnly}
-          {...getHighlightProps('dueDateText')}
-          onChange={(event) => {
-            const value = event.target.value;
-            onChange({
-              ...action,
-              dueDateText: value.trim().length === 0 ? null : value,
-            });
-          }}
-          helperText={
-            highlightedTarget === 'dueDateText'
-              ? HIGHLIGHT_HELPER_TEXT
-              : readOnly
-                ? undefined
-                : 'Relative wording from the transcript is preserved.'
+          warning={
+            highlightedTarget === 'dueDateText' ? HIGHLIGHT_HELPER_TEXT : undefined
           }
+          ariaLabel={`Due date for ${action.summary || action.id}`}
+          onBlur={
+            highlightedTarget === 'dueDateText' ? onHighlightClear : undefined
+          }
+          onChange={(dueDate) => onChange({ ...action, dueDate })}
         />
 
         <TextField
