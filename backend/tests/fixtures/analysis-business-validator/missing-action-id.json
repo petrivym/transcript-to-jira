@@ -13,7 +13,8 @@
         "missingInformation": [],
         "evidence": {
           "quote": "John: I will investigate the login issue by Friday."
-        }
+        },
+        "acceptanceCriteria": []
       }
     ],
     "decisions": [],
@@ -22,6 +23,8 @@
   },
   "expected": {
     "isValid": false,
-    "errorCodes": ["MISSING_ITEM_ID"]
+    "errorCodes": [
+      "MISSING_ITEM_ID"
+    ]
   }
 }

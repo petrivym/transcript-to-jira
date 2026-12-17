@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   Alert,
   Box,
@@ -20,7 +20,7 @@ import CheckCircleOutlineIcon from '@mui/icons-material/CheckCircleOutline';
 import ErrorOutlineIcon from '@mui/icons-material/ErrorOutline';
 import HighlightOffIcon from '@mui/icons-material/HighlightOff';
 import OpenInNewIcon from '@mui/icons-material/OpenInNew';
-import { ApiError } from '../../../../shared/api';
+import { ApiError, type AssigneeCandidate } from '../../../../shared/api';
 import {
   createJiraIssues,
   type JiraConfiguration,
@@ -34,14 +34,23 @@ import {
 import { formatAiGeneratedJiraSummary } from '../../helpers/formatAiGeneratedJiraSummary';
 import {
   getAvailableExportIssueTypes,
+  getSelectableIssueTypeName,
+  resolveActionIssueTypeName,
+  resolveExportIssueTypeId,
   validateJiraCreationReadiness,
+  type IssueTypeSelectionByActionId,
+  type SelectableIssueTypeName,
 } from '../../helpers/validateJiraCreationReadiness';
 import { useJiraConfigurationData } from '../../hooks/useJiraConfigurationData';
+import { useJiraAssignableUsers } from '../../hooks/useJiraUsers';
 import type {
   ActiveMeetingDraft,
   AnalysisValidation,
   EditableActionDraft,
 } from '../../types/meetingDraft';
+import { AssigneeSelect } from '../AssigneeSelect/AssigneeSelect';
+import { DueDatePicker } from '../DueDatePicker/DueDatePicker';
+import { IssueTypeBadge, IssueTypeIcon } from '../IssueTypeBadge/IssueTypeBadge';
 import { AdfDescriptionPreview } from './AdfDescriptionPreview';
 
 const EMPTY_JIRA_CONFIGURATION: JiraConfiguration = {
@@ -55,9 +64,17 @@ interface ExportResultsStepProps {
   validation?: AnalysisValidation | null;
   jiraConfig?: JiraConfiguration;
   onJiraConfigChange?: (nextConfig: JiraConfiguration) => void;
-  issueTypeByActionId?: Record<string, string | null>;
-  onIssueTypeByActionIdChange?: (next: Record<string, string | null>) => void;
+  issueTypeByActionId?: IssueTypeSelectionByActionId;
+  onIssueTypeByActionIdChange?: (next: IssueTypeSelectionByActionId) => void;
+  /** Updates the Owner (Jira assignee) of Actions in the shared draft; null = Unassigned. */
+  onActionAssigneesChange?: (
+    updates: Record<string, AssigneeCandidate | null>,
+  ) => void;
+  /** Updates an Action's Due Date (`YYYY-MM-DD`, null = none) in the shared draft. */
+  onActionDueDateChange?: (actionId: string, dueDate: string | null) => void;
   initialConnection?: JiraConnectionStatus;
+  /** When set, a Back button is rendered in the same row as Create Jira Issues. */
+  onBack?: () => void;
 }
 
 const getRequestErrorMessage = (error: unknown): string => {
@@ -77,13 +94,19 @@ export const ExportResultsStep = ({
   onJiraConfigChange,
   issueTypeByActionId,
   onIssueTypeByActionIdChange,
+  onActionAssigneesChange,
+  onActionDueDateChange,
   initialConnection,
+  onBack,
 }: ExportResultsStepProps) => {
+  /** Actions whose assignee was reset because the user is not in the project. */
+  const [unavailableAssigneeByActionId, setUnavailableAssigneeByActionId] =
+    useState<Record<string, string>>({});
   const [internalConfig, setInternalConfig] = useState<JiraConfiguration>(
     EMPTY_JIRA_CONFIGURATION,
   );
   const [internalIssueTypeByActionId, setInternalIssueTypeByActionId] =
-    useState<Record<string, string | null>>({});
+    useState<IssueTypeSelectionByActionId>({});
   const [isCreating, setIsCreating] = useState(false);
   const [submittingCount, setSubmittingCount] = useState(0);
   const [resultsByActionId, setResultsByActionId] = useState<
@@ -104,7 +127,7 @@ export const ExportResultsStep = ({
   const activeIssueTypeByActionId =
     issueTypeByActionId ?? internalIssueTypeByActionId;
 
-  const setIssueTypeMap = (next: Record<string, string | null>) => {
+  const setIssueTypeMap = (next: IssueTypeSelectionByActionId) => {
     if (onIssueTypeByActionIdChange) {
       onIssueTypeByActionIdChange(next);
     } else {
@@ -114,11 +137,11 @@ export const ExportResultsStep = ({
 
   const updateIssueTypeForAction = (
     actionId: string,
-    nextIssueTypeId: string | null,
+    nextIssueTypeName: SelectableIssueTypeName,
   ) => {
     setIssueTypeMap({
       ...activeIssueTypeByActionId,
-      [actionId]: nextIssueTypeId,
+      [actionId]: nextIssueTypeName,
     });
   };
 
@@ -149,8 +172,7 @@ export const ExportResultsStep = ({
     initialConnection,
   });
 
-  const { defaultTaskIssueType, availableIssueTypes } =
-    getAvailableExportIssueTypes(issueTypes);
+  const { availableIssueTypes } = getAvailableExportIssueTypes(issueTypes);
 
   const isConnected = Boolean(connection?.connected);
   const workspaceName = isConnected
@@ -164,7 +186,6 @@ export const ExportResultsStep = ({
       project: null,
       issueType: null,
     });
-    setIssueTypeMap({});
   };
 
   const handleProjectChange = (projectKey: string) => {
@@ -175,19 +196,68 @@ export const ExportResultsStep = ({
       project: matchedProject,
       issueType: null,
     });
-    setIssueTypeMap({});
   };
 
   const activeActions = draft.actions.filter(
     (action) => action.reviewStatus !== 'rejected',
   );
 
-  const resolveIssueTypeIdForAction = (actionId: string): string | null => {
-    if (actionId in activeIssueTypeByActionId) {
-      return activeIssueTypeByActionId[actionId];
+  const resolveIssueTypeNameForAction = (
+    action: EditableActionDraft,
+  ): SelectableIssueTypeName =>
+    resolveActionIssueTypeName(action, activeIssueTypeByActionId);
+
+  const resolveIssueTypeIdForAction = (
+    action: EditableActionDraft,
+  ): string | null =>
+    resolveExportIssueTypeId(
+      resolveIssueTypeNameForAction(action),
+      availableIssueTypes,
+    );
+
+  const {
+    users: assignableUsers,
+    isLoading: isLoadingAssignableUsers,
+    loaded: assignableUsersLoaded,
+    error: assignableUsersError,
+    retry: retryAssignableUsers,
+  } = useJiraAssignableUsers(resolvedProject?.key ?? null);
+
+  // Project changed (or users loaded): a selected owner who cannot be assigned in
+  // the destination project becomes Unassigned and is highlighted for re-selection.
+  // Owners who remain assignable keep their selection.
+  useEffect(() => {
+    if (!resolvedProject || !assignableUsersLoaded || !onActionAssigneesChange) {
+      return;
     }
-    return defaultTaskIssueType?.id ?? null;
-  };
+    const assignableIds = new Set(assignableUsers.map((user) => user.accountId));
+    const unavailable = draft.actions.filter(
+      (action) => action.assignee && !assignableIds.has(action.assignee.accountId),
+    );
+    if (unavailable.length === 0) {
+      return;
+    }
+
+    // Syncs with the asynchronously loaded assignable users (external data).
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setUnavailableAssigneeByActionId((prev) => {
+      const next = { ...prev };
+      unavailable.forEach((action) => {
+        next[action.id] =
+          `${action.assignee?.displayName ?? 'The selected user'} is not available in project ${resolvedProject.key}. Select an appropriate assignee.`;
+      });
+      return next;
+    });
+    onActionAssigneesChange(
+      Object.fromEntries(unavailable.map((action) => [action.id, null])),
+    );
+  }, [
+    assignableUsers,
+    assignableUsersLoaded,
+    draft.actions,
+    onActionAssigneesChange,
+    resolvedProject,
+  ]);
 
   const readiness = validateJiraCreationReadiness({
     isConnected,
@@ -239,7 +309,7 @@ export const ExportResultsStep = ({
     }
 
     const issuePayloads = actionsToSubmit.map((action) => {
-      const issueTypeId = resolveIssueTypeIdForAction(action.id);
+      const issueTypeId = resolveIssueTypeIdForAction(action);
       return buildJiraIssuePayload(action, draft, issueTypeId ?? '');
     });
 
@@ -316,6 +386,9 @@ export const ExportResultsStep = ({
 
   const canCreateIssues =
     readiness.isReady &&
+    issueTypesLoaded &&
+    assignableUsersLoaded &&
+    !isLoadingAssignableUsers &&
     totalIssues > 0 &&
     !isCreating &&
     !isLoadingBoards &&
@@ -568,6 +641,19 @@ export const ExportResultsStep = ({
         </Alert>
       )}
 
+      {assignableUsersError && Boolean(resolvedProject) && (
+        <Alert
+          severity="error"
+          action={
+            <Button size="small" color="inherit" onClick={retryAssignableUsers}>
+              Retry
+            </Button>
+          }
+        >
+          {assignableUsersError}
+        </Alert>
+      )}
+
       {!issueTypesError &&
         Boolean(resolvedProject) &&
         issueTypesLoaded &&
@@ -615,14 +701,20 @@ export const ExportResultsStep = ({
                     issue,
                     draft,
                   );
-                  const resolvedTypeId = resolveIssueTypeIdForAction(issue.id);
-                  const selectValue =
-                    resolvedTypeId &&
-                    availableIssueTypes.some(
-                      (item) => item.id === resolvedTypeId,
-                    )
-                      ? resolvedTypeId
-                      : '';
+                  const selectedTypeName = resolveIssueTypeNameForAction(issue);
+                  // Options come only from the selected project's API response.
+                  // Until that response is loaded there is nothing to choose
+                  // from, so the select just displays the Action's current type.
+                  const hasProjectTypes =
+                    Boolean(resolvedProject) &&
+                    issueTypesLoaded &&
+                    issueTypes.length > 0;
+                  const hasUnavailableSelection =
+                    hasProjectTypes &&
+                    resolveIssueTypeIdForAction(issue) === null;
+                  const selectValue = hasUnavailableSelection
+                    ? ''
+                    : selectedTypeName;
 
                   return (
                     <Stack key={issue.id} spacing={1.5}>
@@ -632,9 +724,20 @@ export const ExportResultsStep = ({
                         alignItems={{ xs: 'stretch', sm: 'center' }}
                         spacing={1.5}
                       >
-                        <Typography variant="body1" fontWeight={500}>
-                          {formattedSummary}
-                        </Typography>
+                        <Stack
+                          direction="row"
+                          spacing={1.5}
+                          alignItems="center"
+                          sx={{ minWidth: 0 }}
+                        >
+                          <IssueTypeBadge
+                            type={selectedTypeName}
+                            sx={{ flexShrink: 0 }}
+                          />
+                          <Typography variant="body1" fontWeight={500}>
+                            {formattedSummary}
+                          </Typography>
+                        </Stack>
                         <TextField
                           select
                           size="small"
@@ -643,13 +746,19 @@ export const ExportResultsStep = ({
                             isCreating ||
                             isLoadingBoardProjects ||
                             isLoadingIssueTypes ||
-                            availableIssueTypes.length === 0
+                            !hasProjectTypes
                           }
                           value={selectValue}
+                          error={hasUnavailableSelection}
+                          helperText={
+                            hasUnavailableSelection
+                              ? `"${selectedTypeName}" is not available in this project. Select an available issue type.`
+                              : undefined
+                          }
                           onChange={(event) =>
                             updateIssueTypeForAction(
                               issue.id,
-                              event.target.value || null,
+                              event.target.value as SelectableIssueTypeName,
                             )
                           }
                           inputProps={{
@@ -657,33 +766,95 @@ export const ExportResultsStep = ({
                           }}
                           sx={{ minWidth: { xs: '100%', sm: 180 } }}
                         >
-                          {availableIssueTypes.length === 0 ? (
-                            <MenuItem value="">
-                              <em>
-                                {resolvedProject
-                                  ? 'No issue types available'
-                                  : 'Select a board first'}
-                              </em>
-                            </MenuItem>
-                          ) : (
+                          {hasProjectTypes ? (
                             [
-                              ...(selectValue === ''
+                              ...(hasUnavailableSelection
                                 ? [
-                                    <MenuItem key="__placeholder__" value="">
+                                    <MenuItem
+                                      key="__placeholder__"
+                                      value=""
+                                      disabled
+                                    >
                                       <em>Select an issue type…</em>
                                     </MenuItem>,
                                   ]
                                 : []),
-                              ...availableIssueTypes.map((item) => (
-                                <MenuItem key={item.id} value={item.id}>
-                                  {item.name}
-                                </MenuItem>
-                              )),
+                              ...issueTypes.map((item) => {
+                                const selectableName =
+                                  getSelectableIssueTypeName(item);
+                                return (
+                                  <MenuItem
+                                    key={item.id}
+                                    value={selectableName ?? item.id}
+                                    disabled={selectableName === null}
+                                  >
+                                    <Stack
+                                      direction="row"
+                                      spacing={1}
+                                      alignItems="center"
+                                    >
+                                      {selectableName && (
+                                        <IssueTypeIcon type={selectableName} />
+                                      )}
+                                      <span>{item.name}</span>
+                                    </Stack>
+                                  </MenuItem>
+                                );
+                              }),
                             ]
+                          ) : (
+                            <MenuItem value={selectedTypeName} disabled>
+                              <Stack
+                                direction="row"
+                                spacing={1}
+                                alignItems="center"
+                              >
+                                <IssueTypeIcon type={selectedTypeName} />
+                                <span>{selectedTypeName}</span>
+                              </Stack>
+                            </MenuItem>
                           )}
                         </TextField>
                       </Stack>
                       <AdfDescriptionPreview document={descriptionAdf} />
+                      <AssigneeSelect
+                        id={`export-action-${issue.id}-assignee`}
+                        value={issue.assignee}
+                        users={assignableUsers}
+                        candidates={issue.assigneeCandidates.filter((user) =>
+                          assignableUsers.some(
+                            (item) => item.accountId === user.accountId,
+                          ),
+                        )}
+                        disabled={
+                          isCreating ||
+                          isLoadingAssignableUsers ||
+                          !assignableUsersLoaded ||
+                          !onActionAssigneesChange
+                        }
+                        warning={unavailableAssigneeByActionId[issue.id]}
+                        ariaLabel={`Owner for ${title}`}
+                        onChange={(assignee) => {
+                          setUnavailableAssigneeByActionId((prev) =>
+                            Object.fromEntries(
+                              Object.entries(prev).filter(
+                                ([actionId]) => actionId !== issue.id,
+                              ),
+                            ),
+                          );
+                          onActionAssigneesChange?.({ [issue.id]: assignee });
+                        }}
+                      />
+                      <DueDatePicker
+                        id={`export-action-${issue.id}-dueDate`}
+                        value={issue.dueDate}
+                        transcriptText={issue.dueDateText}
+                        disabled={isCreating || !onActionDueDateChange}
+                        ariaLabel={`Due date for ${title}`}
+                        onChange={(dueDate) =>
+                          onActionDueDateChange?.(issue.id, dueDate)
+                        }
+                      />
                     </Stack>
                   );
                 })}
@@ -697,8 +868,13 @@ export const ExportResultsStep = ({
         direction={{ xs: 'column', sm: 'row' }}
         spacing={2}
         alignItems={{ xs: 'stretch', sm: 'center' }}
-        justifyContent="flex-end"
+        justifyContent={onBack ? 'space-between' : 'flex-end'}
       >
+        {onBack && (
+          <Button variant="outlined" onClick={onBack} disabled={isCreating}>
+            Back
+          </Button>
+        )}
         <Button
           variant="contained"
           onClick={handleCreateAll}
@@ -803,6 +979,11 @@ export const ExportResultsStep = ({
                         )}
                       </Stack>
                     </Stack>
+                    {result.status === 'created' && result.warning && (
+                      <Typography variant="body2" color="warning.main">
+                        {result.warning}
+                      </Typography>
+                    )}
                     {result.status === 'failed' && result.error && (
                       <Typography variant="body2" color="error.main">
                         {result.error}

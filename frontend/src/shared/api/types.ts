@@ -2,19 +2,45 @@ export type TicketPriority = 'Highest' | 'High' | 'Medium' | 'Low';
 
 export type ActionStatus = 'confirmed' | 'candidate';
 
+export type JiraIssueTypeName = 'Task' | 'Bug';
+
 export interface EvidenceQuote {
   quote: string;
 }
 
+export interface MeetingAcceptanceCriterion {
+  id: string;
+  description: string;
+  evidence: EvidenceQuote;
+}
+
+export interface AssigneeCandidate {
+  accountId: string;
+  displayName: string;
+}
+
+export interface AssigneeMatch {
+  status: 'matched' | 'ambiguous' | 'none';
+  accountId: string | null;
+  candidates: AssigneeCandidate[];
+  /** Owner name the backend matched against Jira users. */
+  ownerName: string | null;
+  /** The owner is identified by the analysis AI from the transcript and the Jira user list. */
+  source?: 'ai';
+}
+
 export interface MeetingAction {
   id: string;
+  assigneeMatch?: AssigneeMatch;
   summary: string;
   description: string;
   ownerName: string | null;
   dueDateText: string | null;
   priority: TicketPriority | null;
   status: ActionStatus;
+  jiraIssueType: JiraIssueTypeName;
   missingInformation: string[];
+  acceptanceCriteria: MeetingAcceptanceCriterion[];
   evidence: EvidenceQuote;
 }
 

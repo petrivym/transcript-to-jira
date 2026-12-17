@@ -13,7 +13,8 @@
         "missingInformation": [],
         "evidence": {
           "quote": "John: I will fix auth by Thursday."
-        }
+        },
+        "acceptanceCriteria": []
       },
       {
         "id": "action-1",
@@ -26,7 +27,8 @@
         "missingInformation": [],
         "evidence": {
           "quote": "Sarah: I will prepare tests before Friday."
-        }
+        },
+        "acceptanceCriteria": []
       }
     ],
     "decisions": [],
@@ -35,6 +37,8 @@
   },
   "expected": {
     "isValid": false,
-    "errorCodes": ["DUPLICATE_ITEM_ID"]
+    "errorCodes": [
+      "DUPLICATE_ITEM_ID"
+    ]
   }
 }

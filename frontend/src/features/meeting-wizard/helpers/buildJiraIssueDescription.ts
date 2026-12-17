@@ -1,11 +1,11 @@
 import type {
   ActiveMeetingDraft,
   EditableActionDraft,
+  ReviewableAcceptanceCriterion,
   ReviewableDecision,
   ReviewableOpenQuestion,
   ReviewableRisk,
 } from '../types/meetingDraft';
-import { formatActionStatusLabel } from './formatActionStatus';
 import { formatAiGeneratedJiraSummary } from './formatAiGeneratedJiraSummary';
 
 export interface AdfTextMark {
@@ -69,6 +69,12 @@ export interface BuiltJiraIssuePayload {
   issueTypeId: string;
   summary: string;
   description: AdfDocument;
+  /** Priority name (e.g. "High"); the backend resolves the Jira priority id. */
+  priority?: string;
+  /** Jira accountId; omitted when Unassigned. */
+  assigneeAccountId?: string;
+  /** `YYYY-MM-DD`; sent as Jira's native Due Date, omitted when empty. */
+  dueDate?: string;
 }
 
 const createHeading = (text: string): AdfHeadingNode => ({
@@ -145,7 +151,6 @@ const buildDecisionListItem = (
   const summary = decision.summary.trim();
   const description = decision.description.trim();
   const context = decision.context?.trim() ?? '';
-  const evidence = decision.evidence?.quote?.trim() ?? '';
 
   if (summary && description && summary !== description) {
     paragraphs.push({
@@ -166,10 +171,6 @@ const buildDecisionListItem = (
     paragraphs.push(createLabeledParagraph('Context', context));
   }
 
-  if (evidence) {
-    paragraphs.push(createLabeledParagraph('Evidence', evidence));
-  }
-
   return paragraphs;
 };
 
@@ -179,7 +180,6 @@ const buildRiskListItem = (risk: ReviewableRisk): AdfParagraphNode[] => {
   const impact = risk.impact?.trim() ?? '';
   const mitigation = risk.mitigation?.trim() ?? '';
   const ownerName = risk.ownerName?.trim() ?? '';
-  const evidence = risk.evidence?.quote?.trim() ?? '';
 
   if (description) {
     paragraphs.push(...textToParagraphNodes(description));
@@ -193,9 +193,6 @@ const buildRiskListItem = (risk: ReviewableRisk): AdfParagraphNode[] => {
   if (ownerName) {
     paragraphs.push(createLabeledParagraph('Owner', ownerName));
   }
-  if (evidence) {
-    paragraphs.push(createLabeledParagraph('Evidence', evidence));
-  }
 
   return paragraphs;
 };
@@ -207,7 +204,6 @@ const buildOpenQuestionListItem = (
   const text = question.question.trim();
   const context = question.context?.trim() ?? '';
   const ownerName = question.ownerName?.trim() ?? '';
-  const evidence = question.evidence?.quote?.trim() ?? '';
 
   if (text) {
     paragraphs.push(...textToParagraphNodes(text));
@@ -218,8 +214,18 @@ const buildOpenQuestionListItem = (
   if (ownerName) {
     paragraphs.push(createLabeledParagraph('Owner', ownerName));
   }
-  if (evidence) {
-    paragraphs.push(createLabeledParagraph('Evidence', evidence));
+
+  return paragraphs;
+};
+
+const buildAcceptanceCriterionListItem = (
+  criterion: ReviewableAcceptanceCriterion,
+): AdfParagraphNode[] => {
+  const paragraphs: AdfParagraphNode[] = [];
+  const description = criterion.description.trim();
+
+  if (description) {
+    paragraphs.push(...textToParagraphNodes(description));
   }
 
   return paragraphs;
@@ -243,24 +249,32 @@ export const buildJiraIssueDescription = (
     content.push(...descriptionParagraphs);
   }
 
-  // 2. Meeting details
+  // 2. Acceptance Criteria (nested on the Action; active only)
+  const acceptanceCriteriaItems = (action.acceptanceCriteria ?? [])
+    .filter((criterion) => criterion.reviewStatus !== 'rejected')
+    .map(buildAcceptanceCriterionListItem)
+    .filter((paragraphs) => paragraphs.length > 0);
+
+  if (acceptanceCriteriaItems.length > 0) {
+    content.push(createHeading('Acceptance Criteria'));
+    content.push(createBulletList(acceptanceCriteriaItems));
+  }
+
+  // 3. Meeting details
+  // The Owner is sent as Jira's native Assignee, so the text line is only kept
+  // when the issue is Unassigned (preserving who the transcript named).
+  // Priority is native too; Status is not exported.
   const detailItems: AdfParagraphNode[][] = [];
-  if (action.ownerName?.trim()) {
+  if (!action.assignee && action.ownerName?.trim()) {
     detailItems.push([
       createLabeledParagraph('Owner', action.ownerName.trim()),
     ]);
   }
-  if (action.dueDateText?.trim()) {
+  // A picked date goes to Jira's native Due Date; only unresolved relative
+  // wording from the transcript stays as text.
+  if (!action.dueDate && action.dueDateText?.trim()) {
     detailItems.push([
       createLabeledParagraph('Due date', action.dueDateText.trim()),
-    ]);
-  }
-  if (action.priority) {
-    detailItems.push([createLabeledParagraph('Priority', action.priority)]);
-  }
-  if (action.status) {
-    detailItems.push([
-      createLabeledParagraph('Status', formatActionStatusLabel(action.status)),
     ]);
   }
 
@@ -269,7 +283,7 @@ export const buildJiraIssueDescription = (
     content.push(createBulletList(detailItems));
   }
 
-  // 3. Related Decisions (via relatedActionIds only)
+  // 4. Related Decisions (via relatedActionIds only)
   const relatedDecisions = draft.decisions
     .filter((decision) => isActiveLinkedOutcome(decision, action.id))
     .map(buildDecisionListItem)
@@ -280,7 +294,7 @@ export const buildJiraIssueDescription = (
     content.push(createBulletList(relatedDecisions));
   }
 
-  // 4. Related Risks & Blockers (via relatedActionIds only)
+  // 5. Related Risks & Blockers (via relatedActionIds only)
   const relatedRisks = draft.risks
     .filter((risk) => isActiveLinkedOutcome(risk, action.id))
     .map(buildRiskListItem)
@@ -291,7 +305,7 @@ export const buildJiraIssueDescription = (
     content.push(createBulletList(relatedRisks));
   }
 
-  // 5. Related Open Questions (via relatedActionIds only)
+  // 6. Related Open Questions (via relatedActionIds only)
   const relatedOpenQuestions = draft.openQuestions
     .filter((question) => isActiveLinkedOutcome(question, action.id))
     .map(buildOpenQuestionListItem)
@@ -302,7 +316,7 @@ export const buildJiraIssueDescription = (
     content.push(createBulletList(relatedOpenQuestions));
   }
 
-  // 6. Missing Information
+  // 7. Missing Information
   const missingItems = action.missingInformation
     .map((item) => item.trim())
     .filter((item) => item.length > 0)
@@ -313,16 +327,6 @@ export const buildJiraIssueDescription = (
   if (missingItems.length > 0) {
     content.push(createHeading('Missing Information'));
     content.push(createBulletList(missingItems));
-  }
-
-  // 7. Evidence
-  const evidenceParagraphs = textToParagraphNodes(action.evidenceQuote);
-  if (evidenceParagraphs.length > 0) {
-    content.push(createHeading('Evidence'));
-    content.push({
-      type: 'blockquote',
-      content: evidenceParagraphs,
-    });
   }
 
   return {
@@ -345,4 +349,7 @@ export const buildJiraIssuePayload = (
   issueTypeId,
   summary: formatAiGeneratedJiraSummary(action.summary),
   description: buildJiraIssueDescription(action, draft),
+  ...(action.priority ? { priority: action.priority } : {}),
+  ...(action.assignee ? { assigneeAccountId: action.assignee.accountId } : {}),
+  ...(action.dueDate ? { dueDate: action.dueDate } : {}),
 });

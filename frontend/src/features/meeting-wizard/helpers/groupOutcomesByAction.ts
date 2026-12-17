@@ -58,10 +58,19 @@ export const isMeetingLevelOutcome = (
 ): boolean =>
   resolveValidRelatedActionIds(relatedActionIds, actionIds).length === 0;
 
+/** True when the outcome is attached to, or AI-suggested for, the Action. */
+const isRelatedCandidate = (
+  item: { relatedActionIds: string[]; suggestedActionIds?: string[] },
+  actionId: string,
+): boolean =>
+  item.relatedActionIds.includes(actionId) ||
+  (item.suggestedActionIds ?? []).includes(actionId);
+
 /**
- * Related outcomes for one Action in the Review UI.
- * Includes rejected outcomes so they stay disabled in place with Restore.
- * Does not include meeting-level outcomes.
+ * Related Context candidates for one Action in the Review UI: outcomes the
+ * user has attached (`relatedActionIds`) plus outcomes the AI suggested for
+ * the Action that are not attached yet. The UI tells them apart by checking
+ * `relatedActionIds`. Does not include meeting-level outcomes.
  */
 export const getRelatedOutcomesForAction = (
   draft: MeetingAnalysisDraft,
@@ -69,18 +78,20 @@ export const getRelatedOutcomesForAction = (
 ): RelatedOutcomesGroup => {
   const action = draft.actions.find((item) => item.id === actionId);
   if (!action) {
-    return { decisions: [], risks: [], openQuestions: [] };
+    return {
+      decisions: [],
+      risks: [],
+      openQuestions: [],
+    };
   }
 
   return {
     decisions: draft.decisions.filter((item) =>
-      item.relatedActionIds.includes(actionId),
+      isRelatedCandidate(item, actionId),
     ),
-    risks: draft.risks.filter((item) =>
-      item.relatedActionIds.includes(actionId),
-    ),
+    risks: draft.risks.filter((item) => isRelatedCandidate(item, actionId)),
     openQuestions: draft.openQuestions.filter((item) =>
-      item.relatedActionIds.includes(actionId),
+      isRelatedCandidate(item, actionId),
     ),
   };
 };
@@ -93,17 +104,18 @@ export const getMeetingLevelOutcomes = (
   draft: MeetingAnalysisDraft,
 ): RelatedOutcomesGroup => {
   const actionIds = new Set(draft.actions.map((action) => action.id));
+  // Neither attached to nor suggested for any Action present in the draft.
+  const isUnlinked = (item: {
+    relatedActionIds: string[];
+    suggestedActionIds?: string[];
+  }): boolean =>
+    isMeetingLevelOutcome(item.relatedActionIds, actionIds) &&
+    isMeetingLevelOutcome(item.suggestedActionIds ?? [], actionIds);
 
   return {
-    decisions: draft.decisions.filter((item) =>
-      isMeetingLevelOutcome(item.relatedActionIds, actionIds),
-    ),
-    risks: draft.risks.filter((item) =>
-      isMeetingLevelOutcome(item.relatedActionIds, actionIds),
-    ),
-    openQuestions: draft.openQuestions.filter((item) =>
-      isMeetingLevelOutcome(item.relatedActionIds, actionIds),
-    ),
+    decisions: draft.decisions.filter(isUnlinked),
+    risks: draft.risks.filter(isUnlinked),
+    openQuestions: draft.openQuestions.filter(isUnlinked),
   };
 };
 

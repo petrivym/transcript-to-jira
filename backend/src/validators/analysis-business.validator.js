@@ -185,6 +185,45 @@ const hasAttributedFirstPersonEvidence = (ownerName, transcript, quote) => {
 };
 
 /**
+ * Ownership check for non-Latin names (for example Ukrainian), where the English
+ * cue words and ASCII word boundaries above cannot work. The evidence quote must
+ * sit on a line spoken by the owner (self-commitment) or must address the owner
+ * by name, allowing case endings ("Ярославе" for "Ярослав") and Markdown speaker
+ * labels such as "**Ярослав:**".
+ *
+ * @param {string} ownerName
+ * @param {string} transcript
+ * @param {string} quote
+ * @returns {boolean}
+ */
+const hasNonLatinOwnershipSupport = (ownerName, transcript, quote) => {
+  if (!/\P{ASCII}/u.test(ownerName) || quote.trim().length === 0) {
+    return false;
+  }
+
+  const escaped = ownerName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const nameInText = new RegExp(
+    `(?<![\\p{L}\\p{N}])${escaped}\\p{L}{0,3}(?![\\p{L}\\p{N}])`,
+    "iu",
+  );
+  const speakerLabel = new RegExp(`^[\\s*_#>-]*${escaped}[\\s*_]*:`, "iu");
+
+  const normalizedQuote = normalizeUnicode(quote).trim();
+  const quoteBody = normalizedQuote.replace(/^[^:\n]+:\s*/, "").trim();
+  const lines = normalizeUnicode(transcript).split(/\r?\n/);
+  const quoteLines = lines.filter(
+    (line) =>
+      line.includes(normalizedQuote) ||
+      (quoteBody.length > 0 && line.includes(quoteBody)),
+  );
+
+  return (
+    nameInText.test(normalizedQuote) ||
+    quoteLines.some((line) => speakerLabel.test(line) || nameInText.test(line))
+  );
+};
+
+/**
  * @param {string | null} ownerName
  * @param {string} transcript
  * @param {string} quote
@@ -215,6 +254,7 @@ const validateOwnerName = (ownerName, transcript, quote) => {
   const combined = `${transcript}\n${evidenceSource}`;
 
   const supported =
+    hasNonLatinOwnershipSupport(trimmedOwner, transcript, evidenceSource) ||
     hasOwnershipCommitmentCue(trimmedOwner, evidenceSource) ||
     hasSpeakerFirstPersonCommitment(trimmedOwner, evidenceSource) ||
     hasOwnershipCommitmentCue(trimmedOwner, combined) ||
@@ -512,6 +552,60 @@ const resolveRelatedActionIds = (relatedActionIds, ctx) => {
 };
 
 /**
+ * Validate nested acceptance criteria on an Action Item.
+ * Always returns an array (possibly empty). A criterion whose evidence is not an
+ * exact transcript substring is dropped and reported as a warning: the Action
+ * itself stays valid and the reviewer has nothing left to fix, so it must not
+ * block the review.
+ *
+ * @param {unknown} rawCriteria
+ * @param {string} actionLabel
+ * @param {string} transcript
+ * @param {string[]} warnings
+ * @returns {Array<{ id: string, description: unknown, evidence: { quote: string } }>}
+ */
+const validateNestedAcceptanceCriteria = (
+  rawCriteria,
+  actionLabel,
+  transcript,
+  warnings,
+) => {
+  const source = Array.isArray(rawCriteria) ? rawCriteria : [];
+  /** @type {Array<{ id: string, description: unknown, evidence: { quote: string } }>} */
+  const result = [];
+
+  for (const [index, criterion] of source.entries()) {
+    const itemIdOrIndex = isValidItemId(criterion?.id)
+      ? `"${criterion.id}"`
+      : String(index + 1);
+
+    if (!isValidItemId(criterion?.id)) {
+      // ID error already recorded via collectUniqueIdsOrReport; skip the item.
+      continue;
+    }
+
+    const quote = criterion.evidence?.quote;
+    if (!hasValidEvidenceQuote(quote) || !includesExact(transcript, quote)) {
+      warnings.push(
+        formatFinding(
+          ANALYSIS_VALIDATION_CODES.INVALID_EVIDENCE,
+          `Acceptance criterion ${itemIdOrIndex} on Action item ${actionLabel} was dropped because its evidence quote is missing or not an exact transcript substring.`,
+        ),
+      );
+      continue;
+    }
+
+    result.push({
+      id: criterion.id.trim(),
+      description: criterion.description,
+      evidence: { quote },
+    });
+  }
+
+  return result;
+};
+
+/**
  * @param {string} transcript
  * @param {{
  *   actions: Array<Record<string, unknown>>,
@@ -540,6 +634,9 @@ export const validateAnalysisBusinessRules = (transcript, analysis) => {
   const sourceDecisions = [...(analysis.decisions ?? [])];
   const sourceRisks = [...(analysis.risks ?? [])];
   const sourceOpenQuestions = [...(analysis.openQuestions ?? [])];
+  const sourceAcceptanceCriteria = sourceActions.flatMap((action) =>
+    Array.isArray(action.acceptanceCriteria) ? action.acceptanceCriteria : [],
+  );
 
   // 1. Validate IDs and uniqueness within each category.
   const actionIds = collectUniqueIdsOrReport(
@@ -550,6 +647,11 @@ export const validateAnalysisBusinessRules = (transcript, analysis) => {
   collectUniqueIdsOrReport(sourceDecisions, "Decision", errors);
   collectUniqueIdsOrReport(sourceRisks, "Risk", errors);
   collectUniqueIdsOrReport(sourceOpenQuestions, "Open question", errors);
+  collectUniqueIdsOrReport(
+    sourceAcceptanceCriteria,
+    "Acceptance criterion",
+    errors,
+  );
 
   const actionIdsAreUnique = !errors.some((message) =>
     message.startsWith(
@@ -620,15 +722,38 @@ export const validateAnalysisBusinessRules = (transcript, analysis) => {
       warnings.push(`Action item ${itemLabel}: ${missingResult.warning}`);
     }
 
+    const acceptanceCriteria = validateNestedAcceptanceCriteria(
+      action.acceptanceCriteria,
+      itemLabel,
+      transcript,
+      warnings,
+    );
+
+    const jiraIssueType =
+      action.jiraIssueType === 'Bug' || action.jiraIssueType === 'Task'
+        ? action.jiraIssueType
+        : 'Task';
+
     validatedActions.push({
       id: actionId,
       summary: action.summary,
       description: action.description,
       ownerName: ownerResult.ownerName,
+      // The AI's Jira user refs only count with a supported owner; they are
+      // resolved to real accounts in jira-owner-matching.service.js.
+      ...(ownerResult.ownerName && Array.isArray(action.ownerJiraRefs)
+        ? {
+            ownerJiraRefs: action.ownerJiraRefs.filter(
+              (ref) => typeof ref === "string" && ref.trim().length > 0,
+            ),
+          }
+        : {}),
       dueDateText: dueResult.dueDateText,
       priority,
       status: action.status,
+      jiraIssueType,
       missingInformation: missingResult.values,
+      acceptanceCriteria,
       evidence: { quote },
     });
   }
@@ -755,7 +880,7 @@ export const validateAnalysisBusinessRules = (transcript, analysis) => {
   );
 
   // Final actions should only keep relationships that still exist after evidence + dedupe.
-  // (Actions themselves do not carry relatedActionIds.)
+  // (Actions themselves do not carry relatedActionIds; acceptanceCriteria are nested.)
 
   return {
     isValid: errors.length === 0,

@@ -18,7 +18,9 @@
   },
   "expected": {
     "isValid": false,
-    "errorCodes": ["INVALID_RELATED_ACTION_IDS"],
+    "errorCodes": [
+      "INVALID_RELATED_ACTION_IDS"
+    ],
     "decisionCount": 0
   }
 }

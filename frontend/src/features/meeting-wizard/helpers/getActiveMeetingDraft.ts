@@ -50,7 +50,12 @@ export const getActiveMeetingDraft = (
   });
 
   return {
-    actions: activeActions.map((action) => ({ ...action })),
+    actions: activeActions.map((action) => ({
+      ...action,
+      acceptanceCriteria: action.acceptanceCriteria.filter(
+        (criterion) => criterion.reviewStatus === 'active',
+      ),
+    })),
     decisions: draft.decisions
       .filter((decision) => decision.reviewStatus === 'active')
       .map(mapDecision),

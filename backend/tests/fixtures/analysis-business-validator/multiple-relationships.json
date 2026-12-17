@@ -13,7 +13,8 @@
         "missingInformation": [],
         "evidence": {
           "quote": "John: I will fix authentication by Thursday."
-        }
+        },
+        "acceptanceCriteria": []
       },
       {
         "id": "action-2",
@@ -26,7 +27,8 @@
         "missingInformation": [],
         "evidence": {
           "quote": "Mike: I will contact infrastructure today."
-        }
+        },
+        "acceptanceCriteria": []
       }
     ],
     "decisions": [],
@@ -35,7 +37,10 @@
         "id": "risk-1",
         "description": "Testing is blocked without staging access.",
         "impact": null,
-        "relatedActionIds": ["action-2", "action-1"],
+        "relatedActionIds": [
+          "action-2",
+          "action-1"
+        ],
         "evidence": {
           "quote": "Testing is blocked without staging access."
         }
@@ -57,6 +62,9 @@
   "expected": {
     "isValid": true,
     "errorCodes": [],
-    "riskRelatedActionIds": ["action-2", "action-1"]
+    "riskRelatedActionIds": [
+      "action-2",
+      "action-1"
+    ]
   }
 }

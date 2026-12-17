@@ -5,7 +5,7 @@ import { createAppError } from '../errors/app-error.js';
 import { mapAnthropicError } from '../errors/map-anthropic-error.js';
 import { buildClaudeTranscriptParseParams } from '../helpers/build-claude-parse-params.js';
 import { finalizeClaudeParseResponse } from '../helpers/claude-parse-response.js';
-import { MEETING_ANALYSIS_SYSTEM_PROMPT } from '../prompts/meeting-analysis.prompt.js';
+import { buildMeetingAnalysisSystemPrompt } from '../prompts/meeting-analysis.prompt.js';
 import { AnalysisSchema } from '../schemas/analysis.schema.js';
 
 /**
@@ -17,6 +17,7 @@ export const CLAUDE_ANALYSIS_REQUEST_TIMEOUT_MS = 20 * 60 * 1000;
 
 /**
  * @param {string} transcript
+ * @param {{ jiraRoster?: Array<{ ref: string, displayName: string }> }} [options]
  * @returns {Promise<{
  *   analysis: import('zod').infer<typeof AnalysisSchema>,
  *   usage: NonNullable<ReturnType<typeof finalizeClaudeParseResponse>['usage']>,
@@ -25,7 +26,10 @@ export const CLAUDE_ANALYSIS_REQUEST_TIMEOUT_MS = 20 * 60 * 1000;
  *   effort: string,
  * }>}
  */
-export const analyzeTranscriptWithClaude = async (transcript) => {
+export const analyzeTranscriptWithClaude = async (
+  transcript,
+  { jiraRoster = [] } = {},
+) => {
   const modelId = env.CLAUDE_MODEL;
   const effort = env.CLAUDE_ANALYSIS_EFFORT;
 
@@ -34,7 +38,7 @@ export const analyzeTranscriptWithClaude = async (transcript) => {
       buildClaudeTranscriptParseParams({
         model: modelId,
         maxTokens: env.CLAUDE_MAX_TOKENS,
-        system: MEETING_ANALYSIS_SYSTEM_PROMPT,
+        system: buildMeetingAnalysisSystemPrompt(jiraRoster),
         transcript,
         schema: AnalysisSchema,
         effort,

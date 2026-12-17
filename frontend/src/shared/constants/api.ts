@@ -6,6 +6,9 @@ export const API_PATHS = {
   JIRA_PROJECTS: '/api/integrations/jira/projects',
   JIRA_BOARDS: '/api/integrations/jira/boards',
   JIRA_ISSUES: '/api/integrations/jira/issues',
+  JIRA_USERS: '/api/integrations/jira/users',
+  jiraProjectAssignableUsers: (projectKey: string): string =>
+    `/api/integrations/jira/projects/${encodeURIComponent(projectKey)}/assignable-users`,
   jiraBoardProjects: (boardId: string): string =>
     `/api/integrations/jira/boards/${encodeURIComponent(boardId)}/projects`,
   jiraProjectIssueTypes: (projectKey: string): string =>

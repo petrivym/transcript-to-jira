@@ -12,6 +12,7 @@ docs/       Shared documentation (API contract, etc.)
 
 ## Stack
 
+- Node.js **26** (root `.nvmrc`; Docker `node:26-alpine`; CI `node-version-file: .nvmrc`). Do not use older system Node (e.g. 10).
 - Frontend: React 19 + TypeScript + Vite, ELEKS UI (`@eleks-ui/components`, `@eleks-ui/theme`), `@mui/icons-material`, Vitest + React Testing Library, Prettier (`singleQuote: true`) and ESLint
 - Backend: Node.js + Express (JavaScript ESM) — Zod, dotenv, cors, helmet
 

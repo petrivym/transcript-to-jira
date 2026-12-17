@@ -22,6 +22,8 @@ The user pastes or uploads a meeting transcript. In a single call, the backend s
 | **Risks**          | Risks / blockers / dependencies (including mitigation and owner, if stated) |
 | **Open Questions** | Unresolved questions (with owner, only if explicitly assigned)              |
 
+The model also picks the Jira owner of each Action: the system prompt lists active Jira users as `[U1] Name` refs, and the schema field `ownerJiraRefs` returns one ref when sure, several only if the transcript cannot distinguish them (user confirms), or `[]`. The server only looks refs up in the real user list; it never matches names itself and the model never sees account IDs.
+
 After Claude, the backend runs **deterministic business validation** (no second LLM call and no Jira): it checks evidence, IDs, relationships, owner/deadline/priority (partially), and deduplication.
 
 The frontend shows the result in wizard Step 2: actions are editable, other categories are read-only.
@@ -168,7 +170,7 @@ Rules:
 - The Issue Type dropdown is not disabled because the default value is invalid. A placeholder ("Select an issue type…") is shown instead.
 - Rejected Actions are not sent to Jira.
 - Summary: `formatAiGeneratedJiraSummary(summary)` adds `[AI-generated] ` once and keeps the result within 255 characters.
-- Description: the ADF document is built only from `relatedActionIds`, so Decisions, Risks, and Open Questions appear only when they are linked to the Action. The same builder produces both the UI preview and the request payload.
+- Description: Acceptance Criteria come from the Action itself. Decisions, Risks, and Open Questions are included only when linked via `relatedActionIds`. The same builder produces both the UI preview and the request payload.
 - The backend passes an ADF description through as is when it is valid. A plain string is converted with `textToAdf`.
 - Jira credentials stay on the backend (Basic Auth is built server-side). The frontend never receives them.
 
@@ -179,7 +181,8 @@ Sections are added only when they have content:
 | Section                  | Source                                                    |
 | ------------------------ | --------------------------------------------------------- |
 | Action description       | `action.description`                                      |
-| Meeting details          | Owner, Due date, Priority, Status (bullet list)           |
+| Acceptance Criteria      | Nested `action.acceptanceCriteria`, not rejected          |
+| Meeting details          | Owner, Due date, Status (bullet list; Priority is sent as the native Jira field, not as text) |
 | Related Decisions        | Decisions linked by `relatedActionIds`, not rejected      |
 | Related Risks & Blockers | Risks linked by `relatedActionIds`, not rejected          |
 | Related Open Questions   | Open Questions linked by `relatedActionIds`, not rejected |
@@ -307,6 +310,7 @@ File: `backend/src/schemas/analysis.schema.js`
 | `priority`           | `Highest`\|`High`\|`Medium`\|`Low`\| null | only if explicitly stated                         |
 | `status`             | `confirmed`\|`candidate`                  | commitment vs. unassigned work                    |
 | `missingInformation` | string[]                                  | what is missing (especially for candidate)        |
+| `acceptanceCriteria` | AcceptanceCriterion[]                     | always present; `[]` when none stated             |
 | `evidence`           | Evidence                                  | quote                                             |
 
 #### Decision
@@ -343,6 +347,16 @@ File: `backend/src/schemas/analysis.schema.js`
 | `ownerName`            | string \| null        | who should resolve the question      |
 | `relatedActionIds`     | string[]              |
 | `evidence`             | Evidence              |
+
+#### Acceptance Criterion (nested on Action)
+
+| Field         | Type                   |
+| ------------- | ---------------------- | ------------------------------ |
+| `id`          | string (`criterion-N`) |
+| `description` | string                 |
+| `evidence`    | Evidence               | transcript-grounded quote only |
+
+Every Action always includes `acceptanceCriteria: AcceptanceCriterion[]` (use `[]` when none apply).
 
 Root object is always:
 
@@ -523,7 +537,7 @@ Finding codes (`ANALYSIS_VALIDATION_CODES`):
 
 ### Core rules
 
-1. **Evidence (hard):** for every item in all categories, the quote must be an exact substring (Unicode NFC). Otherwise the item is dropped and an error is raised.
+1. **Evidence (hard):** for every item in all categories, the quote must be an exact substring (Unicode NFC). Otherwise the item is dropped and an error is raised. Exception: a nested Acceptance Criterion with invalid evidence is dropped with an `INVALID_EVIDENCE` **warning** (not an error), because its Action stays valid and nothing is left for the reviewer to fix; Step 2 shows warnings in a non-blocking alert.
 2. **IDs (hard):** required, non-empty; duplicates within a category are errors.
 3. **relatedActionIds (hard + cleanup):** must be an array; unknown refs → error / cleanup; remapped after dedupe.
 4. **Owner (soft, actions):** the name must appear in the transcript with commitment cues; otherwise `null` + warning.

@@ -1,0 +1,11 @@
+{
+  "mcpServers": {
+    "eleks-ui": {
+      "command": "eleks-ui",
+      "args": ["start-mcp"],
+      "env": {
+        "FIGMA_ACCESS_TOKEN": "${FIGMA_ACCESS_TOKEN}"
+      }
+    }
+  }
+}

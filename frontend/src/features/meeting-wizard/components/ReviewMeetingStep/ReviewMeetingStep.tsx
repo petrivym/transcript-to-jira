@@ -1,5 +1,12 @@
-import { useMemo, useState } from 'react';
-import { Alert, Box, Chip, Heading, Typography } from '@eleks-ui/components';
+import { useEffect, useMemo, useState } from 'react';
+import {
+  Alert,
+  Box,
+  Button,
+  Chip,
+  Heading,
+  Typography,
+} from '@eleks-ui/components';
 import type {
   ClaudeCostEstimate,
   ClaudeModelInfo,
@@ -10,6 +17,11 @@ import {
   relatedGroupHasItems,
 } from '../../helpers/groupOutcomesByAction';
 import { getActionFieldErrors } from '../../helpers/isMeetingDraftReady';
+import {
+  parseValidationWarning,
+  type ActionHighlightTarget,
+} from '../../helpers/parseValidationWarning';
+import { useJiraUsers } from '../../hooks/useJiraUsers';
 import type {
   AnalysisValidation,
   EditableActionDraft,
@@ -26,7 +38,10 @@ import { CategorySection } from './CategorySection';
 import { EditableDecisionCard } from './EditableDecisionCard';
 import { EditableOpenQuestionCard } from './EditableOpenQuestionCard';
 import { EditableRiskCard } from './EditableRiskCard';
-import { RelatedContextPanel } from './RelatedContextPanel';
+import {
+  RelatedContextPanel,
+  type RelatedContextCategory,
+} from './RelatedContextPanel';
 
 interface ReviewMeetingStepProps {
   draft: MeetingAnalysisDraft;
@@ -44,6 +59,28 @@ type RejectableCategory = 'actions' | 'decisions' | 'risks' | 'openQuestions';
 
 const chipSx = { cursor: 'pointer' } as const;
 
+const updateActionLinks = <T extends { relatedActionIds: string[] }>(
+  items: T[],
+  matches: (item: T) => boolean,
+  actionId: string,
+  attached: boolean,
+): T[] =>
+  items.map((item) => {
+    if (!matches(item)) {
+      return item;
+    }
+    const alreadyAttached = item.relatedActionIds.includes(actionId);
+    if (attached === alreadyAttached) {
+      return item;
+    }
+    return {
+      ...item,
+      relatedActionIds: attached
+        ? [...item.relatedActionIds, actionId]
+        : item.relatedActionIds.filter((id) => id !== actionId),
+    };
+  });
+
 export const ReviewMeetingStep = ({
   draft,
   validation,
@@ -52,7 +89,56 @@ export const ReviewMeetingStep = ({
   modelInfo,
   onChange,
 }: ReviewMeetingStepProps) => {
+  const jiraUsers = useJiraUsers();
   const [meetingLevelExpanded, setMeetingLevelExpanded] = useState(true);
+  const [highlight, setHighlight] = useState<{
+    actionId: string;
+    target: ActionHighlightTarget;
+  } | null>(null);
+
+  // The warning highlight is temporary: it clears on blur and after a few seconds.
+  useEffect(() => {
+    if (!highlight) {
+      return undefined;
+    }
+    const timeoutId = window.setTimeout(() => setHighlight(null), 6000);
+    return () => window.clearTimeout(timeoutId);
+  }, [highlight]);
+
+  /** Jump to the Action field a validation warning is about and highlight it. */
+  const handleWarningClick = (message: string) => {
+    const parsed = parseValidationWarning(message);
+    const action = parsed
+      ? draft.actions.find((item) => item.id === parsed.actionId)
+      : undefined;
+    if (!parsed || !action) {
+      return;
+    }
+
+    // Criteria dropped entirely leave no card to point at: fall back to the Action.
+    const target: ActionHighlightTarget =
+      parsed.target === 'acceptanceCriteria' &&
+      action.acceptanceCriteria.length === 0
+        ? 'card'
+        : parsed.target;
+
+    setHighlight({ actionId: action.id, target });
+
+    const targetId =
+      target === 'card'
+        ? `action-card-${action.id}`
+        : target === 'acceptanceCriteria'
+          ? `action-${action.id}-acceptance-criteria`
+          : `action-${action.id}-${target}`;
+
+    window.setTimeout(() => {
+      const element = document.getElementById(targetId);
+      element?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      if (target !== 'card' && target !== 'acceptanceCriteria') {
+        element?.focus({ preventScroll: true });
+      }
+    }, 0);
+  };
 
   const fieldErrors = getActionFieldErrors(draft);
   const grouped = useMemo(() => groupOutcomesByAction(draft), [draft]);
@@ -151,6 +237,76 @@ export const ReviewMeetingStep = ({
     });
   };
 
+  /** Attach an outcome to (or detach it from) an Action via relatedActionIds. */
+  const setRelatedContextLink = (
+    category: RelatedContextCategory,
+    id: string,
+    actionId: string,
+    attached: boolean,
+  ) => {
+    const matchesId = (item: { id: string }) => item.id === id;
+    onChange({
+      ...draft,
+      decisions:
+        category === 'decisions'
+          ? updateActionLinks(draft.decisions, matchesId, actionId, attached)
+          : draft.decisions,
+      risks:
+        category === 'risks'
+          ? updateActionLinks(draft.risks, matchesId, actionId, attached)
+          : draft.risks,
+      openQuestions:
+        category === 'openQuestions'
+          ? updateActionLinks(draft.openQuestions, matchesId, actionId, attached)
+          : draft.openQuestions,
+    });
+  };
+
+  /** Attach every AI-suggested, still-active outcome of the Action. */
+  const addAllRelatedContext = (actionId: string) => {
+    const isSuggestedActive = (item: {
+      reviewStatus: ReviewStatus;
+      suggestedActionIds?: string[];
+    }) =>
+      item.reviewStatus === 'active' &&
+      (item.suggestedActionIds ?? []).includes(actionId);
+
+    onChange({
+      ...draft,
+      decisions: updateActionLinks(
+        draft.decisions,
+        isSuggestedActive,
+        actionId,
+        true,
+      ),
+      risks: updateActionLinks(draft.risks, isSuggestedActive, actionId, true),
+      openQuestions: updateActionLinks(
+        draft.openQuestions,
+        isSuggestedActive,
+        actionId,
+        true,
+      ),
+    });
+  };
+
+  /** Detach every outcome currently attached to the Action. */
+  const removeAllRelatedContext = (actionId: string) => {
+    const isAttached = (item: { relatedActionIds: string[] }) =>
+      item.relatedActionIds.includes(actionId);
+
+    onChange({
+      ...draft,
+      decisions: updateActionLinks(draft.decisions, isAttached, actionId, false),
+      risks: updateActionLinks(draft.risks, isAttached, actionId, false),
+      openQuestions: updateActionLinks(
+        draft.openQuestions,
+        isAttached,
+        actionId,
+        false,
+      ),
+    });
+  };
+
   const setItemReviewStatus = (
     category: RejectableCategory,
     id: string,
@@ -244,13 +400,37 @@ export const ReviewMeetingStep = ({
         </Alert>
       )}
 
-      {validation.warnings.length > 0 && (
+      {validation.warnings?.length > 0 && (
         <Alert severity="warning">
-          {validation.warnings.map((message) => (
-            <Typography key={message} variant="body2" component="div">
-              {message}
-            </Typography>
-          ))}
+          {validation.warnings.map((message) => {
+            const hasTarget = parseValidationWarning(message) !== null;
+            return hasTarget ? (
+              <Box key={message}>
+                <Button
+                  variant="text"
+                  color="inherit"
+                  size="small"
+                  onClick={() => handleWarningClick(message)}
+                  aria-label={`Go to field: ${message}`}
+                  sx={{
+                    p: 0,
+                    minWidth: 0,
+                    textAlign: 'left',
+                    justifyContent: 'flex-start',
+                    textTransform: 'none',
+                    fontWeight: 400,
+                    textDecoration: 'underline',
+                  }}
+                >
+                  {message}
+                </Button>
+              </Box>
+            ) : (
+              <Typography key={message} variant="body2" component="div">
+                {message}
+              </Typography>
+            );
+          })}
         </Alert>
       )}
 
@@ -264,8 +444,15 @@ export const ReviewMeetingStep = ({
           <ActionItemCard
             key={action.id}
             action={action}
+            jiraUsers={jiraUsers.users}
+            jiraUsersLoading={jiraUsers.isLoading}
+            jiraUsersError={jiraUsers.error}
             summaryError={fieldErrors[action.id]?.summary}
             descriptionError={fieldErrors[action.id]?.description}
+            highlightedTarget={
+              highlight?.actionId === action.id ? highlight.target : undefined
+            }
+            onHighlightClear={() => setHighlight(null)}
             onChange={updateAction}
             onReject={() =>
               setItemReviewStatus('actions', action.id, 'rejected')
@@ -276,29 +463,20 @@ export const ReviewMeetingStep = ({
             relatedContext={
               <RelatedContextPanel
                 panelId={`action-${action.id}`}
+                actionId={action.id}
                 related={related}
                 instanceKeyPrefix={`${action.id}::`}
                 onDecisionChange={updateDecision}
                 onRiskChange={updateRisk}
                 onQuestionChange={updateQuestion}
-                onDecisionReject={(id) =>
-                  setItemReviewStatus('decisions', id, 'rejected')
+                onAdd={(category, id) =>
+                  setRelatedContextLink(category, id, action.id, true)
                 }
-                onRiskReject={(id) =>
-                  setItemReviewStatus('risks', id, 'rejected')
+                onRemove={(category, id) =>
+                  setRelatedContextLink(category, id, action.id, false)
                 }
-                onQuestionReject={(id) =>
-                  setItemReviewStatus('openQuestions', id, 'rejected')
-                }
-                onDecisionRestore={(id) =>
-                  setItemReviewStatus('decisions', id, 'active')
-                }
-                onRiskRestore={(id) =>
-                  setItemReviewStatus('risks', id, 'active')
-                }
-                onQuestionRestore={(id) =>
-                  setItemReviewStatus('openQuestions', id, 'active')
-                }
+                onAddAll={() => addAllRelatedContext(action.id)}
+                onRemoveAll={() => removeAllRelatedContext(action.id)}
               />
             }
           />
@@ -324,12 +502,6 @@ export const ReviewMeetingStep = ({
                     key={decision.id}
                     decision={decision}
                     onChange={updateDecision}
-                    onReject={() =>
-                      setItemReviewStatus('decisions', decision.id, 'rejected')
-                    }
-                    onRestore={() =>
-                      setItemReviewStatus('decisions', decision.id, 'active')
-                    }
                     actionLinkOptions={actionLinkOptions}
                     onLinkToAction={(actionId) =>
                       linkDecisionToAction(decision.id, actionId)
@@ -346,12 +518,6 @@ export const ReviewMeetingStep = ({
                     key={risk.id}
                     risk={risk}
                     onChange={updateRisk}
-                    onReject={() =>
-                      setItemReviewStatus('risks', risk.id, 'rejected')
-                    }
-                    onRestore={() =>
-                      setItemReviewStatus('risks', risk.id, 'active')
-                    }
                   />
                 ))}
               </Box>
@@ -364,20 +530,6 @@ export const ReviewMeetingStep = ({
                     key={question.id}
                     question={question}
                     onChange={updateQuestion}
-                    onReject={() =>
-                      setItemReviewStatus(
-                        'openQuestions',
-                        question.id,
-                        'rejected',
-                      )
-                    }
-                    onRestore={() =>
-                      setItemReviewStatus(
-                        'openQuestions',
-                        question.id,
-                        'active',
-                      )
-                    }
                     actionLinkOptions={actionLinkOptions}
                     onLinkToAction={(actionId) =>
                       linkQuestionToAction(question.id, actionId)

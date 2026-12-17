@@ -31,6 +31,7 @@ const buildReviewedAnalysis = () => ({
       priority: null,
       status: 'confirmed',
       missingInformation: [],
+      acceptanceCriteria: [],
       evidence: {
         quote:
           "Maria: Users are still reporting duplicate notifications. I'll investigate backend retries and idempotency by Thursday.",
@@ -46,6 +47,7 @@ const buildReviewedAnalysis = () => ({
       priority: null,
       status: 'confirmed',
       missingInformation: [],
+      acceptanceCriteria: [],
       evidence: {
         quote:
           "Maria: I'll send you the payload if I find a reproducible case.",
@@ -63,6 +65,7 @@ const buildReviewedAnalysis = () => ({
       missingInformation: [
         'Example payload or clear expected behavior from Maria',
       ],
+      acceptanceCriteria: [],
       evidence: {
         quote:
           'Ihor: Once we have an example payload or clear expected behavior from Maria, I can add a duplicate event delivery test.',
@@ -77,6 +80,7 @@ const buildReviewedAnalysis = () => ({
       priority: null,
       status: 'confirmed',
       missingInformation: ['Stable Android build'],
+      acceptanceCriteria: [],
       evidence: {
         quote:
           'Ihor: I also need to continue Android regression, but that depends on receiving a stable Android build.',
@@ -91,6 +95,7 @@ const buildReviewedAnalysis = () => ({
       priority: null,
       status: 'confirmed',
       missingInformation: [],
+      acceptanceCriteria: [],
       evidence: {
         quote:
           "Nazar: CI runners failed twice this morning. I'll investigate the CI runner failures.",
@@ -105,6 +110,7 @@ const buildReviewedAnalysis = () => ({
       priority: null,
       status: 'confirmed',
       missingInformation: [],
+      acceptanceCriteria: [],
       evidence: {
         quote: "Andrii: Okay, I'll do that after the call.",
       },
@@ -118,6 +124,7 @@ const buildReviewedAnalysis = () => ({
       priority: null,
       status: 'confirmed',
       missingInformation: [],
+      acceptanceCriteria: [],
       evidence: {
         quote:
           'Nazar: I can also check what duplicate-event data we already have available.',
@@ -133,6 +140,7 @@ const buildReviewedAnalysis = () => ({
       priority: null,
       status: 'confirmed',
       missingInformation: [],
+      acceptanceCriteria: [],
       evidence: {
         quote:
           "Olena: In Figma there is a partially_read status, but backend currently only supports read and unread. I'm not sure what partially_read should mean. I'll check with Product Design whether this is still a valid requirement.",

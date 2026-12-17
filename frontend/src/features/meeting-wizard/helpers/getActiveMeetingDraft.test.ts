@@ -9,10 +9,28 @@ const buildDraft = (): MeetingAnalysisDraft => ({
       summary: 'Active action',
       description: 'Keep me',
       ownerName: 'Ada',
+      assignee: null,
+      assigneeCandidates: [],
       dueDateText: null,
+      dueDate: null,
       priority: null,
       status: 'confirmed',
+      jiraIssueType: 'Task',
       missingInformation: [],
+      acceptanceCriteria: [
+        {
+          id: 'criterion-1',
+          description: 'Active criterion',
+          evidence: { quote: 'criterion quote' },
+          reviewStatus: 'active',
+        },
+        {
+          id: 'criterion-2',
+          description: 'Rejected criterion',
+          evidence: { quote: 'rejected criterion quote' },
+          reviewStatus: 'rejected',
+        },
+      ],
       evidenceQuote: 'quote',
       reviewStatus: 'active',
     },
@@ -21,10 +39,15 @@ const buildDraft = (): MeetingAnalysisDraft => ({
       summary: 'Rejected action',
       description: 'Hide me',
       ownerName: null,
+      assignee: null,
+      assigneeCandidates: [],
       dueDateText: null,
+      dueDate: null,
       priority: null,
       status: 'candidate',
+      jiraIssueType: 'Task',
       missingInformation: [],
+      acceptanceCriteria: [],
       evidenceQuote: 'quote',
       reviewStatus: 'rejected',
     },
@@ -85,11 +108,15 @@ describe('getActiveMeetingDraft', () => {
     expect(active.decisions[0]?.relatedActionIds).toEqual(['action-1']);
     expect(active.risks[0]?.relatedActionIds).toEqual([]);
     expect(active.openQuestions[0]?.relatedActionIds).toEqual(['action-1']);
+    expect(active.actions[0]?.acceptanceCriteria.map((item) => item.id)).toEqual(
+      ['criterion-1'],
+    );
 
     expect(draft.decisions[0]?.relatedActionIds).toEqual([
       'action-1',
       'action-2',
     ]);
+    expect(draft.actions[0]?.acceptanceCriteria).toHaveLength(2);
     expect(draft.actions[1]?.reviewStatus).toBe('rejected');
   });
 

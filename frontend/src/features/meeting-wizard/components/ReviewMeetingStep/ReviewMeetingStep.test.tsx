@@ -11,11 +11,23 @@ const buildDraft = (): MeetingAnalysisDraft => ({
       id: 'action-1',
       summary: 'Investigate retries',
       description: 'Check backend retries',
+      assignee: null,
+      assigneeCandidates: [],
       ownerName: 'Maria',
       dueDateText: 'Thursday',
+      dueDate: null,
       priority: null,
       status: 'confirmed',
+      jiraIssueType: 'Task',
       missingInformation: [],
+      acceptanceCriteria: [
+        {
+          id: 'criterion-1',
+          description: 'Retries stop after three attempts',
+          evidence: { quote: 'Retries stop after three attempts.' },
+          reviewStatus: 'active',
+        },
+      ],
       evidenceQuote: 'Maria: I will investigate.',
       reviewStatus: 'active',
     },
@@ -23,11 +35,16 @@ const buildDraft = (): MeetingAnalysisDraft => ({
       id: 'action-2',
       summary: 'Needs owner action',
       description: 'Unassigned work',
+      assignee: null,
+      assigneeCandidates: [],
       ownerName: null,
       dueDateText: null,
+      dueDate: null,
       priority: null,
       status: 'candidate',
+      jiraIssueType: 'Task',
       missingInformation: ['owner'],
+      acceptanceCriteria: [],
       evidenceQuote: 'Someone should look into this.',
       reviewStatus: 'active',
     },
@@ -140,7 +157,6 @@ const renderReview = (
 
 describe('ReviewMeetingStep', () => {
   afterEach(() => {
-    vi.unstubAllGlobals();
     vi.restoreAllMocks();
   });
 
@@ -154,7 +170,7 @@ describe('ReviewMeetingStep', () => {
     expect(screen.getAllByText(/Meeting-level \(3\)/i).length).toBeGreaterThan(
       0,
     );
-    expect(screen.getByText(/Related Context \(4\)/i)).toBeInTheDocument();
+    expect(screen.getByText(/Related Context \(4 of 4 added\)/i)).toBeInTheDocument();
 
     const actionsSection = document.getElementById('review-section-actions');
     expect(actionsSection).not.toBeNull();
@@ -318,7 +334,7 @@ describe('ReviewMeetingStep', () => {
     ).toBeInTheDocument();
   }, 20_000);
 
-  it('edits a shared outcome once and rejects it from every active location', async () => {
+  it('edits a shared outcome once and removes it from one action only', async () => {
     const user = userEvent.setup();
     let draft = buildDraft();
     const onChange = vi.fn((next: MeetingAnalysisDraft) => {
@@ -352,39 +368,20 @@ describe('ReviewMeetingStep', () => {
       screen.getAllByDisplayValue('Share daily status edited'),
     ).toHaveLength(2);
 
+    // Remove detaches it from the first action only; the second keeps it.
     await user.click(
       screen.getAllByRole('button', {
-        name: /reject decision share daily status edited/i,
+        name: /remove decision share daily status edited from this action/i,
       })[0]!,
     );
 
     expect(
       draft.decisions.find((item) => item.id === 'decision-shared')
-        ?.reviewStatus,
-    ).toBe('rejected');
-    expect(screen.queryByText(/Rejected items/i)).not.toBeInTheDocument();
-    const rejectedFields = screen.getAllByDisplayValue(
-      'Share daily status edited',
-    );
-    expect(rejectedFields.length).toBeGreaterThan(0);
-    expect(rejectedFields[0]).toBeDisabled();
-
-    await user.click(
-      screen.getAllByRole('button', {
-        name: /restore decision share daily status edited/i,
-      })[0]!,
-    );
-
-    expect(
-      draft.decisions.find((item) => item.id === 'decision-shared')
-        ?.reviewStatus,
-    ).toBe('active');
+        ?.relatedActionIds,
+    ).toEqual(['action-2']);
     expect(
       screen.getAllByDisplayValue('Share daily status edited'),
-    ).toHaveLength(2);
-    expect(
-      screen.getAllByDisplayValue('Share daily status edited')[0],
-    ).not.toBeDisabled();
+    ).toHaveLength(1);
   }, 20_000);
 
   it('keeps related outcomes after rejecting an action and restores grouping on restore', async () => {
@@ -445,13 +442,98 @@ describe('ReviewMeetingStep', () => {
     expect(
       draft.actions.find((item) => item.id === 'action-1')?.reviewStatus,
     ).toBe('active');
-    expect(screen.getByText(/Related Context \(4\)/i)).toBeInTheDocument();
+    expect(screen.getByText(/Related Context \(4 of 4 added\)/i)).toBeInTheDocument();
     expect(
       within(actionsSection).getByDisplayValue('Investigate retries'),
     ).not.toBeDisabled();
     expect(
       within(actionsSection).getByDisplayValue('Keep lastReadAt'),
     ).toBeInTheDocument();
+  }, 20_000);
+
+  it('edits and rejects/restores the Action acceptance criteria card', async () => {
+    const user = userEvent.setup();
+    let draft = buildDraft();
+    const onChange = vi.fn((next: MeetingAnalysisDraft) => {
+      draft = next;
+      rerender(
+        <ReviewMeetingStep
+          draft={draft}
+          validation={{ isValid: true, errors: [], warnings: [] }}
+          usage={usage}
+          cost={cost}
+          onChange={onChange}
+        />,
+      );
+    });
+
+    const { rerender } = renderReview(draft, onChange);
+
+    const actionsSection = document.getElementById(
+      'review-section-actions',
+    ) as HTMLElement;
+    // One card per Action: bulleted Description and Evidence lists.
+    expect(
+      within(actionsSection).getByDisplayValue(
+        '• Retries stop after three attempts',
+      ),
+    ).toBeInTheDocument();
+    expect(
+      within(actionsSection).getByDisplayValue(
+        '• Retries stop after three attempts.',
+      ),
+    ).toBeInTheDocument();
+    expect(
+      within(actionsSection).getByText('Acceptance Criteria'),
+    ).toBeInTheDocument();
+
+    fireEvent.change(
+      within(actionsSection).getByDisplayValue(
+        '• Retries stop after three attempts',
+      ),
+      {
+        target: { value: '• Retries stop after five attempts' },
+      },
+    );
+
+    expect(
+      draft.actions
+        .find((item) => item.id === 'action-1')
+        ?.acceptanceCriteria.find((item) => item.id === 'criterion-1')
+        ?.description,
+    ).toBe('Retries stop after five attempts');
+
+    await user.click(
+      screen.getByRole('button', {
+        name: /reject acceptance criteria for investigate retries/i,
+      }),
+    );
+
+    expect(
+      draft.actions
+        .find((item) => item.id === 'action-1')
+        ?.acceptanceCriteria.find((item) => item.id === 'criterion-1')
+        ?.reviewStatus,
+    ).toBe('rejected');
+    expect(
+      screen.getByDisplayValue('• Retries stop after five attempts'),
+    ).toBeDisabled();
+
+    await user.click(
+      screen.getByRole('button', {
+        name: /restore acceptance criteria for investigate retries/i,
+      }),
+    );
+
+    expect(
+      draft.actions
+        .find((item) => item.id === 'action-1')
+        ?.acceptanceCriteria.find((item) => item.id === 'criterion-1')
+        ?.reviewStatus,
+    ).toBe('active');
+    expect(
+      screen.getByDisplayValue('• Retries stop after five attempts'),
+    ).not.toBeDisabled();
   }, 20_000);
 
   it('edits categories and rejects/restores items', async () => {
@@ -474,7 +556,8 @@ describe('ReviewMeetingStep', () => {
     const { rerender } = renderReview(draft, onChange);
 
     expect(screen.getByText('Committed')).toBeInTheDocument();
-    expect(screen.getByDisplayValue('Thursday')).toBeInTheDocument();
+    // Relative wording cannot become a date, so the picker shows it as a hint.
+    expect(screen.getByText(/Transcript said "Thursday"/i)).toBeInTheDocument();
 
     fireEvent.change(screen.getByDisplayValue('Investigate retries'), {
       target: { value: 'Investigate retries edited' },
@@ -491,26 +574,38 @@ describe('ReviewMeetingStep', () => {
         target: { value: 'How many users were affected edited?' },
       },
     );
+    fireEvent.change(
+      screen.getByDisplayValue('• Retries stop after three attempts'),
+      {
+        target: { value: '• Retries stop after three attempts edited' },
+      },
+    );
     expect(onChange).toHaveBeenCalled();
 
+    // Related context is detached with Remove (Reject only exists on Actions).
+    await user.click(
+      screen.getByRole('button', {
+        name: /remove decision keep lastreadat edited from this action/i,
+      }),
+    );
+    await user.click(
+      screen.getByRole('button', {
+        name: /remove risk duplicate notifications edited from this action/i,
+      }),
+    );
+    await user.click(
+      screen.getByRole('button', {
+        name: /remove open question how many users were affected edited\? from this action/i,
+      }),
+    );
+    await user.click(
+      screen.getByRole('button', {
+        name: /reject acceptance criteria for investigate retries edited/i,
+      }),
+    );
     await user.click(
       screen.getByRole('button', {
         name: /reject action investigate retries edited/i,
-      }),
-    );
-    await user.click(
-      screen.getByRole('button', {
-        name: /reject decision keep lastreadat edited/i,
-      }),
-    );
-    await user.click(
-      screen.getByRole('button', {
-        name: /reject risk duplicate notifications edited/i,
-      }),
-    );
-    await user.click(
-      screen.getByRole('button', {
-        name: /reject open question how many users were affected edited/i,
       }),
     );
 
@@ -518,7 +613,12 @@ describe('ReviewMeetingStep', () => {
     expect(
       screen.getByDisplayValue('Investigate retries edited'),
     ).toBeDisabled();
-    expect(screen.getByDisplayValue('Keep lastReadAt edited')).toBeDisabled();
+    // Detached from its only action, the decision becomes meeting-level.
+    expect(
+      within(
+        document.getElementById('review-section-meeting-level') as HTMLElement,
+      ).getByDisplayValue('Keep lastReadAt edited'),
+    ).toBeInTheDocument();
 
     await user.click(
       screen.getByRole('button', {

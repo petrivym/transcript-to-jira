@@ -11,8 +11,13 @@ import {
   combineClaudeCost,
   combineClaudeUsage,
 } from '../helpers/combine-claude-usage.js';
+import { buildJiraUserRoster } from '../prompts/meeting-analysis.prompt.js';
 import { validateAnalysisBusinessRules } from '../validators/analysis-business.validator.js';
 import { analyzeTranscriptWithClaude } from './claude-analysis.service.js';
+import {
+  attachAssigneeMatches,
+  loadJiraUsersSafely,
+} from './jira-owner-matching.service.js';
 import { normalizeTranscript } from './transcript-normalization.service.js';
 import { prevalidateTranscriptWithClaude } from './transcript-prevalidation.service.js';
 
@@ -83,9 +88,14 @@ export const processTranscriptInput = async ({ transcript, source }) => {
   let analysis;
   let analysisResultModelId;
   let analysisResultEffort;
+  // Jira users let the model link a named owner to a real user (verified later).
+  // Never throws: without Jira the list is empty.
+  const jiraRoster = buildJiraUserRoster(await loadJiraUsersSafely());
 
   try {
-    const result = await analyzeTranscriptWithClaude(canonicalTranscript);
+    const result = await analyzeTranscriptWithClaude(canonicalTranscript, {
+      jiraRoster,
+    });
     analysis = result.analysis;
     analysisUsage = result.usage;
     analysisCost = result.cost;
@@ -118,6 +128,14 @@ export const processTranscriptInput = async ({ transcript, source }) => {
     analysis,
   );
 
+  const analysisWithAssignees =
+    validation.analysis && Array.isArray(validation.analysis.actions)
+      ? {
+          ...validation.analysis,
+          actions: attachAssigneeMatches(validation.analysis.actions, jiraRoster),
+        }
+      : validation.analysis;
+
   // Primary = analysis so combined usage.model stays the main analyzer ID.
   const usage = combineClaudeUsage(analysisUsage, preValidation.usage);
   const cost = combineClaudeCost(analysisCost, preValidation.cost);
@@ -128,7 +146,7 @@ export const processTranscriptInput = async ({ transcript, source }) => {
       transcript: canonicalTranscript,
       source,
       characterCount: canonicalTranscript.length,
-      analysis: validation.analysis,
+      analysis: analysisWithAssignees,
       validation: {
         isValid: validation.isValid,
         errors: validation.errors,

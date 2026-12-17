@@ -35,7 +35,7 @@ Important constraints:
 Before implementing backend changes:
 
 1. Inspect the existing backend structure.
-2. Check the installed Node.js and Express versions.
+2. Check the installed Node.js and Express versions (repo standard is Node 26 — see root `.nvmrc`).
 3. Inspect the existing route and middleware configuration.
 4. Identify existing validation and error-handling utilities.
 5. Check the existing environment configuration.

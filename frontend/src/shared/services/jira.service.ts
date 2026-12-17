@@ -52,6 +52,17 @@ export interface CreateJiraIssueItemInput {
   issueTypeId: string;
   summary: string;
   description: string | JiraAdfDocument;
+  /** Priority name; the backend resolves the Jira priority id from project metadata. */
+  priority?: string;
+  /** Jira accountId of the assignee; omitted for Unassigned. */
+  assigneeAccountId?: string;
+  /** Due date as `YYYY-MM-DD` (native Jira field); omitted when empty. */
+  dueDate?: string;
+}
+
+export interface JiraUser {
+  accountId: string;
+  displayName: string;
 }
 
 export interface CreateJiraIssuesRequest {
@@ -69,6 +80,7 @@ export interface JiraIssueCreationItemResult {
   key?: string;
   url?: string;
   error?: string;
+  warning?: string;
 }
 
 export interface CreateJiraIssuesResponse {
@@ -236,6 +248,46 @@ export const fetchJiraProjectIssueTypes = async (
       typeof (item as JiraIssueType).name === 'string',
   );
 };
+
+const requestJiraUsers = async (
+  path: string,
+  signal?: AbortSignal,
+): Promise<JiraUser[]> => {
+  const response = await fetch(`${getApiBaseUrl()}${path}`, {
+    method: 'GET',
+    headers: {
+      Accept: 'application/json',
+    },
+    signal,
+  });
+
+  if (!response.ok) {
+    throw await parseApiError(response);
+  }
+
+  const payload = (await response.json()) as { users?: unknown };
+
+  if (!payload || !Array.isArray(payload.users)) {
+    throw new Error('Unexpected Jira users response.');
+  }
+
+  return payload.users.filter(
+    (item): item is JiraUser =>
+      Boolean(item) &&
+      typeof item === 'object' &&
+      typeof (item as JiraUser).accountId === 'string' &&
+      typeof (item as JiraUser).displayName === 'string',
+  );
+};
+
+export const fetchJiraUsers = (signal?: AbortSignal): Promise<JiraUser[]> =>
+  requestJiraUsers(API_PATHS.JIRA_USERS, signal);
+
+export const fetchJiraAssignableUsers = (
+  projectKey: string,
+  signal?: AbortSignal,
+): Promise<JiraUser[]> =>
+  requestJiraUsers(API_PATHS.jiraProjectAssignableUsers(projectKey), signal);
 
 export const createJiraIssues = async (
   request: CreateJiraIssuesRequest,

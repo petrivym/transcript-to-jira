@@ -18,7 +18,7 @@
     "evaluate:haiku-experiment": "node tests/evaluation/haiku-experiment.evaluation.js"
   },
   "engines": {
-    "node": ">=20"
+    "node": ">=26"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.19.0",

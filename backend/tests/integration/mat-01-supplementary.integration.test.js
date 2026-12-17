@@ -33,6 +33,7 @@ const analysisForFixture = (fixture) => {
             priority: null,
             status: 'confirmed',
             missingInformation: [],
+      acceptanceCriteria: [],
             evidence: {
               quote:
                 'Alex: Agreed. I own the risk and will prepare the failover runbook.',

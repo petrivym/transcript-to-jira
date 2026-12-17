@@ -721,6 +721,200 @@ export const isAdfDocument = (value) =>
   );
 
 /**
+ * @param {unknown} item
+ * @returns {{ accountId: string, displayName: string } | null}
+ */
+const toJiraUser = (item) => {
+  if (!item || typeof item !== 'object') {
+    return null;
+  }
+  const accountId =
+    typeof item.accountId === 'string' ? item.accountId.trim() : '';
+  const displayName =
+    typeof item.displayName === 'string' ? item.displayName.trim() : '';
+  if (!accountId || !displayName) {
+    return null;
+  }
+  return { accountId, displayName };
+};
+
+/**
+ * Page through a Jira endpoint that returns a bare array of users.
+ *
+ * @param {(startAt: number) => string} buildPath
+ * @param {(item: any) => boolean} isIncluded
+ * @param {object} options
+ * @returns {Promise<Array<{ accountId: string, displayName: string }>>}
+ */
+const fetchJiraUserPages = async (buildPath, isIncluded, options) => {
+  /** @type {Array<{ accountId: string, displayName: string }>} */
+  const users = [];
+  const seen = new Set();
+  let startAt = 0;
+
+  for (let page = 0; page < JIRA_MAX_PAGES; page += 1) {
+    const payload = await fetchJiraJson(buildPath(startAt), options);
+
+    if (!Array.isArray(payload)) {
+      throw createAppError(ERROR_CODES.JIRA_API_ERROR);
+    }
+
+    for (const item of payload) {
+      if (!item || typeof item !== 'object' || !isIncluded(item)) {
+        continue;
+      }
+      const user = toJiraUser(item);
+      if (user && !seen.has(user.accountId)) {
+        seen.add(user.accountId);
+        users.push(user);
+      }
+    }
+
+    startAt += payload.length;
+    if (payload.length === 0) {
+      break;
+    }
+  }
+
+  return users;
+};
+
+/** Human, active Atlassian accounts only (no apps / customers). */
+const isActiveHuman = (item) =>
+  item.active !== false &&
+  (item.accountType === undefined || item.accountType === 'atlassian');
+
+/**
+ * Retrieve all active human Jira users via GET /rest/api/3/users/search.
+ *
+ * @param {{ config?: { baseUrl?: string, email?: string, apiToken?: string } }} [options]
+ * @returns {Promise<{ users: Array<{ accountId: string, displayName: string }> }>}
+ */
+export const getJiraUsers = async (options = {}) => ({
+  users: await fetchJiraUserPages(
+    (startAt) =>
+      `/rest/api/3/users/search?startAt=${startAt}&maxResults=${JIRA_PAGE_SIZE}`,
+    (item) => item.active === true && isActiveHuman(item),
+    options,
+  ),
+});
+
+/**
+ * Retrieve users who can be assigned issues in a project via
+ * GET /rest/api/3/user/assignable/search.
+ *
+ * @param {string} projectKey
+ * @param {{ config?: { baseUrl?: string, email?: string, apiToken?: string } }} [options]
+ * @returns {Promise<{ users: Array<{ accountId: string, displayName: string }> }>}
+ */
+export const getJiraAssignableUsers = async (projectKey, options = {}) => {
+  const normalizedKey =
+    typeof projectKey === 'string' ? projectKey.trim() : '';
+
+  if (!normalizedKey || !PROJECT_KEY_PATTERN.test(normalizedKey)) {
+    throw createAppError(
+      ERROR_CODES.VALIDATION_ERROR,
+      'Invalid Jira project key.',
+    );
+  }
+
+  return {
+    users: await fetchJiraUserPages(
+      (startAt) =>
+        `/rest/api/3/user/assignable/search?project=${encodeURIComponent(normalizedKey)}&startAt=${startAt}&maxResults=${JIRA_PAGE_SIZE}`,
+      isActiveHuman,
+      {
+        ...options,
+        notFoundMessage: `Jira project "${normalizedKey}" was not found.`,
+      },
+    ),
+  };
+};
+
+const PRIORITY_FIELD_ID = 'priority';
+
+/**
+ * Read the priorities offered by a project's create screen for one issue type via
+ * GET /rest/api/3/issue/createmeta/{projectIdOrKey}/issuetypes/{issueTypeId}.
+ * Returns an empty list when the priority field is not offered or the lookup
+ * fails: callers then omit the priority instead of guessing.
+ *
+ * @param {string} projectKey
+ * @param {string} issueTypeId
+ * @param {{ config?: { baseUrl?: string, email?: string, apiToken?: string } }} [options]
+ * @returns {Promise<Array<{ id: string, name: string }>>}
+ */
+export const getJiraCreatePriorities = async (
+  projectKey,
+  issueTypeId,
+  options = {},
+) => {
+  try {
+    let startAt = 0;
+
+    for (let page = 0; page < JIRA_MAX_PAGES; page += 1) {
+      const payload = await fetchJiraJson(
+        `/rest/api/3/issue/createmeta/${encodeURIComponent(projectKey)}/issuetypes/${encodeURIComponent(issueTypeId)}?startAt=${startAt}&maxResults=${JIRA_PAGE_SIZE}`,
+        options,
+      );
+
+      if (!payload || typeof payload !== 'object') {
+        return [];
+      }
+
+      const rawFields =
+        'fields' in payload && Array.isArray(payload.fields)
+          ? payload.fields
+          : 'values' in payload && Array.isArray(payload.values)
+            ? payload.values
+            : [];
+
+      const priorityField = rawFields.find(
+        (field) =>
+          field &&
+          typeof field === 'object' &&
+          (field.fieldId === PRIORITY_FIELD_ID ||
+            field.key === PRIORITY_FIELD_ID),
+      );
+
+      if (priorityField) {
+        const allowedValues = Array.isArray(priorityField.allowedValues)
+          ? priorityField.allowedValues
+          : [];
+
+        return allowedValues
+          .filter(
+            (value) =>
+              value &&
+              typeof value === 'object' &&
+              (typeof value.id === 'string' || typeof value.id === 'number') &&
+              typeof value.name === 'string',
+          )
+          .map((value) => ({
+            id: String(value.id).trim(),
+            name: value.name.trim(),
+          }))
+          .filter((value) => value.id && value.name);
+      }
+
+      startAt += rawFields.length;
+      const total =
+        'total' in payload && typeof payload.total === 'number'
+          ? payload.total
+          : null;
+
+      if (rawFields.length === 0 || total === null || startAt >= total) {
+        break;
+      }
+    }
+  } catch {
+    // Metadata is best-effort: without it the priority is omitted.
+  }
+
+  return [];
+};
+
+/**
  * Create a batch of Jira issues via POST /rest/api/3/issue.
  * Handles partial failures without aborting the entire batch.
  *
@@ -733,6 +927,9 @@ export const isAdfDocument = (value) =>
  *     issueTypeId?: string,
  *     summary?: string,
  *     description?: string | { type: 'doc', version: 1, content: unknown[] },
+ *     priority?: string,
+ *     assigneeAccountId?: string,
+ *     dueDate?: string,
  *   }>,
  * }} input
  * @param {{
@@ -753,6 +950,7 @@ export const isAdfDocument = (value) =>
  *     key?: string,
  *     url?: string,
  *     error?: string,
+ *     warning?: string,
  *   }>,
  * }>}
  */
@@ -808,6 +1006,78 @@ export const createJiraIssues = async (input, options = {}) => {
   const results = [];
   let createdCount = 0;
   let failedCount = 0;
+
+  /** Create-screen priorities per project + issue type, fetched at most once. */
+  const priorityCache = new Map();
+  const resolvePriorityId = async (projectKey, issueTypeId, priorityName) => {
+    const cacheKey = `${projectKey}|${issueTypeId}`;
+    if (!priorityCache.has(cacheKey)) {
+      priorityCache.set(
+        cacheKey,
+        getJiraCreatePriorities(projectKey, issueTypeId, options),
+      );
+    }
+    const available = await priorityCache.get(cacheKey);
+    const wanted = priorityName.trim().toLowerCase();
+    return (
+      available.find((item) => item.name.toLowerCase() === wanted)?.id ?? null
+    );
+  };
+
+  /** Assignable accountIds per project, fetched at most once. */
+  const assignableCache = new Map();
+  const isAssignableInProject = async (projectKey, accountId) => {
+    if (!assignableCache.has(projectKey)) {
+      assignableCache.set(
+        projectKey,
+        getJiraAssignableUsers(projectKey, options).then(
+          (result) => new Set(result.users.map((user) => user.accountId)),
+          () => null,
+        ),
+      );
+    }
+    const assignable = await assignableCache.get(projectKey);
+    // null = lookup failed: report it instead of creating an unassigned issue.
+    return assignable === null ? null : assignable.has(accountId);
+  };
+
+  const readIssueAssigneeAccountId = async (issueKey) => {
+    try {
+      const payload = await fetchJiraJson(
+        `/rest/api/3/issue/${encodeURIComponent(issueKey)}?fields=assignee`,
+        options,
+      );
+      const assignee =
+        payload && typeof payload === 'object' && 'fields' in payload
+          ? payload.fields?.assignee
+          : null;
+      return assignee && typeof assignee.accountId === 'string'
+        ? assignee.accountId
+        : null;
+    } catch {
+      return undefined;
+    }
+  };
+
+  const forceIssueAssignee = async (issueKey, accountId) => {
+    try {
+      const assignResponse = await jiraFetch(
+        `${baseUrl}/rest/api/3/issue/${encodeURIComponent(issueKey)}/assignee`,
+        {
+          method: 'PUT',
+          headers: {
+            Authorization: authorization,
+            Accept: 'application/json',
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({ accountId }),
+        },
+      );
+      return assignResponse.ok;
+    } catch {
+      return false;
+    }
+  };
 
   for (let index = 0; index < input.issues.length; index += 1) {
     const rawItem = input.issues[index];
@@ -869,6 +1139,72 @@ export const createJiraIssues = async (input, options = {}) => {
       issuetype: { id: issueTypeId },
       summary: summary.slice(0, 255),
     };
+
+    // Native Priority: resolve the id from the project's Jira metadata by name.
+    // Omitted when no priority was given or the project does not offer it.
+    const priorityName =
+      typeof item.priority === 'string' ? item.priority.trim() : '';
+    if (priorityName) {
+      const priorityId = await resolvePriorityId(
+        projectKey,
+        issueTypeId,
+        priorityName,
+      );
+      if (priorityId) {
+        fields.priority = { id: priorityId };
+      }
+    }
+
+    // Native Due Date: `YYYY-MM-DD` only; omitted when empty.
+    const dueDate =
+      typeof item.dueDate === 'string' ? item.dueDate.trim() : '';
+    if (dueDate) {
+      const parsedDueDate = new Date(`${dueDate}T00:00:00Z`);
+      const isValidDueDate =
+        /^\d{4}-\d{2}-\d{2}$/.test(dueDate) &&
+        !Number.isNaN(parsedDueDate.getTime()) &&
+        parsedDueDate.toISOString().slice(0, 10) === dueDate;
+      if (!isValidDueDate) {
+        failedCount += 1;
+        results.push({
+          index,
+          ...(clientId ? { clientId } : {}),
+          summary,
+          status: 'failed',
+          error: 'The due date must be a valid date (YYYY-MM-DD).',
+        });
+        continue;
+      }
+      fields.duedate = dueDate;
+    }
+
+    // Native Assignee: validate against the destination project first.
+    // Unassigned (no accountId) omits the field entirely.
+    const assigneeAccountId =
+      typeof item.assigneeAccountId === 'string'
+        ? item.assigneeAccountId.trim()
+        : '';
+    if (assigneeAccountId) {
+      const assignable = await isAssignableInProject(
+        projectKey,
+        assigneeAccountId,
+      );
+      if (assignable !== true) {
+        failedCount += 1;
+        results.push({
+          index,
+          ...(clientId ? { clientId } : {}),
+          summary,
+          status: 'failed',
+          error:
+            assignable === false
+              ? `The selected assignee cannot be assigned issues in Jira project ${projectKey}. Choose another user or Unassigned.`
+              : `Unable to verify that the selected assignee can be assigned issues in Jira project ${projectKey}.`,
+        });
+        continue;
+      }
+      fields.assignee = { accountId: assigneeAccountId };
+    }
 
     const adfDescription = isAdfDocument(rawDescription)
       ? rawDescription.content.length > 0
@@ -951,6 +1287,20 @@ export const createJiraIssues = async (input, options = {}) => {
       continue;
     }
 
+    // Ensure the created issue is really assigned to the selected user.
+    let warning;
+    if (assigneeAccountId) {
+      let actual = await readIssueAssigneeAccountId(key);
+      if (actual !== assigneeAccountId) {
+        await forceIssueAssignee(key, assigneeAccountId);
+        actual = await readIssueAssigneeAccountId(key);
+      }
+      if (actual !== assigneeAccountId) {
+        warning =
+          'The issue was created, but Jira did not confirm the selected assignee. Check the assignee in Jira.';
+      }
+    }
+
     createdCount += 1;
     results.push({
       index,
@@ -960,6 +1310,7 @@ export const createJiraIssues = async (input, options = {}) => {
       id,
       key,
       url: `${baseUrl}/browse/${encodeURIComponent(key)}`,
+      ...(warning ? { warning } : {}),
     });
   }
 

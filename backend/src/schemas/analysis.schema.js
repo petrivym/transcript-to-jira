@@ -4,15 +4,25 @@ export const EvidenceSchema = z.object({
   quote: z.string(),
 });
 
+export const AcceptanceCriterionSchema = z.object({
+  id: z.string().min(1),
+  description: z.string(),
+  evidence: EvidenceSchema,
+});
+
 export const ActionSchema = z.object({
   id: z.string().min(1),
   summary: z.string(),
   description: z.string(),
   ownerName: z.string().nullable(),
+  /** Refs ("U3") of the listed Jira users the owner is: one when sure, several when ambiguous, [] otherwise. */
+  ownerJiraRefs: z.array(z.string()),
   dueDateText: z.string().nullable(),
   priority: z.enum(['Highest', 'High', 'Medium', 'Low']).nullable(),
   status: z.enum(['confirmed', 'candidate']),
+  jiraIssueType: z.enum(['Task', 'Bug']),
   missingInformation: z.array(z.string()),
+  acceptanceCriteria: z.array(AcceptanceCriterionSchema),
   evidence: EvidenceSchema,
 });
 
