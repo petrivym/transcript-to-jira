@@ -11,6 +11,7 @@ import {
 } from '@eleks-ui/components';
 import type { ReactNode } from 'react';
 import { PRIORITY_OPTIONS } from '../../constants/ticket';
+import type { ActionHighlightTarget } from '../../helpers/parseValidationWarning';
 import {
   formatActionStatusLabel,
   getActionStatusHelpText,
@@ -33,7 +34,13 @@ interface ActionItemCardProps {
   onRestore?: () => void;
   /** Nested related outcomes (rendered from canonical draft state). */
   relatedContext?: ReactNode;
+  /** Part of this card a clicked validation warning points to. */
+  highlightedTarget?: ActionHighlightTarget;
+  onHighlightClear?: () => void;
 }
+
+const HIGHLIGHT_HELPER_TEXT =
+  'Validation cleared this value. Set it again if it is correct.';
 
 export const ActionItemCard = ({
   action,
@@ -43,7 +50,18 @@ export const ActionItemCard = ({
   onReject,
   onRestore,
   relatedContext,
+  highlightedTarget,
+  onHighlightClear,
 }: ActionItemCardProps) => {
+  /** Warning-colored (not error) focus ring for the field a warning points to. */
+  const getHighlightProps = (target: ActionHighlightTarget) =>
+    highlightedTarget === target
+      ? {
+          color: 'warning' as const,
+          focused: true,
+          onBlur: onHighlightClear,
+        }
+      : {};
   const isRejected = action.reviewStatus === 'rejected';
   const statusLabel = formatActionStatusLabel(action.status);
   const statusHelp = getActionStatusHelpText(action.status);
@@ -72,15 +90,14 @@ export const ActionItemCard = ({
 
   return (
     <Card
+      id={`action-card-${action.id}`}
       variant="outlined"
-      sx={
-        isRejected
-          ? {
-              opacity: 0.65,
-              bgcolor: 'action.hover',
-            }
-          : undefined
-      }
+      sx={{
+        ...(isRejected ? { opacity: 0.65, bgcolor: 'action.hover' } : {}),
+        ...(highlightedTarget === 'card'
+          ? { borderColor: 'warning.main', boxShadow: 1 }
+          : {}),
+      }}
     >
       <CardContent sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
         <Box
@@ -189,11 +206,16 @@ export const ActionItemCard = ({
         />
 
         <TextField
+          id={`action-${action.id}-ownerName`}
           label="Owner"
           fullWidth
           value={action.ownerName ?? ''}
           placeholder="Unassigned"
           disabled={readOnly}
+          {...getHighlightProps('ownerName')}
+          helperText={
+            highlightedTarget === 'ownerName' ? HIGHLIGHT_HELPER_TEXT : undefined
+          }
           onChange={(event) => {
             const value = event.target.value;
             onChange({
@@ -204,11 +226,13 @@ export const ActionItemCard = ({
         />
 
         <TextField
+          id={`action-${action.id}-dueDateText`}
           label="Due Date"
           fullWidth
           value={action.dueDateText ?? ''}
           placeholder="e.g. Friday, tomorrow, next week"
           disabled={readOnly}
+          {...getHighlightProps('dueDateText')}
           onChange={(event) => {
             const value = event.target.value;
             onChange({
@@ -217,18 +241,25 @@ export const ActionItemCard = ({
             });
           }}
           helperText={
-            readOnly
-              ? undefined
-              : 'Relative wording from the transcript is preserved.'
+            highlightedTarget === 'dueDateText'
+              ? HIGHLIGHT_HELPER_TEXT
+              : readOnly
+                ? undefined
+                : 'Relative wording from the transcript is preserved.'
           }
         />
 
         <TextField
           select
+          id={`action-${action.id}-priority`}
           label="Priority"
           fullWidth
           value={action.priority ?? ''}
           disabled={readOnly}
+          {...getHighlightProps('priority')}
+          helperText={
+            highlightedTarget === 'priority' ? HIGHLIGHT_HELPER_TEXT : undefined
+          }
           onChange={(event) => {
             const value = event.target.value;
             onChange({
@@ -250,6 +281,7 @@ export const ActionItemCard = ({
             actionLabel={action.summary || action.id}
             criteria={action.acceptanceCriteria}
             disabled={readOnly}
+            highlighted={highlightedTarget === 'acceptanceCriteria'}
             onChange={updateAcceptanceCriteria}
           />
         )}

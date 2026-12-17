@@ -535,7 +535,7 @@ Finding codes (`ANALYSIS_VALIDATION_CODES`):
 
 ### Core rules
 
-1. **Evidence (hard):** for every item in all categories, the quote must be an exact substring (Unicode NFC). Otherwise the item is dropped and an error is raised.
+1. **Evidence (hard):** for every item in all categories, the quote must be an exact substring (Unicode NFC). Otherwise the item is dropped and an error is raised. Exception: a nested Acceptance Criterion with invalid evidence is dropped with an `INVALID_EVIDENCE` **warning** (not an error), because its Action stays valid and nothing is left for the reviewer to fix; Step 2 shows warnings in a non-blocking alert.
 2. **IDs (hard):** required, non-empty; duplicates within a category are errors.
 3. **relatedActionIds (hard + cleanup):** must be an array; unknown refs → error / cleanup; remapped after dedupe.
 4. **Owner (soft, actions):** the name must appear in the transcript with commitment cues; otherwise `null` + warning.

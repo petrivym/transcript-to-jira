@@ -1,5 +1,12 @@
-import { useMemo, useState } from 'react';
-import { Alert, Box, Chip, Heading, Typography } from '@eleks-ui/components';
+import { useEffect, useMemo, useState } from 'react';
+import {
+  Alert,
+  Box,
+  Button,
+  Chip,
+  Heading,
+  Typography,
+} from '@eleks-ui/components';
 import type {
   ClaudeCostEstimate,
   ClaudeModelInfo,
@@ -10,6 +17,10 @@ import {
   relatedGroupHasItems,
 } from '../../helpers/groupOutcomesByAction';
 import { getActionFieldErrors } from '../../helpers/isMeetingDraftReady';
+import {
+  parseValidationWarning,
+  type ActionHighlightTarget,
+} from '../../helpers/parseValidationWarning';
 import type {
   AnalysisValidation,
   EditableActionDraft,
@@ -78,6 +89,54 @@ export const ReviewMeetingStep = ({
   onChange,
 }: ReviewMeetingStepProps) => {
   const [meetingLevelExpanded, setMeetingLevelExpanded] = useState(true);
+  const [highlight, setHighlight] = useState<{
+    actionId: string;
+    target: ActionHighlightTarget;
+  } | null>(null);
+
+  // The warning highlight is temporary: it clears on blur and after a few seconds.
+  useEffect(() => {
+    if (!highlight) {
+      return undefined;
+    }
+    const timeoutId = window.setTimeout(() => setHighlight(null), 6000);
+    return () => window.clearTimeout(timeoutId);
+  }, [highlight]);
+
+  /** Jump to the Action field a validation warning is about and highlight it. */
+  const handleWarningClick = (message: string) => {
+    const parsed = parseValidationWarning(message);
+    const action = parsed
+      ? draft.actions.find((item) => item.id === parsed.actionId)
+      : undefined;
+    if (!parsed || !action) {
+      return;
+    }
+
+    // Criteria dropped entirely leave no card to point at: fall back to the Action.
+    const target: ActionHighlightTarget =
+      parsed.target === 'acceptanceCriteria' &&
+      action.acceptanceCriteria.length === 0
+        ? 'card'
+        : parsed.target;
+
+    setHighlight({ actionId: action.id, target });
+
+    const targetId =
+      target === 'card'
+        ? `action-card-${action.id}`
+        : target === 'acceptanceCriteria'
+          ? `action-${action.id}-acceptance-criteria`
+          : `action-${action.id}-${target}`;
+
+    window.setTimeout(() => {
+      const element = document.getElementById(targetId);
+      element?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      if (target !== 'card' && target !== 'acceptanceCriteria') {
+        element?.focus({ preventScroll: true });
+      }
+    }, 0);
+  };
 
   const fieldErrors = getActionFieldErrors(draft);
   const grouped = useMemo(() => groupOutcomesByAction(draft), [draft]);
@@ -339,6 +398,40 @@ export const ReviewMeetingStep = ({
         </Alert>
       )}
 
+      {validation.warnings?.length > 0 && (
+        <Alert severity="warning">
+          {validation.warnings.map((message) => {
+            const hasTarget = parseValidationWarning(message) !== null;
+            return hasTarget ? (
+              <Box key={message}>
+                <Button
+                  variant="text"
+                  color="inherit"
+                  size="small"
+                  onClick={() => handleWarningClick(message)}
+                  aria-label={`Go to field: ${message}`}
+                  sx={{
+                    p: 0,
+                    minWidth: 0,
+                    textAlign: 'left',
+                    justifyContent: 'flex-start',
+                    textTransform: 'none',
+                    fontWeight: 400,
+                    textDecoration: 'underline',
+                  }}
+                >
+                  {message}
+                </Button>
+              </Box>
+            ) : (
+              <Typography key={message} variant="body2" component="div">
+                {message}
+              </Typography>
+            );
+          })}
+        </Alert>
+      )}
+
       <CategorySection
         id="review-section-actions"
         title="Actions"
@@ -351,6 +444,10 @@ export const ReviewMeetingStep = ({
             action={action}
             summaryError={fieldErrors[action.id]?.summary}
             descriptionError={fieldErrors[action.id]?.description}
+            highlightedTarget={
+              highlight?.actionId === action.id ? highlight.target : undefined
+            }
+            onHighlightClear={() => setHighlight(null)}
             onChange={updateAction}
             onReject={() =>
               setItemReviewStatus('actions', action.id, 'rejected')
@@ -400,12 +497,6 @@ export const ReviewMeetingStep = ({
                     key={decision.id}
                     decision={decision}
                     onChange={updateDecision}
-                    onReject={() =>
-                      setItemReviewStatus('decisions', decision.id, 'rejected')
-                    }
-                    onRestore={() =>
-                      setItemReviewStatus('decisions', decision.id, 'active')
-                    }
                     actionLinkOptions={actionLinkOptions}
                     onLinkToAction={(actionId) =>
                       linkDecisionToAction(decision.id, actionId)
@@ -422,12 +513,6 @@ export const ReviewMeetingStep = ({
                     key={risk.id}
                     risk={risk}
                     onChange={updateRisk}
-                    onReject={() =>
-                      setItemReviewStatus('risks', risk.id, 'rejected')
-                    }
-                    onRestore={() =>
-                      setItemReviewStatus('risks', risk.id, 'active')
-                    }
                   />
                 ))}
               </Box>
@@ -440,20 +525,6 @@ export const ReviewMeetingStep = ({
                     key={question.id}
                     question={question}
                     onChange={updateQuestion}
-                    onReject={() =>
-                      setItemReviewStatus(
-                        'openQuestions',
-                        question.id,
-                        'rejected',
-                      )
-                    }
-                    onRestore={() =>
-                      setItemReviewStatus(
-                        'openQuestions',
-                        question.id,
-                        'active',
-                      )
-                    }
                     actionLinkOptions={actionLinkOptions}
                     onLinkToAction={(actionId) =>
                       linkQuestionToAction(question.id, actionId)

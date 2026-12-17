@@ -156,6 +156,12 @@ export const MeetingWizard = () => {
   };
 
   const handleBack = () => {
+    // Leaving Review outcomes for the Transcript step discards the results, so
+    // confirm first (same dialog as the stepper's Transcript step).
+    if (activeStep === 1) {
+      setConfirmResetOpen(true);
+      return;
+    }
     setActiveStep((prev) => Math.max(prev - 1, 0));
   };
 

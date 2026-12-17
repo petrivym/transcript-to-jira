@@ -25,6 +25,8 @@ interface AcceptanceCriteriaCardProps {
   actionLabel: string;
   criteria: ReviewableAcceptanceCriterion[];
   disabled?: boolean;
+  /** Warning highlight set when a validation warning points at this card. */
+  highlighted?: boolean;
   onChange: (criteria: ReviewableAcceptanceCriterion[]) => void;
 }
 
@@ -33,6 +35,7 @@ export const AcceptanceCriteriaCard = ({
   actionLabel,
   criteria,
   disabled = false,
+  highlighted = false,
   onChange,
 }: AcceptanceCriteriaCardProps) => {
   // Local text keeps the caret and in-progress lines stable while typing;
@@ -55,10 +58,12 @@ export const AcceptanceCriteriaCard = ({
 
   return (
     <Card
+      id={`action-${actionId}-acceptance-criteria`}
       variant="outlined"
-      sx={
-        readOnly ? { opacity: 0.65, bgcolor: 'action.hover' } : undefined
-      }
+      sx={{
+        ...(readOnly ? { opacity: 0.65, bgcolor: 'action.hover' } : {}),
+        ...(highlighted ? { borderColor: 'warning.main', boxShadow: 1 } : {}),
+      }}
     >
       <CardContent sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
         <Box

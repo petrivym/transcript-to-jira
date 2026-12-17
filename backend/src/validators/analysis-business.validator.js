@@ -513,19 +513,22 @@ const resolveRelatedActionIds = (relatedActionIds, ctx) => {
 
 /**
  * Validate nested acceptance criteria on an Action Item.
- * Always returns an array (possibly empty). Invalid criteria are dropped with errors.
+ * Always returns an array (possibly empty). A criterion whose evidence is not an
+ * exact transcript substring is dropped and reported as a warning: the Action
+ * itself stays valid and the reviewer has nothing left to fix, so it must not
+ * block the review.
  *
  * @param {unknown} rawCriteria
  * @param {string} actionLabel
  * @param {string} transcript
- * @param {string[]} errors
+ * @param {string[]} warnings
  * @returns {Array<{ id: string, description: unknown, evidence: { quote: string } }>}
  */
 const validateNestedAcceptanceCriteria = (
   rawCriteria,
   actionLabel,
   transcript,
-  errors,
+  warnings,
 ) => {
   const source = Array.isArray(rawCriteria) ? rawCriteria : [];
   /** @type {Array<{ id: string, description: unknown, evidence: { quote: string } }>} */
@@ -543,7 +546,7 @@ const validateNestedAcceptanceCriteria = (
 
     const quote = criterion.evidence?.quote;
     if (!hasValidEvidenceQuote(quote) || !includesExact(transcript, quote)) {
-      errors.push(
+      warnings.push(
         formatFinding(
           ANALYSIS_VALIDATION_CODES.INVALID_EVIDENCE,
           `Acceptance criterion ${itemIdOrIndex} on Action item ${actionLabel} was dropped because its evidence quote is missing or not an exact transcript substring.`,
@@ -683,7 +686,7 @@ export const validateAnalysisBusinessRules = (transcript, analysis) => {
       action.acceptanceCriteria,
       itemLabel,
       transcript,
-      errors,
+      warnings,
     );
 
     const jiraIssueType =
