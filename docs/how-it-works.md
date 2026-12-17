@@ -22,6 +22,8 @@ The user pastes or uploads a meeting transcript. In a single call, the backend s
 | **Risks**          | Risks / blockers / dependencies (including mitigation and owner, if stated) |
 | **Open Questions** | Unresolved questions (with owner, only if explicitly assigned)              |
 
+The model also picks the Jira owner of each Action: the system prompt lists active Jira users as `[U1] Name` refs, and the schema field `ownerJiraRefs` returns one ref when sure, several only if the transcript cannot distinguish them (user confirms), or `[]`. The server only looks refs up in the real user list; it never matches names itself and the model never sees account IDs.
+
 After Claude, the backend runs **deterministic business validation** (no second LLM call and no Jira): it checks evidence, IDs, relationships, owner/deadline/priority (partially), and deduplication.
 
 The frontend shows the result in wizard Step 2: actions are editable, other categories are read-only.

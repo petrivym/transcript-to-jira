@@ -25,6 +25,8 @@ export interface AssigneeMatch {
   candidates: AssigneeCandidate[];
   /** Owner name the backend matched against Jira users. */
   ownerName: string | null;
+  /** The owner is identified by the analysis AI from the transcript and the Jira user list. */
+  source?: 'ai';
 }
 
 export interface MeetingAction {

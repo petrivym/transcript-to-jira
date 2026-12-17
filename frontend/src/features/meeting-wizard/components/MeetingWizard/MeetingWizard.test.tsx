@@ -487,7 +487,7 @@ describe('MeetingWizard', () => {
     expect(getNextButton()).toBeDisabled();
   });
 
-  it('restores manual input after removing an uploaded file', async () => {
+  it('asks before replacing typed text with a file and clears the text on Yes', async () => {
     const user = userEvent.setup();
     renderWithProviders(<MeetingWizard />);
 
@@ -498,8 +498,14 @@ describe('MeetingWizard', () => {
     });
     await user.upload(getFileInput(), file);
 
+    const dialog = await screen.findByRole('dialog', {
+      name: /replace the text with a file/i,
+    });
+    await user.click(within(dialog).getByRole('button', { name: 'Yes' }));
+
     expect(await screen.findByText('notes.txt')).toBeInTheDocument();
     expect(getTranscriptField()).toBeDisabled();
+    expect(getTranscriptField()).toHaveValue('');
 
     const upload = screen.getByTestId('FileUpload');
     await user.click(within(upload).getByRole('button', { name: /delete/i }));
@@ -507,7 +513,7 @@ describe('MeetingWizard', () => {
     await waitFor(() => {
       expect(getTranscriptField()).toBeEnabled();
     });
-    expect(getTranscriptField()).toHaveValue('Saved draft text');
-    expect(getNextButton()).toBeEnabled();
+    expect(getTranscriptField()).toHaveValue('');
+    expect(getNextButton()).toBeDisabled();
   });
 });

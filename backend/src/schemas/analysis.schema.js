@@ -15,6 +15,8 @@ export const ActionSchema = z.object({
   summary: z.string(),
   description: z.string(),
   ownerName: z.string().nullable(),
+  /** Refs ("U3") of the listed Jira users the owner is: one when sure, several when ambiguous, [] otherwise. */
+  ownerJiraRefs: z.array(z.string()),
   dueDateText: z.string().nullable(),
   priority: z.enum(['Highest', 'High', 'Medium', 'Low']).nullable(),
   status: z.enum(['confirmed', 'candidate']),

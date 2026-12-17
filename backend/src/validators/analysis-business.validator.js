@@ -185,6 +185,45 @@ const hasAttributedFirstPersonEvidence = (ownerName, transcript, quote) => {
 };
 
 /**
+ * Ownership check for non-Latin names (for example Ukrainian), where the English
+ * cue words and ASCII word boundaries above cannot work. The evidence quote must
+ * sit on a line spoken by the owner (self-commitment) or must address the owner
+ * by name, allowing case endings ("Ярославе" for "Ярослав") and Markdown speaker
+ * labels such as "**Ярослав:**".
+ *
+ * @param {string} ownerName
+ * @param {string} transcript
+ * @param {string} quote
+ * @returns {boolean}
+ */
+const hasNonLatinOwnershipSupport = (ownerName, transcript, quote) => {
+  if (!/\P{ASCII}/u.test(ownerName) || quote.trim().length === 0) {
+    return false;
+  }
+
+  const escaped = ownerName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const nameInText = new RegExp(
+    `(?<![\\p{L}\\p{N}])${escaped}\\p{L}{0,3}(?![\\p{L}\\p{N}])`,
+    "iu",
+  );
+  const speakerLabel = new RegExp(`^[\\s*_#>-]*${escaped}[\\s*_]*:`, "iu");
+
+  const normalizedQuote = normalizeUnicode(quote).trim();
+  const quoteBody = normalizedQuote.replace(/^[^:\n]+:\s*/, "").trim();
+  const lines = normalizeUnicode(transcript).split(/\r?\n/);
+  const quoteLines = lines.filter(
+    (line) =>
+      line.includes(normalizedQuote) ||
+      (quoteBody.length > 0 && line.includes(quoteBody)),
+  );
+
+  return (
+    nameInText.test(normalizedQuote) ||
+    quoteLines.some((line) => speakerLabel.test(line) || nameInText.test(line))
+  );
+};
+
+/**
  * @param {string | null} ownerName
  * @param {string} transcript
  * @param {string} quote
@@ -215,6 +254,7 @@ const validateOwnerName = (ownerName, transcript, quote) => {
   const combined = `${transcript}\n${evidenceSource}`;
 
   const supported =
+    hasNonLatinOwnershipSupport(trimmedOwner, transcript, evidenceSource) ||
     hasOwnershipCommitmentCue(trimmedOwner, evidenceSource) ||
     hasSpeakerFirstPersonCommitment(trimmedOwner, evidenceSource) ||
     hasOwnershipCommitmentCue(trimmedOwner, combined) ||
@@ -699,6 +739,15 @@ export const validateAnalysisBusinessRules = (transcript, analysis) => {
       summary: action.summary,
       description: action.description,
       ownerName: ownerResult.ownerName,
+      // The AI's Jira user refs only count with a supported owner; they are
+      // resolved to real accounts in jira-owner-matching.service.js.
+      ...(ownerResult.ownerName && Array.isArray(action.ownerJiraRefs)
+        ? {
+            ownerJiraRefs: action.ownerJiraRefs.filter(
+              (ref) => typeof ref === "string" && ref.trim().length > 0,
+            ),
+          }
+        : {}),
       dueDateText: dueResult.dueDateText,
       priority,
       status: action.status,

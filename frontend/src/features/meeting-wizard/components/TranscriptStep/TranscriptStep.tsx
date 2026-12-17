@@ -1,4 +1,15 @@
-import { Box, Heading, Typography } from '@eleks-ui/components';
+import { useState } from 'react';
+import {
+  Box,
+  Button,
+  Dialog,
+  DialogActions,
+  DialogContent,
+  DialogContentText,
+  DialogTitle,
+  Heading,
+  Typography,
+} from '@eleks-ui/components';
 import { createEmptyTranscript } from '../../helpers/createEmptyTranscript';
 import type { TranscriptData } from '../../types/transcript';
 import { TranscriptFileUpload } from '../TranscriptFileUpload/TranscriptFileUpload';
@@ -9,10 +20,17 @@ interface TranscriptStepProps {
   onChange: (transcript: TranscriptData) => void;
 }
 
+interface PendingFile {
+  file: File;
+  fileName: string;
+  fileSizeLabel: string;
+}
+
 export const TranscriptStep = ({
   transcript,
   onChange,
 }: TranscriptStepProps) => {
+  const [pendingFile, setPendingFile] = useState<PendingFile | null>(null);
   const isFileMode =
     transcript.mode === 'file-reading' || transcript.mode === 'file-loaded';
   const textareaDisabled = isFileMode;
@@ -30,20 +48,38 @@ export const TranscriptStep = ({
     });
   };
 
+  const applyFile = (selection: PendingFile, discardText: boolean) => {
+    onChange({
+      ...transcript,
+      ...(discardText ? { manualText: '' } : {}),
+      mode: 'file-loaded',
+      fileName: selection.fileName,
+      fileSizeLabel: selection.fileSizeLabel,
+      file: selection.file,
+      source: 'file',
+      content: '',
+    });
+  };
+
   const handleFileSelected = (
     file: File,
     fileName: string,
     fileSizeLabel: string,
   ) => {
-    onChange({
-      ...transcript,
-      mode: 'file-loaded',
-      fileName,
-      fileSizeLabel,
-      file,
-      source: 'file',
-      content: '',
-    });
+    const selection = { file, fileName, fileSizeLabel };
+    // Text and file cannot be combined: ask before the typed text is replaced.
+    if (transcript.manualText.trim().length > 0) {
+      setPendingFile(selection);
+      return;
+    }
+    applyFile(selection, false);
+  };
+
+  const confirmReplaceText = () => {
+    if (pendingFile) {
+      applyFile(pendingFile, true);
+    }
+    setPendingFile(null);
   };
 
   const handleClearFile = () => {
@@ -94,6 +130,33 @@ export const TranscriptStep = ({
           onError={handleFileError}
         />
       </Box>
+
+      <Dialog
+        open={pendingFile !== null}
+        onClose={() => setPendingFile(null)}
+        transitionDuration={0}
+        aria-labelledby="confirm-replace-text-title"
+        aria-describedby="confirm-replace-text-description"
+      >
+        <DialogTitle id="confirm-replace-text-title">
+          Replace the text with a file?
+        </DialogTitle>
+        <DialogContent>
+          <DialogContentText id="confirm-replace-text-description">
+            You already entered a transcript in the text area. Text and a file
+            cannot be used together. Delete the text and upload{' '}
+            {pendingFile?.fileName ?? 'the file'} instead?
+          </DialogContentText>
+        </DialogContent>
+        <DialogActions>
+          <Button variant="outlined" onClick={() => setPendingFile(null)}>
+            No
+          </Button>
+          <Button variant="contained" color="error" onClick={confirmReplaceText}>
+            Yes
+          </Button>
+        </DialogActions>
+      </Dialog>
     </Box>
   );
 };
