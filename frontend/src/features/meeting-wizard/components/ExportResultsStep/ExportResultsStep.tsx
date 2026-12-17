@@ -238,6 +238,8 @@ export const ExportResultsStep = ({
       return;
     }
 
+    // Syncs with the asynchronously loaded assignable users (external data).
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     setUnavailableAssigneeByActionId((prev) => {
       const next = { ...prev };
       unavailable.forEach((action) => {
