@@ -9,8 +9,6 @@ import {
   Tooltip,
   Typography,
 } from '@eleks-ui/components';
-import BugReportOutlinedIcon from '@mui/icons-material/BugReportOutlined';
-import TaskAltOutlinedIcon from '@mui/icons-material/TaskAltOutlined';
 import type { ReactNode } from 'react';
 import { PRIORITY_OPTIONS } from '../../constants/ticket';
 import {
@@ -22,6 +20,7 @@ import type {
   ReviewableAcceptanceCriterion,
   TicketPriority,
 } from '../../types/meetingDraft';
+import { IssueTypeBadge } from '../IssueTypeBadge/IssueTypeBadge';
 import { AcceptanceCriteriaCard } from './AcceptanceCriteriaCard';
 import { EvidenceBlock } from './EvidenceBlock';
 
@@ -49,7 +48,6 @@ export const ActionItemCard = ({
   const statusLabel = formatActionStatusLabel(action.status);
   const statusHelp = getActionStatusHelpText(action.status);
   const statusColor = action.status === 'confirmed' ? 'success' : 'warning';
-  const isBug = action.jiraIssueType === 'Bug';
   const readOnly = isRejected;
   const hasUnresolvedGaps =
     !isRejected &&
@@ -151,13 +149,8 @@ export const ActionItemCard = ({
         </Box>
 
         <Box sx={{ display: 'flex', alignItems: 'flex-start', gap: 1.5 }}>
-          <Chip
-            icon={isBug ? <BugReportOutlinedIcon /> : <TaskAltOutlinedIcon />}
-            label={action.jiraIssueType}
-            color={isBug ? 'error' : 'primary'}
-            variant="outlined"
-            size="small"
-            aria-label={`Issue type: ${action.jiraIssueType}`}
+          <IssueTypeBadge
+            type={action.jiraIssueType}
             sx={{ mt: 2, flexShrink: 0 }}
           />
           <TextField

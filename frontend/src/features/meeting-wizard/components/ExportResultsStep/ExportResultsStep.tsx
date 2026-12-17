@@ -47,6 +47,7 @@ import type {
   AnalysisValidation,
   EditableActionDraft,
 } from '../../types/meetingDraft';
+import { IssueTypeBadge, IssueTypeIcon } from '../IssueTypeBadge/IssueTypeBadge';
 import { AdfDescriptionPreview } from './AdfDescriptionPreview';
 
 const EMPTY_JIRA_CONFIGURATION: JiraConfiguration = {
@@ -650,9 +651,20 @@ export const ExportResultsStep = ({
                         alignItems={{ xs: 'stretch', sm: 'center' }}
                         spacing={1.5}
                       >
-                        <Typography variant="body1" fontWeight={500}>
-                          {formattedSummary}
-                        </Typography>
+                        <Stack
+                          direction="row"
+                          spacing={1.5}
+                          alignItems="center"
+                          sx={{ minWidth: 0 }}
+                        >
+                          <IssueTypeBadge
+                            type={selectedTypeName}
+                            sx={{ flexShrink: 0 }}
+                          />
+                          <Typography variant="body1" fontWeight={500}>
+                            {formattedSummary}
+                          </Typography>
+                        </Stack>
                         <TextField
                           select
                           size="small"
@@ -703,14 +715,30 @@ export const ExportResultsStep = ({
                                     value={selectableName ?? item.id}
                                     disabled={selectableName === null}
                                   >
-                                    {item.name}
+                                    <Stack
+                                      direction="row"
+                                      spacing={1}
+                                      alignItems="center"
+                                    >
+                                      {selectableName && (
+                                        <IssueTypeIcon type={selectableName} />
+                                      )}
+                                      <span>{item.name}</span>
+                                    </Stack>
                                   </MenuItem>
                                 );
                               }),
                             ]
                           ) : (
                             <MenuItem value={selectedTypeName} disabled>
-                              {selectedTypeName}
+                              <Stack
+                                direction="row"
+                                spacing={1}
+                                alignItems="center"
+                              >
+                                <IssueTypeIcon type={selectedTypeName} />
+                                <span>{selectedTypeName}</span>
+                              </Stack>
                             </MenuItem>
                           )}
                         </TextField>
