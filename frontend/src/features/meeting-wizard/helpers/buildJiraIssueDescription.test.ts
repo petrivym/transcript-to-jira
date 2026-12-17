@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type {
   ActiveMeetingDraft,
   EditableActionDraft,
+  ReviewableAcceptanceCriterion,
   ReviewableDecision,
   ReviewableOpenQuestion,
   ReviewableRisk,
@@ -24,6 +25,7 @@ const createAction = (
   priority: 'High',
   status: 'confirmed',
   missingInformation: ['Confirm API rate limit'],
+  acceptanceCriteria: [],
   evidenceQuote: 'Alice said she will handle this by Friday.',
   reviewStatus: 'active',
   ...overrides,
@@ -35,9 +37,16 @@ const getHeadings = (content: AdfBlockNode[]): string[] =>
     .map((node) => node.content.map((t) => t.text).join(''));
 
 describe('buildJiraIssueDescription', () => {
-  it('builds valid Jira ADF with all 7 sections and preserves original text without Markdown or HTML', () => {
+  it('builds valid Jira ADF with all 8 sections and preserves original text without Markdown or HTML', () => {
+    const criterion: ReviewableAcceptanceCriterion = {
+      id: 'c1',
+      description: 'Exports complete without timeout',
+      evidence: { quote: 'Exports must complete without timeout.' },
+      reviewStatus: 'active',
+    };
     const action = createAction('a1', {
       description: 'Migrate export endpoint.\nKeep backwards compatibility.',
+      acceptanceCriteria: [criterion],
     });
     const decision1: ReviewableDecision = {
       id: 'd1',
@@ -91,6 +100,7 @@ describe('buildJiraIssueDescription', () => {
     expect(adf.version).toBe(1);
     expect(getHeadings(adf.content)).toEqual([
       'Action description',
+      'Acceptance Criteria',
       'Meeting details',
       'Related Decisions',
       'Related Risks & Blockers',
@@ -100,26 +110,34 @@ describe('buildJiraIssueDescription', () => {
     ]);
 
     const serialized = JSON.stringify(adf);
-    // Both matching decisions are included (not just the first)
     expect(serialized).toContain('Use streaming CSV');
     expect(serialized).toContain('Keep v1 route');
-    // Risks, questions, missing info, and evidence preserved verbatim
     expect(serialized).toContain('Proxy timeout on slow clients');
     expect(serialized).toContain('Should exports include archived items?');
+    expect(serialized).toContain('Exports complete without timeout');
+    expect(serialized).toContain('Exports must complete without timeout.');
     expect(serialized).toContain('Confirm API rate limit');
     expect(serialized).toContain('Alice said she will handle this by Friday.');
-    // No Markdown headings or HTML tags
     expect(serialized).not.toContain('###');
     expect(serialized).not.toContain('<h3>');
     expect(serialized).not.toContain('**');
 
-    // Evidence uses blockquote node
     const blockquote = adf.content.find((node) => node.type === 'blockquote');
     expect(blockquote).toBeDefined();
   });
 
   it('uses relatedActionIds as the only relationship source and excludes rejected or unlinked outcomes', () => {
-    const action = createAction('a1', { summary: 'Update billing flow' });
+    const action = createAction('a1', {
+      summary: 'Update billing flow',
+      acceptanceCriteria: [
+        {
+          id: 'c-rejected',
+          description: 'Rejected criterion',
+          evidence: { quote: 'Rejected criterion quote' },
+          reviewStatus: 'rejected',
+        },
+      ],
+    });
     const draft: ActiveMeetingDraft = {
       actions: [action],
       decisions: [
@@ -174,15 +192,25 @@ describe('buildJiraIssueDescription', () => {
     expect(headings).not.toContain('Related Decisions');
     expect(headings).not.toContain('Related Risks & Blockers');
     expect(headings).not.toContain('Related Open Questions');
+    expect(headings).not.toContain('Acceptance Criteria');
     expect(JSON.stringify(adf)).not.toContain('Rejected decision');
     expect(JSON.stringify(adf)).not.toContain('Unlinked decision');
     expect(JSON.stringify(adf)).not.toContain(
       'Question with relatedActionSummary only',
     );
+    expect(JSON.stringify(adf)).not.toContain('Rejected criterion');
   });
 
-  it('includes shared outcomes linked to multiple actions and reflects edits everywhere', () => {
-    const action1 = createAction('a1');
+  it('includes nested acceptance criteria edits on the action and shared decisions across actions', () => {
+    const criterion: ReviewableAcceptanceCriterion = {
+      id: 'c1',
+      description: 'Original criterion',
+      evidence: { quote: 'Criterion evidence' },
+      reviewStatus: 'active',
+    };
+    const action1 = createAction('a1', {
+      acceptanceCriteria: [criterion],
+    });
     const action2 = createAction('a2');
     const sharedDecision: ReviewableDecision = {
       id: 'd-shared',
@@ -207,20 +235,36 @@ describe('buildJiraIssueDescription', () => {
     expect(
       JSON.stringify(buildJiraIssueDescription(action2, draft)),
     ).toContain('Original shared decision');
+    expect(
+      JSON.stringify(buildJiraIssueDescription(action1, draft)),
+    ).toContain('Original criterion');
+    expect(
+      JSON.stringify(buildJiraIssueDescription(action2, draft)),
+    ).not.toContain('Original criterion');
 
+    const updatedAction1 = {
+      ...action1,
+      acceptanceCriteria: [
+        { ...criterion, description: 'Updated criterion' },
+      ],
+    };
     const updatedDraft: ActiveMeetingDraft = {
       ...draft,
+      actions: [updatedAction1, action2],
       decisions: [
         { ...sharedDecision, summary: 'Updated shared decision' },
       ],
     };
 
     expect(
-      JSON.stringify(buildJiraIssueDescription(action1, updatedDraft)),
+      JSON.stringify(buildJiraIssueDescription(updatedAction1, updatedDraft)),
     ).toContain('Updated shared decision');
     expect(
       JSON.stringify(buildJiraIssueDescription(action2, updatedDraft)),
     ).toContain('Updated shared decision');
+    expect(
+      JSON.stringify(buildJiraIssueDescription(updatedAction1, updatedDraft)),
+    ).toContain('Updated criterion');
   });
 
   it('omits empty sections cleanly', () => {
@@ -230,6 +274,7 @@ describe('buildJiraIssueDescription', () => {
       dueDateText: null,
       priority: null,
       missingInformation: ['   '],
+      acceptanceCriteria: [],
       evidenceQuote: '',
     });
     const draft: ActiveMeetingDraft = {

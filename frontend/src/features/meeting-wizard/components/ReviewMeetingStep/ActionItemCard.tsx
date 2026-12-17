@@ -17,8 +17,10 @@ import {
 } from '../../helpers/formatActionStatus';
 import type {
   EditableActionDraft,
+  ReviewableAcceptanceCriterion,
   TicketPriority,
 } from '../../types/meetingDraft';
+import { EditableAcceptanceCriterionCard } from './EditableAcceptanceCriterionCard';
 import { EvidenceBlock } from './EvidenceBlock';
 
 interface ActionItemCardProps {
@@ -55,6 +57,29 @@ export const ActionItemCard = ({
       ...action,
       status: 'confirmed',
       missingInformation: [],
+    });
+  };
+
+  const updateCriterion = (updated: ReviewableAcceptanceCriterion) => {
+    onChange({
+      ...action,
+      acceptanceCriteria: action.acceptanceCriteria.map((criterion) =>
+        criterion.id === updated.id ? updated : criterion,
+      ),
+    });
+  };
+
+  const setCriterionReviewStatus = (
+    criterionId: string,
+    reviewStatus: ReviewableAcceptanceCriterion['reviewStatus'],
+  ) => {
+    onChange({
+      ...action,
+      acceptanceCriteria: action.acceptanceCriteria.map((criterion) =>
+        criterion.id === criterionId
+          ? { ...criterion, reviewStatus }
+          : criterion,
+      ),
     });
   };
 
@@ -225,6 +250,27 @@ export const ActionItemCard = ({
             </MenuItem>
           ))}
         </TextField>
+
+        {action.acceptanceCriteria.length > 0 && (
+          <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.5 }}>
+            <Typography variant="subtitle2" color="text.secondary">
+              Acceptance Criteria
+            </Typography>
+            {action.acceptanceCriteria.map((criterion) => (
+              <EditableAcceptanceCriterionCard
+                key={criterion.id}
+                criterion={criterion}
+                onChange={updateCriterion}
+                onReject={() =>
+                  setCriterionReviewStatus(criterion.id, 'rejected')
+                }
+                onRestore={() =>
+                  setCriterionReviewStatus(criterion.id, 'active')
+                }
+              />
+            ))}
+          </Box>
+        )}
 
         <EvidenceBlock quote={action.evidenceQuote} />
 

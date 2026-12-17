@@ -13,7 +13,8 @@
         "missingInformation": [],
         "evidence": {
           "quote": "Mike: I will request staging access today."
-        }
+        },
+        "acceptanceCriteria": []
       },
       {
         "id": "action-2",
@@ -26,7 +27,8 @@
         "missingInformation": [],
         "evidence": {
           "quote": "Mike: I will request staging access today."
-        }
+        },
+        "acceptanceCriteria": []
       }
     ],
     "decisions": [],
@@ -35,7 +37,9 @@
         "id": "risk-1",
         "description": "Testing is blocked without staging access.",
         "impact": null,
-        "relatedActionIds": ["action-2"],
+        "relatedActionIds": [
+          "action-2"
+        ],
         "evidence": {
           "quote": "Risk note: Testing is blocked without staging access."
         }
@@ -46,8 +50,14 @@
   "expected": {
     "isValid": true,
     "errorCodes": [],
-    "warningCodes": ["RELATIONSHIP_REMAPPED"],
-    "retainedActionIds": ["action-1"],
-    "riskRelatedActionIds": ["action-1"]
+    "warningCodes": [
+      "RELATIONSHIP_REMAPPED"
+    ],
+    "retainedActionIds": [
+      "action-1"
+    ],
+    "riskRelatedActionIds": [
+      "action-1"
+    ]
   }
 }

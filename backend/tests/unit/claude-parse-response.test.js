@@ -14,7 +14,13 @@ describe('claude-parse-response usage-before-validate', () => {
     const response = {
       stop_reason: 'refusal',
       model: 'claude-sonnet-5-5',
-      parsed_output: { actions: [], decisions: [], risks: [], openQuestions: [] },
+      parsed_output: {
+        actions: [],
+        decisions: [],
+        risks: [],
+        openQuestions: [],
+      },
+
       usage: { input_tokens: 100, output_tokens: 20 },
     };
 

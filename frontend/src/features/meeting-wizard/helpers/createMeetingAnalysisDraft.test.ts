@@ -13,6 +13,13 @@ const sampleAnalysis = (): MeetingAnalysis => ({
       priority: 'High',
       status: 'confirmed',
       missingInformation: [],
+      acceptanceCriteria: [
+        {
+          id: 'criterion-1',
+          description: 'Login succeeds for valid credentials',
+          evidence: { quote: 'Login must succeed for valid credentials.' },
+        },
+      ],
       evidence: { quote: 'Ada: I will ship the login fix by Friday.' },
     },
   ],
@@ -61,5 +68,9 @@ describe('createMeetingAnalysisDraft', () => {
     expect(draft.decisions[0]?.relatedActionIds).toEqual(['action-42']);
     expect(draft.risks[0]?.reviewStatus).toBe('active');
     expect(draft.openQuestions[0]?.reviewStatus).toBe('active');
+    expect(draft.actions[0]?.acceptanceCriteria[0]?.id).toBe('criterion-1');
+    expect(draft.actions[0]?.acceptanceCriteria[0]?.reviewStatus).toBe(
+      'active',
+    );
   });
 });

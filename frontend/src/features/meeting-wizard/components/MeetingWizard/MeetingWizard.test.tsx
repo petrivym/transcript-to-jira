@@ -115,6 +115,7 @@ const mockAnalyzeSuccess = () => {
                   priority: null,
                   status: 'candidate',
                   missingInformation: ['owner'],
+              acceptanceCriteria: [],
                   evidence: {
                     quote: 'Action items from standup',
                   },
@@ -227,6 +228,7 @@ describe('MeetingWizard', () => {
                 priority: null,
                 status: 'candidate',
                 missingInformation: ['owner'],
+              acceptanceCriteria: [],
                 evidence: {
                   quote: 'Action items from standup',
                 },

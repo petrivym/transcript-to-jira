@@ -244,16 +244,6 @@ export const ReviewMeetingStep = ({
         </Alert>
       )}
 
-      {validation.warnings.length > 0 && (
-        <Alert severity="warning">
-          {validation.warnings.map((message) => (
-            <Typography key={message} variant="body2" component="div">
-              {message}
-            </Typography>
-          ))}
-        </Alert>
-      )}
-
       <CategorySection
         id="review-section-actions"
         title="Actions"

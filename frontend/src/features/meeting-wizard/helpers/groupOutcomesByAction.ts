@@ -69,7 +69,11 @@ export const getRelatedOutcomesForAction = (
 ): RelatedOutcomesGroup => {
   const action = draft.actions.find((item) => item.id === actionId);
   if (!action) {
-    return { decisions: [], risks: [], openQuestions: [] };
+    return {
+      decisions: [],
+      risks: [],
+      openQuestions: [],
+    };
   }
 
   return {

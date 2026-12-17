@@ -169,14 +169,15 @@ flowchart TD
   Draft["ActiveMeetingDraft<br/>(non-rejected items)"] --> Builder
 
   Builder --> S1["1. Action description<br/>(action.description)"]
-  Builder --> S2["2. Meeting details<br/>(Owner, Due date, Priority, Status)"]
-  Builder --> S3["3. Related Decisions<br/>(linked via relatedActionIds only)"]
-  Builder --> S4["4. Related Risks & Blockers<br/>(linked via relatedActionIds only)"]
-  Builder --> S5["5. Related Open Questions<br/>(linked via relatedActionIds only)"]
-  Builder --> S6["6. Missing Information<br/>(action.missingInformation)"]
-  Builder --> S7["7. Evidence<br/>(action.evidenceQuote blockquote)"]
+  Builder --> S2["2. Acceptance Criteria<br/>(action.acceptanceCriteria)"]
+  Builder --> S3["3. Meeting details<br/>(Owner, Due date, Priority, Status)"]
+  Builder --> S4["4. Related Decisions<br/>(linked via relatedActionIds only)"]
+  Builder --> S5["5. Related Risks & Blockers<br/>(linked via relatedActionIds only)"]
+  Builder --> S6["6. Related Open Questions<br/>(linked via relatedActionIds only)"]
+  Builder --> S7["7. Missing Information<br/>(action.missingInformation)"]
+  Builder --> S8["8. Evidence<br/>(action.evidenceQuote blockquote)"]
 
-  S1 & S2 & S3 & S4 & S5 & S6 & S7 --> ADF["ADF Document (v1)"]
+  S1 & S2 & S3 & S4 & S5 & S6 & S7 & S8 --> ADF["ADF Document (v1)"]
   ADF --> Preview["UI: AdfDescriptionPreview"]
   ADF --> Payload["API: POST /api/integrations/jira/issues"]
 ```

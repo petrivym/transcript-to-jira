@@ -168,7 +168,7 @@ Rules:
 - The Issue Type dropdown is not disabled because the default value is invalid. A placeholder ("Select an issue type…") is shown instead.
 - Rejected Actions are not sent to Jira.
 - Summary: `formatAiGeneratedJiraSummary(summary)` adds `[AI-generated] ` once and keeps the result within 255 characters.
-- Description: the ADF document is built only from `relatedActionIds`, so Decisions, Risks, and Open Questions appear only when they are linked to the Action. The same builder produces both the UI preview and the request payload.
+- Description: Acceptance Criteria come from the Action itself. Decisions, Risks, and Open Questions are included only when linked via `relatedActionIds`. The same builder produces both the UI preview and the request payload.
 - The backend passes an ADF description through as is when it is valid. A plain string is converted with `textToAdf`.
 - Jira credentials stay on the backend (Basic Auth is built server-side). The frontend never receives them.
 
@@ -179,6 +179,7 @@ Sections are added only when they have content:
 | Section                  | Source                                                    |
 | ------------------------ | --------------------------------------------------------- |
 | Action description       | `action.description`                                      |
+| Acceptance Criteria      | Nested `action.acceptanceCriteria`, not rejected          |
 | Meeting details          | Owner, Due date, Priority, Status (bullet list)           |
 | Related Decisions        | Decisions linked by `relatedActionIds`, not rejected      |
 | Related Risks & Blockers | Risks linked by `relatedActionIds`, not rejected          |
@@ -307,6 +308,7 @@ File: `backend/src/schemas/analysis.schema.js`
 | `priority`           | `Highest`\|`High`\|`Medium`\|`Low`\| null | only if explicitly stated                         |
 | `status`             | `confirmed`\|`candidate`                  | commitment vs. unassigned work                    |
 | `missingInformation` | string[]                                  | what is missing (especially for candidate)        |
+| `acceptanceCriteria` | AcceptanceCriterion[]                     | always present; `[]` when none stated             |
 | `evidence`           | Evidence                                  | quote                                             |
 
 #### Decision
@@ -343,6 +345,16 @@ File: `backend/src/schemas/analysis.schema.js`
 | `ownerName`            | string \| null        | who should resolve the question      |
 | `relatedActionIds`     | string[]              |
 | `evidence`             | Evidence              |
+
+#### Acceptance Criterion (nested on Action)
+
+| Field         | Type                   |
+| ------------- | ---------------------- | ------------------------------ |
+| `id`          | string (`criterion-N`) |
+| `description` | string                 |
+| `evidence`    | Evidence               | transcript-grounded quote only |
+
+Every Action always includes `acceptanceCriteria: AcceptanceCriterion[]` (use `[]` when none apply).
 
 Root object is always:
 

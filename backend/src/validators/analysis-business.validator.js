@@ -512,6 +512,57 @@ const resolveRelatedActionIds = (relatedActionIds, ctx) => {
 };
 
 /**
+ * Validate nested acceptance criteria on an Action Item.
+ * Always returns an array (possibly empty). Invalid criteria are dropped with errors.
+ *
+ * @param {unknown} rawCriteria
+ * @param {string} actionLabel
+ * @param {string} transcript
+ * @param {string[]} errors
+ * @returns {Array<{ id: string, description: unknown, evidence: { quote: string } }>}
+ */
+const validateNestedAcceptanceCriteria = (
+  rawCriteria,
+  actionLabel,
+  transcript,
+  errors,
+) => {
+  const source = Array.isArray(rawCriteria) ? rawCriteria : [];
+  /** @type {Array<{ id: string, description: unknown, evidence: { quote: string } }>} */
+  const result = [];
+
+  for (const [index, criterion] of source.entries()) {
+    const itemIdOrIndex = isValidItemId(criterion?.id)
+      ? `"${criterion.id}"`
+      : String(index + 1);
+
+    if (!isValidItemId(criterion?.id)) {
+      // ID error already recorded via collectUniqueIdsOrReport; skip the item.
+      continue;
+    }
+
+    const quote = criterion.evidence?.quote;
+    if (!hasValidEvidenceQuote(quote) || !includesExact(transcript, quote)) {
+      errors.push(
+        formatFinding(
+          ANALYSIS_VALIDATION_CODES.INVALID_EVIDENCE,
+          `Acceptance criterion ${itemIdOrIndex} on Action item ${actionLabel} was dropped because its evidence quote is missing or not an exact transcript substring.`,
+        ),
+      );
+      continue;
+    }
+
+    result.push({
+      id: criterion.id.trim(),
+      description: criterion.description,
+      evidence: { quote },
+    });
+  }
+
+  return result;
+};
+
+/**
  * @param {string} transcript
  * @param {{
  *   actions: Array<Record<string, unknown>>,
@@ -540,6 +591,9 @@ export const validateAnalysisBusinessRules = (transcript, analysis) => {
   const sourceDecisions = [...(analysis.decisions ?? [])];
   const sourceRisks = [...(analysis.risks ?? [])];
   const sourceOpenQuestions = [...(analysis.openQuestions ?? [])];
+  const sourceAcceptanceCriteria = sourceActions.flatMap((action) =>
+    Array.isArray(action.acceptanceCriteria) ? action.acceptanceCriteria : [],
+  );
 
   // 1. Validate IDs and uniqueness within each category.
   const actionIds = collectUniqueIdsOrReport(
@@ -550,6 +604,11 @@ export const validateAnalysisBusinessRules = (transcript, analysis) => {
   collectUniqueIdsOrReport(sourceDecisions, "Decision", errors);
   collectUniqueIdsOrReport(sourceRisks, "Risk", errors);
   collectUniqueIdsOrReport(sourceOpenQuestions, "Open question", errors);
+  collectUniqueIdsOrReport(
+    sourceAcceptanceCriteria,
+    "Acceptance criterion",
+    errors,
+  );
 
   const actionIdsAreUnique = !errors.some((message) =>
     message.startsWith(
@@ -620,6 +679,18 @@ export const validateAnalysisBusinessRules = (transcript, analysis) => {
       warnings.push(`Action item ${itemLabel}: ${missingResult.warning}`);
     }
 
+    const acceptanceCriteria = validateNestedAcceptanceCriteria(
+      action.acceptanceCriteria,
+      itemLabel,
+      transcript,
+      errors,
+    );
+
+    const jiraIssueType =
+      action.jiraIssueType === 'Bug' || action.jiraIssueType === 'Task'
+        ? action.jiraIssueType
+        : 'Task';
+
     validatedActions.push({
       id: actionId,
       summary: action.summary,
@@ -628,7 +699,9 @@ export const validateAnalysisBusinessRules = (transcript, analysis) => {
       dueDateText: dueResult.dueDateText,
       priority,
       status: action.status,
+      jiraIssueType,
       missingInformation: missingResult.values,
+      acceptanceCriteria,
       evidence: { quote },
     });
   }
@@ -755,7 +828,7 @@ export const validateAnalysisBusinessRules = (transcript, analysis) => {
   );
 
   // Final actions should only keep relationships that still exist after evidence + dedupe.
-  // (Actions themselves do not carry relatedActionIds.)
+  // (Actions themselves do not carry relatedActionIds; acceptanceCriteria are nested.)
 
   return {
     isValid: errors.length === 0,

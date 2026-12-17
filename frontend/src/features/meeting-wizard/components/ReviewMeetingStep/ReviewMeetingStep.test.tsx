@@ -16,6 +16,14 @@ const buildDraft = (): MeetingAnalysisDraft => ({
       priority: null,
       status: 'confirmed',
       missingInformation: [],
+      acceptanceCriteria: [
+        {
+          id: 'criterion-1',
+          description: 'Retries stop after three attempts',
+          evidence: { quote: 'Retries stop after three attempts.' },
+          reviewStatus: 'active',
+        },
+      ],
       evidenceQuote: 'Maria: I will investigate.',
       reviewStatus: 'active',
     },
@@ -28,6 +36,7 @@ const buildDraft = (): MeetingAnalysisDraft => ({
       priority: null,
       status: 'candidate',
       missingInformation: ['owner'],
+      acceptanceCriteria: [],
       evidenceQuote: 'Someone should look into this.',
       reviewStatus: 'active',
     },
@@ -453,6 +462,85 @@ describe('ReviewMeetingStep', () => {
     ).toBeInTheDocument();
   }, 20_000);
 
+  it('edits and soft-deletes acceptance criteria on the Action card', async () => {
+    const user = userEvent.setup();
+    let draft = buildDraft();
+    const onChange = vi.fn((next: MeetingAnalysisDraft) => {
+      draft = next;
+      rerender(
+        <ReviewMeetingStep
+          draft={draft}
+          validation={{ isValid: true, errors: [], warnings: [] }}
+          usage={usage}
+          cost={cost}
+          onChange={onChange}
+        />,
+      );
+    });
+
+    const { rerender } = renderReview(draft, onChange);
+
+    const actionsSection = document.getElementById(
+      'review-section-actions',
+    ) as HTMLElement;
+    expect(
+      within(actionsSection).getByDisplayValue(
+        'Retries stop after three attempts',
+      ),
+    ).toBeInTheDocument();
+    expect(
+      within(actionsSection).getByText('Acceptance Criteria'),
+    ).toBeInTheDocument();
+
+    fireEvent.change(
+      within(actionsSection).getByDisplayValue(
+        'Retries stop after three attempts',
+      ),
+      {
+        target: { value: 'Retries stop after five attempts' },
+      },
+    );
+
+    expect(
+      draft.actions
+        .find((item) => item.id === 'action-1')
+        ?.acceptanceCriteria.find((item) => item.id === 'criterion-1')
+        ?.description,
+    ).toBe('Retries stop after five attempts');
+
+    await user.click(
+      screen.getByRole('button', {
+        name: /delete acceptance criterion retries stop after five attempts/i,
+      }),
+    );
+
+    expect(
+      draft.actions
+        .find((item) => item.id === 'action-1')
+        ?.acceptanceCriteria.find((item) => item.id === 'criterion-1')
+        ?.reviewStatus,
+    ).toBe('rejected');
+    expect(
+      screen.getByDisplayValue('Retries stop after five attempts'),
+    ).toBeDisabled();
+
+    await user.click(
+      screen.getByRole('button', {
+        name: /restore acceptance criterion retries stop after five attempts/i,
+      }),
+    );
+
+    expect(
+      draft.actions
+        .find((item) => item.id === 'action-1')
+        ?.acceptanceCriteria.find((item) => item.id === 'criterion-1')
+        ?.reviewStatus,
+    ).toBe('active');
+    expect(
+      screen.getByDisplayValue('Retries stop after five attempts'),
+    ).not.toBeDisabled();
+  }, 20_000);
+
   it('edits categories and rejects/restores items', async () => {
     const user = userEvent.setup();
     let draft = buildDraft();
@@ -490,6 +578,12 @@ describe('ReviewMeetingStep', () => {
         target: { value: 'How many users were affected edited?' },
       },
     );
+    fireEvent.change(
+      screen.getByDisplayValue('Retries stop after three attempts'),
+      {
+        target: { value: 'Retries stop after three attempts edited' },
+      },
+    );
     expect(onChange).toHaveBeenCalled();
 
     await user.click(
@@ -510,6 +604,11 @@ describe('ReviewMeetingStep', () => {
     await user.click(
       screen.getByRole('button', {
         name: /reject open question how many users were affected edited/i,
+      }),
+    );
+    await user.click(
+      screen.getByRole('button', {
+        name: /delete acceptance criterion retries stop after three attempts edited/i,
       }),
     );
 

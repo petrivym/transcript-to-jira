@@ -13,7 +13,8 @@
         "missingInformation": [],
         "evidence": {
           "quote": "Mike: I will request staging access today."
-        }
+        },
+        "acceptanceCriteria": []
       }
     ],
     "decisions": [
@@ -33,7 +34,9 @@
         "id": "risk-1",
         "description": "Testing is blocked without staging access.",
         "impact": null,
-        "relatedActionIds": ["action-1"],
+        "relatedActionIds": [
+          "action-1"
+        ],
         "evidence": {
           "quote": "Mike: Testing is blocked without staging access."
         }

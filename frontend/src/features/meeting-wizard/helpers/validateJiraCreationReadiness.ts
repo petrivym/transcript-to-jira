@@ -5,7 +5,19 @@ import type {
 import type {
   ActiveMeetingDraft,
   AnalysisValidation,
+  EditableActionDraft,
+  JiraIssueTypeName,
 } from '../types/meetingDraft';
+
+const EXPORT_ISSUE_TYPE_NAMES = new Set(['task', 'bug']);
+
+const findIssueTypeByName = (
+  issueTypes: JiraIssueType[],
+  name: JiraIssueTypeName,
+): JiraIssueType | null =>
+  issueTypes.find(
+    (item) => item.name.trim().toLowerCase() === name.toLowerCase(),
+  ) ?? null;
 
 export const getAvailableExportIssueTypes = (
   issueTypes: JiraIssueType[],
@@ -14,23 +26,37 @@ export const getAvailableExportIssueTypes = (
   availableIssueTypes: JiraIssueType[];
 } => {
   const nonSubtasks = issueTypes.filter((item) => !item.subtask);
+  const taskAndBug = nonSubtasks.filter((item) =>
+    EXPORT_ISSUE_TYPE_NAMES.has(item.name.trim().toLowerCase()),
+  );
 
-  const defaultTaskIssueType =
-    nonSubtasks.find((item) => item.name.trim().toLowerCase() === 'task') ??
-    null;
+  const defaultTaskIssueType = findIssueTypeByName(taskAndBug, 'Task');
+  const bugIssueType = findIssueTypeByName(taskAndBug, 'Bug');
 
-  // Preserve all actual creatable non-subtask Jira issue types, placing Task first when present
-  const availableIssueTypes = defaultTaskIssueType
-    ? [
-        defaultTaskIssueType,
-        ...nonSubtasks.filter((item) => item.id !== defaultTaskIssueType.id),
-      ]
-    : nonSubtasks;
+  const availableIssueTypes = [
+    ...(defaultTaskIssueType ? [defaultTaskIssueType] : []),
+    ...(bugIssueType ? [bugIssueType] : []),
+  ];
 
   return {
     defaultTaskIssueType,
     availableIssueTypes,
   };
+};
+
+/** Resolve the Jira issue type id for an action from AI suggestion, then Task default. */
+export const resolveExportIssueTypeId = (
+  action: Pick<EditableActionDraft, 'jiraIssueType'>,
+  availableIssueTypes: JiraIssueType[],
+  defaultTaskIssueType: JiraIssueType | null,
+): string | null => {
+  const preferredName: JiraIssueTypeName =
+    action.jiraIssueType === 'Bug' ? 'Bug' : 'Task';
+  const preferred = findIssueTypeByName(availableIssueTypes, preferredName);
+  if (preferred) {
+    return preferred.id;
+  }
+  return defaultTaskIssueType?.id ?? availableIssueTypes[0]?.id ?? null;
 };
 
 export interface JiraCreationValidationInput {
@@ -94,7 +120,7 @@ export const validateJiraCreationReadiness = ({
 
   if (hasNoCreatableIssueTypes) {
     errors.push(
-      'No creatable issue types are available for this Jira project.',
+      'No creatable Task or Bug issue types are available for this Jira project.',
     );
   }
 
@@ -114,19 +140,23 @@ export const validateJiraCreationReadiness = ({
     const selectedIssueTypeId =
       action.id in issueTypeByActionId
         ? issueTypeByActionId[action.id]
-        : (defaultTaskIssueType?.id ?? null);
+        : resolveExportIssueTypeId(
+            action,
+            availableIssueTypes,
+            defaultTaskIssueType,
+          );
 
     if (!selectedIssueTypeId) {
       errors.push(`Select an issue type for Task #${index + 1}.`);
-    } else if (
-      issueTypesLoaded &&
-      !availableIssueTypes.some((item) => item.id === selectedIssueTypeId)
-    ) {
+      return;
+    }
+
+    if (!availableIssueTypes.some((item) => item.id === selectedIssueTypeId)) {
       errors.push(`Task #${index + 1} has an unavailable issue type.`);
     }
   });
 
-  if (analysisValidation?.errors.length) {
+  if (analysisValidation?.errors?.length) {
     errors.push(...analysisValidation.errors);
   }
 

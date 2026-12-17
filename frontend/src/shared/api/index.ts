@@ -13,6 +13,7 @@ export type {
   ClaudeUsageBreakdown,
   ClaudeUsageStats,
   EvidenceQuote,
+  MeetingAcceptanceCriterion,
   MeetingAction,
   MeetingAnalysis,
   MeetingDecision,

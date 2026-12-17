@@ -9,6 +9,7 @@ export type {
   AnalysisValidation,
   EditableActionDraft,
   MeetingAnalysisDraft,
+  ReviewableAcceptanceCriterion,
   ReviewableDecision,
   ReviewableOpenQuestion,
   ReviewableRisk,

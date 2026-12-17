@@ -20,6 +20,7 @@ const createAction = (
   priority: null,
   status: 'confirmed',
   missingInformation: [],
+  acceptanceCriteria: [],
   evidenceQuote: 'Quote',
   reviewStatus: 'active',
   ...overrides,

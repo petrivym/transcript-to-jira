@@ -4,6 +4,12 @@ export const EvidenceSchema = z.object({
   quote: z.string(),
 });
 
+export const AcceptanceCriterionSchema = z.object({
+  id: z.string().min(1),
+  description: z.string(),
+  evidence: EvidenceSchema,
+});
+
 export const ActionSchema = z.object({
   id: z.string().min(1),
   summary: z.string(),
@@ -12,7 +18,9 @@ export const ActionSchema = z.object({
   dueDateText: z.string().nullable(),
   priority: z.enum(['Highest', 'High', 'Medium', 'Low']).nullable(),
   status: z.enum(['confirmed', 'candidate']),
+  jiraIssueType: z.enum(['Task', 'Bug']),
   missingInformation: z.array(z.string()),
+  acceptanceCriteria: z.array(AcceptanceCriterionSchema),
   evidence: EvidenceSchema,
 });
 

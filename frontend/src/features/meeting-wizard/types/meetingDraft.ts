@@ -1,15 +1,27 @@
 import type {
   ActionStatus,
   AnalysisValidation,
+  JiraIssueTypeName,
+  MeetingAcceptanceCriterion,
   MeetingDecision,
   MeetingOpenQuestion,
   MeetingRisk,
   TicketPriority,
 } from '../../../shared/api';
 
-export type { ActionStatus, AnalysisValidation, TicketPriority };
+export type {
+  ActionStatus,
+  AnalysisValidation,
+  JiraIssueTypeName,
+  TicketPriority,
+};
 
 export type ReviewStatus = 'active' | 'rejected';
+
+export interface ReviewableAcceptanceCriterion
+  extends MeetingAcceptanceCriterion {
+  reviewStatus: ReviewStatus;
+}
 
 export interface EditableActionDraft {
   id: string;
@@ -19,7 +31,9 @@ export interface EditableActionDraft {
   dueDateText: string | null;
   priority: TicketPriority | null;
   status: ActionStatus;
+  jiraIssueType: JiraIssueTypeName;
   missingInformation: string[];
+  acceptanceCriteria: ReviewableAcceptanceCriterion[];
   evidenceQuote: string;
   reviewStatus: ReviewStatus;
 }

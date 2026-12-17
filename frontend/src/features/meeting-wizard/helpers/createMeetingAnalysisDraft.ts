@@ -26,7 +26,17 @@ export const createMeetingAnalysisDraft = (
     dueDateText: action.dueDateText,
     priority: action.priority,
     status: action.status,
+    jiraIssueType:
+      action.jiraIssueType === 'Bug' || action.jiraIssueType === 'Task'
+        ? action.jiraIssueType
+        : 'Task',
     missingInformation: [...action.missingInformation],
+    acceptanceCriteria: (action.acceptanceCriteria ?? []).map((criterion) => ({
+      id: criterion.id,
+      description: criterion.description,
+      evidence: { quote: criterion.evidence.quote },
+      reviewStatus: 'active' as const,
+    })),
     evidenceQuote: action.evidence.quote,
     reviewStatus: 'active',
   }));

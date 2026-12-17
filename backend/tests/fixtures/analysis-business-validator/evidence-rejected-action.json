@@ -13,10 +13,11 @@
         "missingInformation": [],
         "evidence": {
           "quote": "Mike: I will request staging access today."
-        }
+        },
+        "acceptanceCriteria": []
       },
       {
-        "id": "action-2", 
+        "id": "action-2",
         "summary": "Invented task",
         "description": "Not grounded.",
         "ownerName": null,
@@ -26,7 +27,8 @@
         "missingInformation": [],
         "evidence": {
           "quote": "This quote is not in the transcript at all."
-        }
+        },
+        "acceptanceCriteria": []
       }
     ],
     "decisions": [],
@@ -35,7 +37,9 @@
         "id": "risk-1",
         "description": "Testing is blocked without staging access.",
         "impact": null,
-        "relatedActionIds": ["action-2"],
+        "relatedActionIds": [
+          "action-2"
+        ],
         "evidence": {
           "quote": "Testing is blocked without staging access."
         }
@@ -45,8 +49,12 @@
   },
   "expected": {
     "isValid": false,
-    "errorCodes": ["INVALID_EVIDENCE"],
-    "warningCodes": ["RELATIONSHIP_DROPPED_EVIDENCE"],
+    "errorCodes": [
+      "INVALID_EVIDENCE"
+    ],
+    "warningCodes": [
+      "RELATIONSHIP_DROPPED_EVIDENCE"
+    ],
     "riskRelatedActionIds": [],
     "riskCount": 1
   }

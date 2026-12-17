@@ -16,6 +16,7 @@ const baseDraft = (): MeetingAnalysisDraft => ({
       priority: null,
       status: 'candidate',
       missingInformation: [],
+      acceptanceCriteria: [],
       evidenceQuote: 'quote',
       reviewStatus: 'active',
     },

@@ -27,6 +27,15 @@ export const createRichAnalysis = () => ({
       priority: 'High',
       status: 'confirmed',
       missingInformation: [],
+      acceptanceCriteria: [
+        {
+          id: 'criterion-1',
+          description: 'Login works on staging with the new auth flow.',
+          evidence: {
+            quote: 'John: I will investigate the login issue by Friday.',
+          },
+        },
+      ],
       evidence: {
         quote: 'John: I will investigate the login issue by Friday.',
       },

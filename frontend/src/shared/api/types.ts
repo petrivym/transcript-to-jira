@@ -2,8 +2,16 @@ export type TicketPriority = 'Highest' | 'High' | 'Medium' | 'Low';
 
 export type ActionStatus = 'confirmed' | 'candidate';
 
+export type JiraIssueTypeName = 'Task' | 'Bug';
+
 export interface EvidenceQuote {
   quote: string;
+}
+
+export interface MeetingAcceptanceCriterion {
+  id: string;
+  description: string;
+  evidence: EvidenceQuote;
 }
 
 export interface MeetingAction {
@@ -14,7 +22,9 @@ export interface MeetingAction {
   dueDateText: string | null;
   priority: TicketPriority | null;
   status: ActionStatus;
+  jiraIssueType: JiraIssueTypeName;
   missingInformation: string[];
+  acceptanceCriteria: MeetingAcceptanceCriterion[];
   evidence: EvidenceQuote;
 }
 

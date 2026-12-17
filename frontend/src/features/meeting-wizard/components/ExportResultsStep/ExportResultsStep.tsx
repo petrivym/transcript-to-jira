@@ -34,6 +34,7 @@ import {
 import { formatAiGeneratedJiraSummary } from '../../helpers/formatAiGeneratedJiraSummary';
 import {
   getAvailableExportIssueTypes,
+  resolveExportIssueTypeId,
   validateJiraCreationReadiness,
 } from '../../helpers/validateJiraCreationReadiness';
 import { useJiraConfigurationData } from '../../hooks/useJiraConfigurationData';

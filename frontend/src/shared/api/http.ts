@@ -54,6 +54,15 @@ export const parseApiError = async (response: Response): Promise<ApiError> => {
   return new ApiError(response.status, code, message, aiUsage);
 };
 
+const isMeetingAction = (value: unknown): boolean => {
+  if (value == null || typeof value !== 'object') {
+    return false;
+  }
+
+  const action = value as { acceptanceCriteria?: unknown };
+  return Array.isArray(action.acceptanceCriteria);
+};
+
 const isMeetingAnalysis = (value: unknown): value is MeetingAnalysis => {
   if (value == null || typeof value !== 'object') {
     return false;
@@ -62,6 +71,7 @@ const isMeetingAnalysis = (value: unknown): value is MeetingAnalysis => {
   const analysis = value as MeetingAnalysis;
   return (
     Array.isArray(analysis.actions) &&
+    analysis.actions.every(isMeetingAction) &&
     Array.isArray(analysis.decisions) &&
     Array.isArray(analysis.risks) &&
     Array.isArray(analysis.openQuestions)

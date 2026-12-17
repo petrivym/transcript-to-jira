@@ -41,6 +41,7 @@ const baseAction = (overrides = {}) => ({
   priority: null,
   status: 'confirmed',
   missingInformation: [],
+  acceptanceCriteria: [],
   evidence: { quote },
   ...overrides,
 });
@@ -70,6 +71,13 @@ const baseQuestion = (overrides = {}) => ({
   context: null,
   relatedActionSummary: null,
   relatedActionIds: [],
+  evidence: { quote },
+  ...overrides,
+});
+
+const baseAcceptanceCriterion = (overrides = {}) => ({
+  id: 'criterion-1',
+  description: 'Login works on staging after the fix.',
   evidence: { quote },
   ...overrides,
 });
@@ -111,6 +119,16 @@ describe('validateAnalysisBusinessRules', () => {
         'Open question',
         (badId) => ({ openQuestions: [baseQuestion({ id: badId })] }),
       ],
+      [
+        'Acceptance criterion',
+        (badId) => ({
+          actions: [
+            baseAction({
+              acceptanceCriteria: [baseAcceptanceCriterion({ id: badId })],
+            }),
+          ],
+        }),
+      ],
     ]) {
       for (const badId of [null, '', undefined]) {
         it(`reports MISSING_ITEM_ID for ${category} id=${JSON.stringify(badId)}`, () => {
@@ -143,6 +161,44 @@ describe('validateAnalysisBusinessRules', () => {
 
       assert.equal(result.isValid, true);
       assert.deepEqual(result.analysis.decisions[0].relatedActionIds, []);
+    });
+
+    it('preserves nested acceptanceCriteria on actions', () => {
+      const result = validateAnalysisBusinessRules(transcript, {
+        actions: [
+          baseAction({
+            acceptanceCriteria: [baseAcceptanceCriterion()],
+          }),
+        ],
+        decisions: [],
+        risks: [],
+        openQuestions: [],
+      });
+
+      assert.equal(result.isValid, true);
+      assert.equal(result.analysis.actions[0].acceptanceCriteria.length, 1);
+      assert.equal(
+        result.analysis.actions[0].acceptanceCriteria[0].description,
+        'Login works on staging after the fix.',
+      );
+      assert.equal(
+        result.analysis.actions[0].acceptanceCriteria[0].id,
+        'criterion-1',
+      );
+    });
+
+    it('defaults missing nested acceptanceCriteria to an empty array', () => {
+      const action = baseAction();
+      delete action.acceptanceCriteria;
+      const result = validateAnalysisBusinessRules(transcript, {
+        actions: [action],
+        decisions: [],
+        risks: [],
+        openQuestions: [],
+      });
+
+      assert.equal(result.isValid, true);
+      assert.deepEqual(result.analysis.actions[0].acceptanceCriteria, []);
     });
 
     it('preserves valid relatedActionIds', () => {

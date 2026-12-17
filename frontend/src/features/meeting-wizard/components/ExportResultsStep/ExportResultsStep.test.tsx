@@ -77,6 +77,7 @@ const createAction = (
   priority: null,
   status: 'confirmed',
   missingInformation: [],
+  acceptanceCriteria: [],
   evidenceQuote: 'Quote',
   reviewStatus: 'active',
   ...overrides,
@@ -312,6 +313,7 @@ describe('ExportResultsStep', () => {
       description: 'Add Redis layer.',
       ownerName: 'Dana',
       missingInformation: ['Confirm TTL'],
+      acceptanceCriteria: [],
       evidenceQuote: 'Dana will add Redis caching.',
     });
     const decision = {
