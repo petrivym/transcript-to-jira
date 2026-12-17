@@ -26,33 +26,88 @@ export class TranscriptRequestError extends Error {
   }
 }
 
+function nonEmptyString(value: unknown): string | null {
+  return typeof value === 'string' && value.trim().length > 0 ? value.trim() : null
+}
+
+function readErrorMessage(body: unknown): string | null {
+  const direct = nonEmptyString(body)
+  if (direct) {
+    return direct
+  }
+
+  if (typeof body !== 'object' || body === null) {
+    return null
+  }
+
+  const record = body as { error?: unknown; message?: unknown }
+  const errorText = nonEmptyString(record.error)
+  if (errorText) {
+    return errorText
+  }
+
+  if (typeof record.error === 'object' && record.error !== null) {
+    const nested = nonEmptyString((record.error as { message?: unknown }).message)
+    if (nested) {
+      return nested
+    }
+  }
+
+  return nonEmptyString(record.message)
+}
+
 function readErrorPayload(body: unknown): {
   readonly message: string | null
   readonly usage: TranscriptParserUsage | null
   readonly pricingEnabled: boolean
 } {
   if (typeof body !== 'object' || body === null) {
-    return { message: null, usage: null, pricingEnabled: true }
+    return { message: readErrorMessage(body), usage: null, pricingEnabled: true }
   }
 
-  const record = body as { error?: unknown; usage?: unknown; pricingEnabled?: unknown }
-  const message =
-    typeof record.error === 'string' && record.error.trim().length > 0 ? record.error : null
-  const usage = isTranscriptParserUsage(record.usage) ? record.usage : null
-  const pricingEnabled = record.pricingEnabled !== false
-  return { message, usage, pricingEnabled }
+  const record = body as { usage?: unknown; pricingEnabled?: unknown }
+  return {
+    message: readErrorMessage(body),
+    usage: isTranscriptParserUsage(record.usage) ? record.usage : null,
+    pricingEnabled: record.pricingEnabled !== false,
+  }
+}
+
+function plainTextError(raw: string): string | null {
+  const trimmed = raw.trim()
+  if (!trimmed || trimmed.startsWith('<')) {
+    return null
+  }
+
+  const summary = trimmed
+    .split('\n')
+    .map((line) => line.trim())
+    .filter((line) => line.length > 0)
+    .slice(0, 2)
+    .join(' ')
+
+  return summary.slice(0, 400)
 }
 
 async function readFailedResponse(
   response: Response,
   fallbackMessage: string,
 ): Promise<TranscriptRequestError> {
+  const fallback = response.statusText || `${fallbackMessage} (HTTP ${response.status})`
+  const raw = await response.text()
+  if (!raw.trim()) {
+    return new TranscriptRequestError(fallback)
+  }
+
   try {
-    const payload = readErrorPayload(await response.json())
-    const message = payload.message ?? (response.statusText || fallbackMessage)
-    return new TranscriptRequestError(message, payload.usage, payload.pricingEnabled)
+    const payload = readErrorPayload(JSON.parse(raw) as unknown)
+    return new TranscriptRequestError(
+      payload.message ?? fallback,
+      payload.usage,
+      payload.pricingEnabled,
+    )
   } catch {
-    return new TranscriptRequestError(response.statusText || fallbackMessage)
+    return new TranscriptRequestError(plainTextError(raw) ?? fallback)
   }
 }
 

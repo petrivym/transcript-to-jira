@@ -14,7 +14,7 @@ import {
   Typography,
 } from '@eleks-ui/components'
 import type { FileUploadItemData } from '@eleks-ui/components'
-import { formatFileSize } from '../hooks/useTranscriptWorkflow'
+import { formatFileSize, transcriptFileAccept } from '../hooks/useTranscriptWorkflow'
 
 export interface TranscriptInputPanelProps {
   readonly transcriptText: string
@@ -25,6 +25,7 @@ export interface TranscriptInputPanelProps {
   readonly errorMessage?: string
   readonly onTranscriptChange: (value: string) => void
   readonly onFileDrop: (files: File[]) => void
+  readonly onRejectFile: (file: File) => void
   readonly onRemoveFile: () => void
   readonly onParse: () => void
   readonly onClearAll: () => void
@@ -39,6 +40,7 @@ export function TranscriptInputPanel({
   errorMessage,
   onTranscriptChange,
   onFileDrop,
+  onRejectFile,
   onRemoveFile,
   onParse,
   onClearAll,
@@ -64,7 +66,7 @@ export function TranscriptInputPanel({
           <Heading
             variant="section"
             title="1. Meeting Transcript Input"
-            subtitle="Paste your meeting transcript below or attach a document (.txt, .md, .docx, .pdf) for the Transcript Parser Claude Agent to analyze."
+            subtitle="Paste your meeting transcript below or attach a .txt file for the Transcript Parser Claude Agent to analyze."
             divider
           />
 
@@ -102,12 +104,19 @@ export function TranscriptInputPanel({
               onDrop={onFileDrop}
               onDeleteFile={onRemoveFile}
               dropzoneTitle="or drag and drop a transcript file"
-              dropzoneSubtitle="Supported formats: .TXT, .MD, .DOCX, or .PDF (max. 10MB)"
+              dropzoneSubtitle="Supported format: .TXT (max. 10MB)"
               dropzoneState={fileError ? 'error' : 'default'}
               dropzoneErrorMessage={fileError ?? undefined}
               dropzoneOptions={{
                 multiple: false,
                 disabled: isParsing,
+                accept: transcriptFileAccept,
+                onDropRejected: (rejections) => {
+                  const rejectedFile = rejections[0]?.file
+                  if (rejectedFile) {
+                    onRejectFile(rejectedFile)
+                  }
+                },
               }}
               sx={{ width: '100%' }}
             />

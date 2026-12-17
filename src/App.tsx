@@ -23,6 +23,7 @@ function App() {
     canParse,
     handleTranscriptChange,
     handleFileDrop,
+    handleRejectFile,
     handleRemoveFile,
     parseTranscript,
     approveAndCreateTickets,
@@ -44,6 +45,7 @@ function App() {
             isParsing={false}
             onTranscriptChange={handleTranscriptChange}
             onFileDrop={handleFileDrop}
+            onRejectFile={handleRejectFile}
             onRemoveFile={handleRemoveFile}
             onParse={parseTranscript}
             onClearAll={discardAndReset}
@@ -60,6 +62,7 @@ function App() {
             isParsing
             onTranscriptChange={handleTranscriptChange}
             onFileDrop={handleFileDrop}
+            onRejectFile={handleRejectFile}
             onRemoveFile={handleRemoveFile}
             onParse={parseTranscript}
             onClearAll={discardAndReset}
@@ -121,6 +124,7 @@ function App() {
             errorMessage={phase.message}
             onTranscriptChange={handleTranscriptChange}
             onFileDrop={handleFileDrop}
+            onRejectFile={handleRejectFile}
             onRemoveFile={handleRemoveFile}
             onParse={parseTranscript}
             onClearAll={discardAndReset}

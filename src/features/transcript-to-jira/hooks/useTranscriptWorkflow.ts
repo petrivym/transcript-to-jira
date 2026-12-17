@@ -13,7 +13,12 @@ import {
 } from '../types/workflow.types'
 
 const MAX_CLIENT_FILE_BYTES = 10 * 1024 * 1024 // 10 MB
-const ALLOWED_EXTENSIONS = ['.txt', '.md', '.docx', '.pdf'] as const
+const ALLOWED_EXTENSIONS = ['.txt'] as const
+
+/** MIME map passed to the file picker so only plain-text transcripts can be chosen. */
+export const transcriptFileAccept = {
+  'text/plain': [...ALLOWED_EXTENSIONS],
+}
 
 export function formatFileSize(bytes: number): string {
   if (bytes < 1024) {
@@ -29,7 +34,7 @@ function validateSelectedFile(file: File): string | null {
   const lowerName = file.name.toLowerCase()
   const hasValidExt = ALLOWED_EXTENSIONS.some((ext) => lowerName.endsWith(ext))
   if (!hasValidExt) {
-    return `Unsupported file "${file.name}". Please attach a .txt, .md, .docx, or .pdf file.`
+    return `Unsupported file "${file.name}". Please attach a .txt file.`
   }
   if (file.size === 0) {
     return `The selected file "${file.name}" is empty.`
@@ -95,6 +100,14 @@ export function useTranscriptWorkflow() {
     }
     setFileError(null)
     setAttachedFile(firstFile)
+  }, [])
+
+  const handleRejectFile = useCallback((file: File) => {
+    setAttachedFile(null)
+    setFileError(
+      validateSelectedFile(file) ??
+        `Unsupported file "${file.name}". Please attach a .txt file.`,
+    )
   }, [])
 
   const handleRemoveFile = useCallback(() => {
@@ -260,6 +273,7 @@ export function useTranscriptWorkflow() {
     isBusy,
     handleTranscriptChange,
     handleFileDrop,
+    handleRejectFile,
     handleRemoveFile,
     parseTranscript,
     approveAndCreateTickets,

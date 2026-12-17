@@ -2,7 +2,7 @@
 
 Turn a meeting transcript into Jira issues you can review before they are created.
 
-Paste text or upload a transcript (`.txt`, `.md`, `.docx`, or `.pdf`, up to 10 MB). A Claude agent extracts only committed work — stories, tasks, and bugs — as structured drafts. You review those drafts, then the app creates the approved issues on a Jira Cloud board. Nothing is written to Jira until you approve the set.
+Paste text or upload a transcript (`.txt`, up to 10 MB). A Claude agent extracts only committed work — stories, tasks, and bugs — as structured drafts. You review those drafts, then the app creates the approved issues on a Jira Cloud board. Nothing is written to Jira until you approve the set.
 
 ## Workflow
 
@@ -89,7 +89,7 @@ Parse limits: 10 MB upload, 100,000 characters of transcript text, at most 25 dr
 
 ## Deploy
 
-`vercel.json` builds the Vite app into `dist` and routes `/api/*` to `api/index.ts` (the Express app). Set the same environment variables in the Vercel project. The API function timeout is 60 seconds; a long transcript can still exceed that, so keep transcripts within the character limit.
+`vercel.json` builds the Vite app into `dist` and rewrites `/api/*` to the `/api` function (`api/index.ts`, the Express app). The rewrite destination is the function URL `/api`, which keeps the original path so Express can match `/api/transcripts/parse`. Set the same environment variables in the Vercel project. The API function timeout is 60 seconds; on Vercel the parser stops at 45 seconds so it can still return an error instead of being killed by the platform. A long transcript can still exceed that, so keep transcripts within the character limit.
 
 ## Project layout
 

@@ -4,7 +4,7 @@ import type { TranscriptParserUsage } from '../../src/shared/parserUsage.ts'
 import { emptyParserUsage } from '../../src/shared/parserUsage.ts'
 import type { DraftTicket, TranscriptParserResult } from '../../src/shared/ticket.types.ts'
 import { TranscriptParserAgentError } from '../agents/transcriptParserAgent.ts'
-import { createApp } from '../app.ts'
+import { createApp, VERCEL_PARSER_BUDGET_MS } from '../app.ts'
 
 const sampleUsage: TranscriptParserUsage = {
   model: 'claude-sonnet-5-5',
@@ -97,6 +97,26 @@ describe('Express API routes', () => {
     expect(response.body.extractedCharacters).toBeGreaterThan(10)
     expect(response.body.usage).toEqual(sampleUsage)
     expect(response.body.pricingEnabled).toBe(true)
+  })
+
+  it('bounds the parser to the Vercel function budget', async () => {
+    vi.stubEnv('VERCEL', '1')
+    const parseTranscriptMock = vi.fn(async () => parsedResult(sampleDraftTickets))
+    const app = createApp({ parseTranscript: parseTranscriptMock })
+
+    const response = await request(app).post('/api/transcripts/parse').send({
+      transcriptText: 'Alice: We must add rate limiting to the login endpoint this sprint.',
+    })
+
+    expect(response.status).toBe(200)
+    expect(parseTranscriptMock).toHaveBeenCalledWith(
+      expect.stringContaining('rate limiting'),
+      expect.objectContaining({
+        signal: expect.any(AbortSignal),
+        timeoutMs: VERCEL_PARSER_BUDGET_MS,
+        loopDeadlineMs: VERCEL_PARSER_BUDGET_MS,
+      }),
+    )
   })
 
   it('POST /api/transcripts/parse omits dollar amounts when DISABLE_PRICING is true', async () => {
