@@ -43,22 +43,27 @@ export const createMeetingAnalysisDraft = (
 
   return {
     actions,
+    // Nothing is attached to an Action by default: the AI-proposed links are
+    // kept as suggestions and become relatedActionIds only when the user adds them.
     decisions: analysis.decisions.map((decision) => ({
       ...decision,
       evidence: { quote: decision.evidence.quote },
-      relatedActionIds: [...decision.relatedActionIds],
+      relatedActionIds: [],
+      suggestedActionIds: [...decision.relatedActionIds],
       reviewStatus: 'active',
     })),
     risks: analysis.risks.map((risk) => ({
       ...risk,
       evidence: { quote: risk.evidence.quote },
-      relatedActionIds: [...risk.relatedActionIds],
+      relatedActionIds: [],
+      suggestedActionIds: [...risk.relatedActionIds],
       reviewStatus: 'active',
     })),
     openQuestions: analysis.openQuestions.map((question) => ({
       ...question,
       evidence: { quote: question.evidence.quote },
-      relatedActionIds: [...question.relatedActionIds],
+      relatedActionIds: [],
+      suggestedActionIds: [...question.relatedActionIds],
       reviewStatus: 'active',
     })),
   };

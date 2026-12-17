@@ -38,16 +38,24 @@ export interface EditableActionDraft {
   reviewStatus: ReviewStatus;
 }
 
+/**
+ * `relatedActionIds` holds the Actions the user has explicitly attached the
+ * item to (the only relationship source for Jira). `suggestedActionIds` keeps
+ * the AI-proposed links so they can be offered as "available" Related Context.
+ */
 export interface ReviewableDecision extends MeetingDecision {
   reviewStatus: ReviewStatus;
+  suggestedActionIds?: string[];
 }
 
 export interface ReviewableRisk extends MeetingRisk {
   reviewStatus: ReviewStatus;
+  suggestedActionIds?: string[];
 }
 
 export interface ReviewableOpenQuestion extends MeetingOpenQuestion {
   reviewStatus: ReviewStatus;
+  suggestedActionIds?: string[];
 }
 
 export interface MeetingAnalysisDraft {

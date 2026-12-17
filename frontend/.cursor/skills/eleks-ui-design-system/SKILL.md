@@ -7,7 +7,9 @@ description: Default design system for this project. Use whenever creating, edit
 
 This project uses **ELEKS UI** as its design system. Every React component must be built on top of it. These rules apply by default whenever you write or modify UI code — you do not need to be asked to use ELEKS UI.
 
-This Cursor skill is the **canonical** ELEKS UI skill for the repo. Keep the Claude copy under `.claude/skills/eleks-ui/` in sync when editing this file.
+This is the canonical ELEKS UI skill for this repository.
+The Cursor source is `frontend/.cursor/skills/eleks-ui-design-system/SKILL.md`.
+Keep this Claude Code copy at `frontend/.claude/skills/eleks-ui-design-system/SKILL.md` in sync with the Cursor source.
 
 ## Import Rules (CRITICAL)
 

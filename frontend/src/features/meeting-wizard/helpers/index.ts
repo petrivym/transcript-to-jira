@@ -61,7 +61,12 @@ export { isTranscriptReady } from './isTranscriptReady';
 export { isTxtFile } from './isTxtFile';
 export {
   getAvailableExportIssueTypes,
+  getSelectableIssueTypeName,
+  resolveActionIssueTypeName,
+  resolveExportIssueTypeId,
   validateJiraCreationReadiness,
+  type IssueTypeSelectionByActionId,
+  type SelectableIssueTypeName,
   type JiraCreationValidationInput,
   type JiraCreationValidationResult,
 } from './validateJiraCreationReadiness';

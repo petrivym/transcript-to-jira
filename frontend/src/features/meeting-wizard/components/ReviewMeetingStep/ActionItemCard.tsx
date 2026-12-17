@@ -9,6 +9,8 @@ import {
   Tooltip,
   Typography,
 } from '@eleks-ui/components';
+import BugReportOutlinedIcon from '@mui/icons-material/BugReportOutlined';
+import TaskAltOutlinedIcon from '@mui/icons-material/TaskAltOutlined';
 import type { ReactNode } from 'react';
 import { PRIORITY_OPTIONS } from '../../constants/ticket';
 import {
@@ -20,7 +22,7 @@ import type {
   ReviewableAcceptanceCriterion,
   TicketPriority,
 } from '../../types/meetingDraft';
-import { EditableAcceptanceCriterionCard } from './EditableAcceptanceCriterionCard';
+import { AcceptanceCriteriaCard } from './AcceptanceCriteriaCard';
 import { EvidenceBlock } from './EvidenceBlock';
 
 interface ActionItemCardProps {
@@ -47,6 +49,7 @@ export const ActionItemCard = ({
   const statusLabel = formatActionStatusLabel(action.status);
   const statusHelp = getActionStatusHelpText(action.status);
   const statusColor = action.status === 'confirmed' ? 'success' : 'warning';
+  const isBug = action.jiraIssueType === 'Bug';
   const readOnly = isRejected;
   const hasUnresolvedGaps =
     !isRejected &&
@@ -60,26 +63,12 @@ export const ActionItemCard = ({
     });
   };
 
-  const updateCriterion = (updated: ReviewableAcceptanceCriterion) => {
-    onChange({
-      ...action,
-      acceptanceCriteria: action.acceptanceCriteria.map((criterion) =>
-        criterion.id === updated.id ? updated : criterion,
-      ),
-    });
-  };
-
-  const setCriterionReviewStatus = (
-    criterionId: string,
-    reviewStatus: ReviewableAcceptanceCriterion['reviewStatus'],
+  const updateAcceptanceCriteria = (
+    acceptanceCriteria: ReviewableAcceptanceCriterion[],
   ) => {
     onChange({
       ...action,
-      acceptanceCriteria: action.acceptanceCriteria.map((criterion) =>
-        criterion.id === criterionId
-          ? { ...criterion, reviewStatus }
-          : criterion,
-      ),
+      acceptanceCriteria,
     });
   };
 
@@ -161,21 +150,32 @@ export const ActionItemCard = ({
           ) : null}
         </Box>
 
-        <TextField
-          label="Summary"
-          required={!readOnly}
-          fullWidth
-          value={action.summary}
-          disabled={readOnly}
-          onChange={(event) =>
-            onChange({
-              ...action,
-              summary: event.target.value,
-            })
-          }
-          error={!readOnly && Boolean(summaryError)}
-          helperText={!readOnly ? summaryError : undefined}
-        />
+        <Box sx={{ display: 'flex', alignItems: 'flex-start', gap: 1.5 }}>
+          <Chip
+            icon={isBug ? <BugReportOutlinedIcon /> : <TaskAltOutlinedIcon />}
+            label={action.jiraIssueType}
+            color={isBug ? 'error' : 'primary'}
+            variant="outlined"
+            size="small"
+            aria-label={`Issue type: ${action.jiraIssueType}`}
+            sx={{ mt: 2, flexShrink: 0 }}
+          />
+          <TextField
+            label="Summary"
+            required={!readOnly}
+            fullWidth
+            value={action.summary}
+            disabled={readOnly}
+            onChange={(event) =>
+              onChange({
+                ...action,
+                summary: event.target.value,
+              })
+            }
+            error={!readOnly && Boolean(summaryError)}
+            helperText={!readOnly ? summaryError : undefined}
+          />
+        </Box>
 
         <TextField
           label="Description"
@@ -252,24 +252,13 @@ export const ActionItemCard = ({
         </TextField>
 
         {action.acceptanceCriteria.length > 0 && (
-          <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.5 }}>
-            <Typography variant="subtitle2" color="text.secondary">
-              Acceptance Criteria
-            </Typography>
-            {action.acceptanceCriteria.map((criterion) => (
-              <EditableAcceptanceCriterionCard
-                key={criterion.id}
-                criterion={criterion}
-                onChange={updateCriterion}
-                onReject={() =>
-                  setCriterionReviewStatus(criterion.id, 'rejected')
-                }
-                onRestore={() =>
-                  setCriterionReviewStatus(criterion.id, 'active')
-                }
-              />
-            ))}
-          </Box>
+          <AcceptanceCriteriaCard
+            actionId={action.id}
+            actionLabel={action.summary || action.id}
+            criteria={action.acceptanceCriteria}
+            disabled={readOnly}
+            onChange={updateAcceptanceCriteria}
+          />
         )}
 
         <EvidenceBlock quote={action.evidenceQuote} />

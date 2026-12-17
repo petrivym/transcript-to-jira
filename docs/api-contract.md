@@ -63,6 +63,7 @@ Unsupported `Content-Type` values return HTTP 415.
           "dueDateText": "Thursday",
           "priority": null,
           "status": "confirmed",
+          "jiraIssueType": "Bug",
           "missingInformation": [],
           "acceptanceCriteria": [],
           "evidence": {
@@ -158,7 +159,7 @@ Unsupported `Content-Type` values return HTTP 415.
 | `data.transcript` | Canonical transcript string. |
 | `data.source` | `"text"` or `"file"`. |
 | `data.characterCount` | `data.transcript.length`. |
-| `data.analysis` | Always an object with `actions`, `decisions`, `risks`, and `openQuestions` arrays. Each Action always includes `acceptanceCriteria` (possibly `[]`). Items with invalid evidence are dropped. Unsupported owner/due/priority values are nulled with warnings. Nested acceptance criteria use `id`, `description`, and `evidence: { quote }`. |
+| `data.analysis` | Always an object with `actions`, `decisions`, `risks`, and `openQuestions` arrays. Each Action always includes `jiraIssueType` (`"Task"` or `"Bug"`, AI-classified; anything else or uncertain becomes `"Task"`) and `acceptanceCriteria` (possibly `[]`). Items with invalid evidence are dropped. Unsupported owner/due/priority values are nulled with warnings. Nested acceptance criteria use `id`, `description`, and `evidence: { quote }`. |
 | `data.validation.isValid` | `true` when `errors.length === 0`. |
 | `data.validation.errors` | Blocking business-validation issues (for example dropped items with invalid evidence). |
 | `data.validation.warnings` | Non-blocking adjustments (owner/deadline/priority cleared, duplicates folded). |

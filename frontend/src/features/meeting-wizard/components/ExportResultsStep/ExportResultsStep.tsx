@@ -34,8 +34,12 @@ import {
 import { formatAiGeneratedJiraSummary } from '../../helpers/formatAiGeneratedJiraSummary';
 import {
   getAvailableExportIssueTypes,
+  getSelectableIssueTypeName,
+  resolveActionIssueTypeName,
   resolveExportIssueTypeId,
   validateJiraCreationReadiness,
+  type IssueTypeSelectionByActionId,
+  type SelectableIssueTypeName,
 } from '../../helpers/validateJiraCreationReadiness';
 import { useJiraConfigurationData } from '../../hooks/useJiraConfigurationData';
 import type {
@@ -56,9 +60,11 @@ interface ExportResultsStepProps {
   validation?: AnalysisValidation | null;
   jiraConfig?: JiraConfiguration;
   onJiraConfigChange?: (nextConfig: JiraConfiguration) => void;
-  issueTypeByActionId?: Record<string, string | null>;
-  onIssueTypeByActionIdChange?: (next: Record<string, string | null>) => void;
+  issueTypeByActionId?: IssueTypeSelectionByActionId;
+  onIssueTypeByActionIdChange?: (next: IssueTypeSelectionByActionId) => void;
   initialConnection?: JiraConnectionStatus;
+  /** When set, a Back button is rendered in the same row as Create Jira Issues. */
+  onBack?: () => void;
 }
 
 const getRequestErrorMessage = (error: unknown): string => {
@@ -79,12 +85,13 @@ export const ExportResultsStep = ({
   issueTypeByActionId,
   onIssueTypeByActionIdChange,
   initialConnection,
+  onBack,
 }: ExportResultsStepProps) => {
   const [internalConfig, setInternalConfig] = useState<JiraConfiguration>(
     EMPTY_JIRA_CONFIGURATION,
   );
   const [internalIssueTypeByActionId, setInternalIssueTypeByActionId] =
-    useState<Record<string, string | null>>({});
+    useState<IssueTypeSelectionByActionId>({});
   const [isCreating, setIsCreating] = useState(false);
   const [submittingCount, setSubmittingCount] = useState(0);
   const [resultsByActionId, setResultsByActionId] = useState<
@@ -105,7 +112,7 @@ export const ExportResultsStep = ({
   const activeIssueTypeByActionId =
     issueTypeByActionId ?? internalIssueTypeByActionId;
 
-  const setIssueTypeMap = (next: Record<string, string | null>) => {
+  const setIssueTypeMap = (next: IssueTypeSelectionByActionId) => {
     if (onIssueTypeByActionIdChange) {
       onIssueTypeByActionIdChange(next);
     } else {
@@ -115,11 +122,11 @@ export const ExportResultsStep = ({
 
   const updateIssueTypeForAction = (
     actionId: string,
-    nextIssueTypeId: string | null,
+    nextIssueTypeName: SelectableIssueTypeName,
   ) => {
     setIssueTypeMap({
       ...activeIssueTypeByActionId,
-      [actionId]: nextIssueTypeId,
+      [actionId]: nextIssueTypeName,
     });
   };
 
@@ -150,8 +157,7 @@ export const ExportResultsStep = ({
     initialConnection,
   });
 
-  const { defaultTaskIssueType, availableIssueTypes } =
-    getAvailableExportIssueTypes(issueTypes);
+  const { availableIssueTypes } = getAvailableExportIssueTypes(issueTypes);
 
   const isConnected = Boolean(connection?.connected);
   const workspaceName = isConnected
@@ -165,7 +171,6 @@ export const ExportResultsStep = ({
       project: null,
       issueType: null,
     });
-    setIssueTypeMap({});
   };
 
   const handleProjectChange = (projectKey: string) => {
@@ -176,19 +181,24 @@ export const ExportResultsStep = ({
       project: matchedProject,
       issueType: null,
     });
-    setIssueTypeMap({});
   };
 
   const activeActions = draft.actions.filter(
     (action) => action.reviewStatus !== 'rejected',
   );
 
-  const resolveIssueTypeIdForAction = (actionId: string): string | null => {
-    if (actionId in activeIssueTypeByActionId) {
-      return activeIssueTypeByActionId[actionId];
-    }
-    return defaultTaskIssueType?.id ?? null;
-  };
+  const resolveIssueTypeNameForAction = (
+    action: EditableActionDraft,
+  ): SelectableIssueTypeName =>
+    resolveActionIssueTypeName(action, activeIssueTypeByActionId);
+
+  const resolveIssueTypeIdForAction = (
+    action: EditableActionDraft,
+  ): string | null =>
+    resolveExportIssueTypeId(
+      resolveIssueTypeNameForAction(action),
+      availableIssueTypes,
+    );
 
   const readiness = validateJiraCreationReadiness({
     isConnected,
@@ -240,7 +250,7 @@ export const ExportResultsStep = ({
     }
 
     const issuePayloads = actionsToSubmit.map((action) => {
-      const issueTypeId = resolveIssueTypeIdForAction(action.id);
+      const issueTypeId = resolveIssueTypeIdForAction(action);
       return buildJiraIssuePayload(action, draft, issueTypeId ?? '');
     });
 
@@ -317,6 +327,7 @@ export const ExportResultsStep = ({
 
   const canCreateIssues =
     readiness.isReady &&
+    issueTypesLoaded &&
     totalIssues > 0 &&
     !isCreating &&
     !isLoadingBoards &&
@@ -616,14 +627,20 @@ export const ExportResultsStep = ({
                     issue,
                     draft,
                   );
-                  const resolvedTypeId = resolveIssueTypeIdForAction(issue.id);
-                  const selectValue =
-                    resolvedTypeId &&
-                    availableIssueTypes.some(
-                      (item) => item.id === resolvedTypeId,
-                    )
-                      ? resolvedTypeId
-                      : '';
+                  const selectedTypeName = resolveIssueTypeNameForAction(issue);
+                  // Options come only from the selected project's API response.
+                  // Until that response is loaded there is nothing to choose
+                  // from, so the select just displays the Action's current type.
+                  const hasProjectTypes =
+                    Boolean(resolvedProject) &&
+                    issueTypesLoaded &&
+                    issueTypes.length > 0;
+                  const hasUnavailableSelection =
+                    hasProjectTypes &&
+                    resolveIssueTypeIdForAction(issue) === null;
+                  const selectValue = hasUnavailableSelection
+                    ? ''
+                    : selectedTypeName;
 
                   return (
                     <Stack key={issue.id} spacing={1.5}>
@@ -644,13 +661,19 @@ export const ExportResultsStep = ({
                             isCreating ||
                             isLoadingBoardProjects ||
                             isLoadingIssueTypes ||
-                            availableIssueTypes.length === 0
+                            !hasProjectTypes
                           }
                           value={selectValue}
+                          error={hasUnavailableSelection}
+                          helperText={
+                            hasUnavailableSelection
+                              ? `"${selectedTypeName}" is not available in this project. Select an available issue type.`
+                              : undefined
+                          }
                           onChange={(event) =>
                             updateIssueTypeForAction(
                               issue.id,
-                              event.target.value || null,
+                              event.target.value as SelectableIssueTypeName,
                             )
                           }
                           inputProps={{
@@ -658,29 +681,37 @@ export const ExportResultsStep = ({
                           }}
                           sx={{ minWidth: { xs: '100%', sm: 180 } }}
                         >
-                          {availableIssueTypes.length === 0 ? (
-                            <MenuItem value="">
-                              <em>
-                                {resolvedProject
-                                  ? 'No issue types available'
-                                  : 'Select a board first'}
-                              </em>
-                            </MenuItem>
-                          ) : (
+                          {hasProjectTypes ? (
                             [
-                              ...(selectValue === ''
+                              ...(hasUnavailableSelection
                                 ? [
-                                    <MenuItem key="__placeholder__" value="">
+                                    <MenuItem
+                                      key="__placeholder__"
+                                      value=""
+                                      disabled
+                                    >
                                       <em>Select an issue type…</em>
                                     </MenuItem>,
                                   ]
                                 : []),
-                              ...availableIssueTypes.map((item) => (
-                                <MenuItem key={item.id} value={item.id}>
-                                  {item.name}
-                                </MenuItem>
-                              )),
+                              ...issueTypes.map((item) => {
+                                const selectableName =
+                                  getSelectableIssueTypeName(item);
+                                return (
+                                  <MenuItem
+                                    key={item.id}
+                                    value={selectableName ?? item.id}
+                                    disabled={selectableName === null}
+                                  >
+                                    {item.name}
+                                  </MenuItem>
+                                );
+                              }),
                             ]
+                          ) : (
+                            <MenuItem value={selectedTypeName} disabled>
+                              {selectedTypeName}
+                            </MenuItem>
                           )}
                         </TextField>
                       </Stack>
@@ -698,8 +729,13 @@ export const ExportResultsStep = ({
         direction={{ xs: 'column', sm: 'row' }}
         spacing={2}
         alignItems={{ xs: 'stretch', sm: 'center' }}
-        justifyContent="flex-end"
+        justifyContent={onBack ? 'space-between' : 'flex-end'}
       >
+        {onBack && (
+          <Button variant="outlined" onClick={onBack} disabled={isCreating}>
+            Back
+          </Button>
+        )}
         <Button
           variant="contained"
           onClick={handleCreateAll}

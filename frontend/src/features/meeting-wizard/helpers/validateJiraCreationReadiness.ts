@@ -6,58 +6,79 @@ import type {
   ActiveMeetingDraft,
   AnalysisValidation,
   EditableActionDraft,
-  JiraIssueTypeName,
 } from '../types/meetingDraft';
 
-const EXPORT_ISSUE_TYPE_NAMES = new Set(['task', 'bug']);
+/** Issue types a user may pick for an export. Any other returned type is shown disabled. */
+export const SELECTABLE_ISSUE_TYPE_NAMES = ['Task', 'Bug', 'Story'] as const;
+
+export type SelectableIssueTypeName =
+  (typeof SELECTABLE_ISSUE_TYPE_NAMES)[number];
+
+/** Canonical selectable name of a Jira issue type, or null when it is not selectable. */
+export const getSelectableIssueTypeName = (
+  issueType: JiraIssueType,
+): SelectableIssueTypeName | null => {
+  if (issueType.subtask) {
+    return null;
+  }
+  const normalized = issueType.name.trim().toLowerCase();
+  return (
+    SELECTABLE_ISSUE_TYPE_NAMES.find(
+      (name) => name.toLowerCase() === normalized,
+    ) ?? null
+  );
+};
 
 const findIssueTypeByName = (
   issueTypes: JiraIssueType[],
-  name: JiraIssueTypeName,
+  name: SelectableIssueTypeName,
 ): JiraIssueType | null =>
-  issueTypes.find(
-    (item) => item.name.trim().toLowerCase() === name.toLowerCase(),
-  ) ?? null;
+  issueTypes.find((item) => getSelectableIssueTypeName(item) === name) ??
+  null;
 
+/** Returned issue types that can be selected (Task, Bug, Story), in API order. */
 export const getAvailableExportIssueTypes = (
   issueTypes: JiraIssueType[],
 ): {
   defaultTaskIssueType: JiraIssueType | null;
   availableIssueTypes: JiraIssueType[];
 } => {
-  const nonSubtasks = issueTypes.filter((item) => !item.subtask);
-  const taskAndBug = nonSubtasks.filter((item) =>
-    EXPORT_ISSUE_TYPE_NAMES.has(item.name.trim().toLowerCase()),
+  const availableIssueTypes = issueTypes.filter(
+    (item) => getSelectableIssueTypeName(item) !== null,
   );
 
-  const defaultTaskIssueType = findIssueTypeByName(taskAndBug, 'Task');
-  const bugIssueType = findIssueTypeByName(taskAndBug, 'Bug');
-
-  const availableIssueTypes = [
-    ...(defaultTaskIssueType ? [defaultTaskIssueType] : []),
-    ...(bugIssueType ? [bugIssueType] : []),
-  ];
-
   return {
-    defaultTaskIssueType,
+    defaultTaskIssueType: findIssueTypeByName(availableIssueTypes, 'Task'),
     availableIssueTypes,
   };
 };
 
-/** Resolve the Jira issue type id for an action from AI suggestion, then Task default. */
+/**
+ * User overrides of the Jira issue type, keyed by Action ID. Values are type
+ * names (not Jira ids) so a selection stays valid when the Board or Project
+ * changes; ids are resolved from the current project's metadata.
+ */
+export type IssueTypeSelectionByActionId = Record<
+  string,
+  SelectableIssueTypeName
+>;
+
+/** Selected type name for an action: user override, then AI suggestion, then Task. */
+export const resolveActionIssueTypeName = (
+  action: Pick<EditableActionDraft, 'id' | 'jiraIssueType'>,
+  selections: IssueTypeSelectionByActionId,
+): SelectableIssueTypeName =>
+  selections[action.id] ?? (action.jiraIssueType === 'Bug' ? 'Bug' : 'Task');
+
+/**
+ * Resolve a type name to the Jira issue type id of the current project.
+ * Returns null when the project does not offer it; never substitutes another type.
+ */
 export const resolveExportIssueTypeId = (
-  action: Pick<EditableActionDraft, 'jiraIssueType'>,
+  issueTypeName: SelectableIssueTypeName,
   availableIssueTypes: JiraIssueType[],
-  defaultTaskIssueType: JiraIssueType | null,
-): string | null => {
-  const preferredName: JiraIssueTypeName =
-    action.jiraIssueType === 'Bug' ? 'Bug' : 'Task';
-  const preferred = findIssueTypeByName(availableIssueTypes, preferredName);
-  if (preferred) {
-    return preferred.id;
-  }
-  return defaultTaskIssueType?.id ?? availableIssueTypes[0]?.id ?? null;
-};
+): string | null =>
+  findIssueTypeByName(availableIssueTypes, issueTypeName)?.id ?? null;
 
 export interface JiraCreationValidationInput {
   isConnected: boolean;
@@ -67,7 +88,7 @@ export interface JiraCreationValidationInput {
   projectsLoaded: boolean;
   issueTypes: JiraIssueType[];
   issueTypesLoaded: boolean;
-  issueTypeByActionId: Record<string, string | null>;
+  issueTypeByActionId: IssueTypeSelectionByActionId;
   draft: ActiveMeetingDraft;
   analysisValidation?: AnalysisValidation | null;
 }
@@ -110,8 +131,7 @@ export const validateJiraCreationReadiness = ({
     errors.push('Selected Jira project is not available for this board.');
   }
 
-  const { defaultTaskIssueType, availableIssueTypes } =
-    getAvailableExportIssueTypes(issueTypes);
+  const { availableIssueTypes } = getAvailableExportIssueTypes(issueTypes);
 
   const hasNoCreatableIssueTypes =
     Boolean(destinationProject) &&
@@ -120,7 +140,7 @@ export const validateJiraCreationReadiness = ({
 
   if (hasNoCreatableIssueTypes) {
     errors.push(
-      'No creatable Task or Bug issue types are available for this Jira project.',
+      'No creatable Task, Bug or Story issue types are available for this Jira project.',
     );
   }
 
@@ -137,22 +157,26 @@ export const validateJiraCreationReadiness = ({
       return;
     }
 
-    const selectedIssueTypeId =
-      action.id in issueTypeByActionId
-        ? issueTypeByActionId[action.id]
-        : resolveExportIssueTypeId(
-            action,
-            availableIssueTypes,
-            defaultTaskIssueType,
-          );
+    const selectedName = resolveActionIssueTypeName(
+      action,
+      issueTypeByActionId,
+    );
+    const selectedIssueTypeId = resolveExportIssueTypeId(
+      selectedName,
+      availableIssueTypes,
+    );
 
-    if (!selectedIssueTypeId) {
-      errors.push(`Select an issue type for Task #${index + 1}.`);
+    if (selectedIssueTypeId) {
       return;
     }
 
-    if (!availableIssueTypes.some((item) => item.id === selectedIssueTypeId)) {
-      errors.push(`Task #${index + 1} has an unavailable issue type.`);
+    // Every Action always has a selected type (user choice, else AI suggestion,
+    // else Task). It can only be unresolvable here when the project's issue
+    // types are not known yet, which the board/project errors already cover.
+    if (issueTypesLoaded && destinationProject) {
+      errors.push(
+        `Task #${index + 1}: the "${selectedName}" issue type is not available in Jira project ${destinationProject.key}. Choose another type or another project.`,
+      );
     }
   });
 

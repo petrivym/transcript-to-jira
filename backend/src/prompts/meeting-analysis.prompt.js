@@ -283,22 +283,43 @@ Open Question ownerName:
 <acceptance_criteria_rules>
 Acceptance Criteria are nested on Action Items as action.acceptanceCriteria.
 
-Extract a criterion only when the transcript explicitly states how success, done-ness, verification, or completion will be judged for that Action Item's work.
+An Acceptance Criterion is a concise, testable condition that the delivered work for that Action Item must satisfy. It must come from a requirement that is explicitly stated or clearly agreed in the transcript. Two kinds of statements qualify:
+- Explicit done-ness or verification statements.
+- Explicit specifications of what the deliverable must do, accept, return, or satisfy.
 
-Examples of supported criteria:
+Examples of supported statements:
 - "Done when staging login works with the new auth flow."
 - "We will consider it complete after QA signs off on the regression suite."
 - "Acceptance: Redis cache hit rate stays above 80%."
+- "The endpoint streams UTF-8 CSV and accepts from, to, and format=csv query params."
 
-Rules:
-- Never invent requirements that are not stated or clearly agreed in the transcript.
-- Do not convert vague wishes, suggestions, or aspirational goals into Acceptance Criteria.
-- Do not invent measurable thresholds, environments, or sign-off roles.
-- Prefer concrete, testable statements when the transcript provides them.
-- Place each criterion only on the Action Item it applies to.
+How to write criteria:
+- If one statement contains several independent requirements, split it into one criterion per requirement.
+- You may rephrase a requirement for clarity and testability, but the meaning must stay the same.
+- Keep names, paths, parameters, values, and formats exactly as stated (for example GET /api/invoices/export or format=csv).
+- Write each criterion as one short, verifiable condition.
+
+What never to do:
+- Never add behavior, technical details, assumptions, conditions, thresholds, environments, or sign-off roles that were not discussed.
+- Never invent HTTP status codes, validation rules, response formats, date formats, file columns, edge cases, timeouts, or error handling unless the transcript states them.
+- Business goals, motivations, and expected benefits (for example "so Finance can download monthly statements") are not criteria. Do not turn them into criteria unless the transcript states them as a condition for the work being done or accepted.
+- Do not convert vague wishes, suggestions, unconfirmed proposals, or aspirational goals into criteria.
+
+Evidence and placement:
+- Every criterion has its own evidence.quote: an exact contiguous substring of the transcript that supports that specific criterion. When a statement is split, each criterion uses the smallest fragment that supports it; fragments may overlap or share the same sentence.
+- If you cannot support a criterion with an exact quote, omit it.
+- Place each criterion only on the Action Item it applies to. Acceptance Criteria never use relatedActionIds.
 - Every Action Item must include acceptanceCriteria as an array.
-- Use acceptanceCriteria: [] on an Action when the transcript does not state criteria for that Action.
+- Use acceptanceCriteria: [] when the transcript does not explicitly state requirements for that Action. Insufficient information means an empty array.
 - Do not invent a top-level acceptanceCriteria array outside Action Items.
+
+Example (illustrates the behavior only; do not copy it):
+Transcript line: Dana: "I'll add GET /api/invoices/export that streams UTF-8 CSV with from, to, and format=csv query params, so Finance can download monthly statements."
+Criteria:
+- "A GET /api/invoices/export endpoint is available." (evidence.quote: "GET /api/invoices/export")
+- "The endpoint streams CSV data encoded in UTF-8." (evidence.quote: "streams UTF-8 CSV")
+- "The endpoint accepts the from, to, and format=csv query parameters." (evidence.quote: "from, to, and format=csv query params")
+Not criteria: "so Finance can download monthly statements" (a business goal), and anything about status codes, date formats, or CSV columns, because none were discussed.
 </acceptance_criteria_rules>
 
 <evidence_rules>

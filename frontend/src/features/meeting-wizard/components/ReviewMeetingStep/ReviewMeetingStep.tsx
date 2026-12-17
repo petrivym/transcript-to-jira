@@ -26,7 +26,10 @@ import { CategorySection } from './CategorySection';
 import { EditableDecisionCard } from './EditableDecisionCard';
 import { EditableOpenQuestionCard } from './EditableOpenQuestionCard';
 import { EditableRiskCard } from './EditableRiskCard';
-import { RelatedContextPanel } from './RelatedContextPanel';
+import {
+  RelatedContextPanel,
+  type RelatedContextCategory,
+} from './RelatedContextPanel';
 
 interface ReviewMeetingStepProps {
   draft: MeetingAnalysisDraft;
@@ -43,6 +46,28 @@ type ReviewSectionId =
 type RejectableCategory = 'actions' | 'decisions' | 'risks' | 'openQuestions';
 
 const chipSx = { cursor: 'pointer' } as const;
+
+const updateActionLinks = <T extends { relatedActionIds: string[] }>(
+  items: T[],
+  matches: (item: T) => boolean,
+  actionId: string,
+  attached: boolean,
+): T[] =>
+  items.map((item) => {
+    if (!matches(item)) {
+      return item;
+    }
+    const alreadyAttached = item.relatedActionIds.includes(actionId);
+    if (attached === alreadyAttached) {
+      return item;
+    }
+    return {
+      ...item,
+      relatedActionIds: attached
+        ? [...item.relatedActionIds, actionId]
+        : item.relatedActionIds.filter((id) => id !== actionId),
+    };
+  });
 
 export const ReviewMeetingStep = ({
   draft,
@@ -147,6 +172,76 @@ export const ReviewMeetingStep = ({
               relatedActionSummary: actionSummary,
             }
           : question,
+      ),
+    });
+  };
+
+  /** Attach an outcome to (or detach it from) an Action via relatedActionIds. */
+  const setRelatedContextLink = (
+    category: RelatedContextCategory,
+    id: string,
+    actionId: string,
+    attached: boolean,
+  ) => {
+    const matchesId = (item: { id: string }) => item.id === id;
+    onChange({
+      ...draft,
+      decisions:
+        category === 'decisions'
+          ? updateActionLinks(draft.decisions, matchesId, actionId, attached)
+          : draft.decisions,
+      risks:
+        category === 'risks'
+          ? updateActionLinks(draft.risks, matchesId, actionId, attached)
+          : draft.risks,
+      openQuestions:
+        category === 'openQuestions'
+          ? updateActionLinks(draft.openQuestions, matchesId, actionId, attached)
+          : draft.openQuestions,
+    });
+  };
+
+  /** Attach every AI-suggested, still-active outcome of the Action. */
+  const addAllRelatedContext = (actionId: string) => {
+    const isSuggestedActive = (item: {
+      reviewStatus: ReviewStatus;
+      suggestedActionIds?: string[];
+    }) =>
+      item.reviewStatus === 'active' &&
+      (item.suggestedActionIds ?? []).includes(actionId);
+
+    onChange({
+      ...draft,
+      decisions: updateActionLinks(
+        draft.decisions,
+        isSuggestedActive,
+        actionId,
+        true,
+      ),
+      risks: updateActionLinks(draft.risks, isSuggestedActive, actionId, true),
+      openQuestions: updateActionLinks(
+        draft.openQuestions,
+        isSuggestedActive,
+        actionId,
+        true,
+      ),
+    });
+  };
+
+  /** Detach every outcome currently attached to the Action. */
+  const removeAllRelatedContext = (actionId: string) => {
+    const isAttached = (item: { relatedActionIds: string[] }) =>
+      item.relatedActionIds.includes(actionId);
+
+    onChange({
+      ...draft,
+      decisions: updateActionLinks(draft.decisions, isAttached, actionId, false),
+      risks: updateActionLinks(draft.risks, isAttached, actionId, false),
+      openQuestions: updateActionLinks(
+        draft.openQuestions,
+        isAttached,
+        actionId,
+        false,
       ),
     });
   };
@@ -266,29 +361,20 @@ export const ReviewMeetingStep = ({
             relatedContext={
               <RelatedContextPanel
                 panelId={`action-${action.id}`}
+                actionId={action.id}
                 related={related}
                 instanceKeyPrefix={`${action.id}::`}
                 onDecisionChange={updateDecision}
                 onRiskChange={updateRisk}
                 onQuestionChange={updateQuestion}
-                onDecisionReject={(id) =>
-                  setItemReviewStatus('decisions', id, 'rejected')
+                onAdd={(category, id) =>
+                  setRelatedContextLink(category, id, action.id, true)
                 }
-                onRiskReject={(id) =>
-                  setItemReviewStatus('risks', id, 'rejected')
+                onRemove={(category, id) =>
+                  setRelatedContextLink(category, id, action.id, false)
                 }
-                onQuestionReject={(id) =>
-                  setItemReviewStatus('openQuestions', id, 'rejected')
-                }
-                onDecisionRestore={(id) =>
-                  setItemReviewStatus('decisions', id, 'active')
-                }
-                onRiskRestore={(id) =>
-                  setItemReviewStatus('risks', id, 'active')
-                }
-                onQuestionRestore={(id) =>
-                  setItemReviewStatus('openQuestions', id, 'active')
-                }
+                onAddAll={() => addAllRelatedContext(action.id)}
+                onRemoveAll={() => removeAllRelatedContext(action.id)}
               />
             }
           />

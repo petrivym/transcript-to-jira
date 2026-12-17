@@ -36,6 +36,7 @@ import { createMeetingAnalysisDraft } from '../../helpers/createMeetingAnalysisD
 import { getActiveMeetingDraft } from '../../helpers/getActiveMeetingDraft';
 import { isMeetingDraftReady } from '../../helpers/isMeetingDraftReady';
 import { isTranscriptReady } from '../../helpers/isTranscriptReady';
+import type { IssueTypeSelectionByActionId } from '../../helpers/validateJiraCreationReadiness';
 import type {
   ActiveMeetingDraft,
   AnalysisValidation,
@@ -75,14 +76,14 @@ export const MeetingWizard = () => {
     null,
   );
   const [confirmDeployOpen, setConfirmDeployOpen] = useState(false);
+  const [confirmResetOpen, setConfirmResetOpen] = useState(false);
   const [jiraConfig, setJiraConfig] = useState<JiraConfiguration>({
     board: null,
     project: null,
     issueType: null,
   });
-  const [issueTypeByActionId, setIssueTypeByActionId] = useState<
-    Record<string, string | null>
-  >({});
+  const [issueTypeByActionId, setIssueTypeByActionId] =
+    useState<IssueTypeSelectionByActionId>({});
 
   const canGoNextFromStep0 = isTranscriptReady(transcript) && !isSubmitting;
   const canGoNextFromStep1 = isMeetingDraftReady(
@@ -158,6 +159,55 @@ export const MeetingWizard = () => {
     setActiveStep((prev) => Math.max(prev - 1, 0));
   };
 
+  /**
+   * Which steps the stepper may jump to from the current step:
+   * - Transcript: from Review / Export, after a confirmation (results are discarded).
+   * - Review outcomes: back from Export; forward from Transcript is not offered
+   *   because the transcript may have changed and needs a new analysis (Next).
+   * - Export results: forward from Review only when it is ready, via the same
+   *   confirmation as the Next button.
+   */
+  const isStepSelectable = (stepIndex: number): boolean => {
+    if (isSubmitting || stepIndex === activeStep) {
+      return false;
+    }
+    if (stepIndex === 0) {
+      return activeStep > 0;
+    }
+    if (stepIndex === 1) {
+      return activeStep === 2 && meetingDraft !== null;
+    }
+    return activeStep === 1 && canGoNextFromStep1;
+  };
+
+  const handleStepSelect = (stepIndex: number) => {
+    if (!isStepSelectable(stepIndex)) {
+      return;
+    }
+    if (stepIndex === 0) {
+      setConfirmResetOpen(true);
+      return;
+    }
+    if (stepIndex === 1) {
+      setActiveStep(1);
+      return;
+    }
+    setConfirmDeployOpen(true);
+  };
+
+  const resetResultsAndGoToTranscript = () => {
+    setConfirmResetOpen(false);
+    setMeetingDraft(null);
+    setAnalysisValidation(null);
+    setAnalysisUsage(null);
+    setAnalysisCost(null);
+    setAnalysisModelInfo(null);
+    setJiraConfig({ board: null, project: null, issueType: null });
+    setIssueTypeByActionId({});
+    setSubmitError(null);
+    setActiveStep(0);
+  };
+
   const themeToggleLabel =
     mode === 'dark' ? 'Switch to light theme' : 'Switch to dark theme';
 
@@ -197,7 +247,11 @@ export const MeetingWizard = () => {
         }
       />
 
-      <WizardStepper activeStep={activeStep} />
+      <WizardStepper
+        activeStep={activeStep}
+        onStepSelect={handleStepSelect}
+        isStepSelectable={isStepSelectable}
+      />
 
       {activeStep === 0 && submitError instanceof ApiError && (
         <AnalyzeErrorAlert
@@ -247,24 +301,26 @@ export const MeetingWizard = () => {
             onJiraConfigChange={setJiraConfig}
             issueTypeByActionId={issueTypeByActionId}
             onIssueTypeByActionIdChange={setIssueTypeByActionId}
+            onBack={handleBack}
           />
         )}
       </Box>
 
-      <Stack
-        direction="row"
-        spacing={2}
-        justifyContent="space-between"
-        sx={{ mt: 4 }}
-      >
-        <Button
-          variant="outlined"
-          onClick={handleBack}
-          disabled={activeStep === 0 || isSubmitting}
+      {/* On the last step, Back is rendered next to "Create Jira Issues" inside the step. */}
+      {activeStep < WIZARD_STEPS.length - 1 && (
+        <Stack
+          direction="row"
+          spacing={2}
+          justifyContent="space-between"
+          sx={{ mt: 4 }}
         >
-          Back
-        </Button>
-        {activeStep < WIZARD_STEPS.length - 1 && (
+          <Button
+            variant="outlined"
+            onClick={handleBack}
+            disabled={activeStep === 0 || isSubmitting}
+          >
+            Back
+          </Button>
           <Button
             variant="contained"
             onClick={() => {
@@ -281,8 +337,8 @@ export const MeetingWizard = () => {
           >
             Next
           </Button>
-        )}
-      </Stack>
+        </Stack>
+      )}
 
       <Dialog
         open={confirmDeployOpen}
@@ -308,6 +364,38 @@ export const MeetingWizard = () => {
           </Button>
           <Button variant="contained" onClick={goToDeployStage} autoFocus>
             Continue
+          </Button>
+        </DialogActions>
+      </Dialog>
+
+      <Dialog
+        open={confirmResetOpen}
+        onClose={() => setConfirmResetOpen(false)}
+        transitionDuration={0}
+        aria-labelledby="confirm-reset-title"
+        aria-describedby="confirm-reset-description"
+      >
+        <DialogTitle id="confirm-reset-title">
+          Return to the Transcript step?
+        </DialogTitle>
+        <DialogContent>
+          <DialogContentText id="confirm-reset-description">
+            You will lose your results. The analysis, your edits on the Review
+            step and your Jira export selections will be discarded. The
+            transcript itself is kept.
+          </DialogContentText>
+        </DialogContent>
+        <DialogActions>
+          <Button variant="outlined" onClick={() => setConfirmResetOpen(false)}>
+            Cancel
+          </Button>
+          <Button
+            variant="contained"
+            color="error"
+            onClick={resetResultsAndGoToTranscript}
+            autoFocus
+          >
+            Discard and go back
           </Button>
         </DialogActions>
       </Dialog>
