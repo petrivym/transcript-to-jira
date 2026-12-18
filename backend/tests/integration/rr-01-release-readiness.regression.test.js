@@ -5,7 +5,7 @@ import { describe, it } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 import { request } from '../helpers.js';
-import { withAnalyzePipelineMocks } from '../helpers/mock-anthropic.js';
+import { withAnalyzeMocks } from '../helpers/mock-anthropic.js';
 import { evaluateScenario } from '../evaluation/scoring.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -250,7 +250,7 @@ describe('RR-01 Release Readiness Review regression', () => {
   it('preserves owners, conditional commitment, open questions, and evidence through the API', async () => {
     const analysis = buildReviewedAnalysis();
 
-    await withAnalyzePipelineMocks(
+    await withAnalyzeMocks(
       { analysis },
       async () => {
         const response = await request({

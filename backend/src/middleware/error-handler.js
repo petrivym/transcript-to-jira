@@ -72,34 +72,25 @@ export const errorHandler = (err, _req, res, next) => {
     },
   };
 
-  // Optional safe extras (usage/cost from completed AI stages). Never include secrets.
+  // Optional safe extras (usage/cost and the input-validation verdict from the analysis call). Never include secrets.
   if (
     appError?.details &&
     typeof appError.details === 'object' &&
     !Array.isArray(appError.details)
   ) {
-    const {
-      usage,
-      cost,
-      preValidation,
-      usageBreakdown,
-      costBreakdown,
-      modelInfo,
-    } = appError.details;
+    const { usage, cost, inputValidation, analysis, modelInfo } =
+      appError.details;
     if (usage != null) {
       body.usage = usage;
     }
     if (cost != null) {
       body.cost = cost;
     }
-    if (preValidation != null) {
-      body.preValidation = preValidation;
+    if (inputValidation != null) {
+      body.inputValidation = inputValidation;
     }
-    if (usageBreakdown != null) {
-      body.usageBreakdown = usageBreakdown;
-    }
-    if (costBreakdown != null) {
-      body.costBreakdown = costBreakdown;
+    if (analysis != null) {
+      body.analysis = analysis;
     }
     if (modelInfo != null) {
       body.modelInfo = modelInfo;

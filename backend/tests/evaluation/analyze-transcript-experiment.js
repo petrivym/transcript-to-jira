@@ -9,7 +9,7 @@ import { buildAnalyzeRequestParams } from './experiment-variants.js';
 
 /**
  * Experiment-only analyzer call. Isolated from production default model wiring.
- * Bypasses transcript pre-validation by design.
+ * Calls the analysis agent directly, without the HTTP/service layer.
  *
  * @param {string} transcript
  * @param {{

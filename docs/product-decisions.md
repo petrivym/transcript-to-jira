@@ -101,7 +101,7 @@ Found while verifying. None of these has been fixed in the original docs.
 | 6 | `docs/superpowers/specs/2026-12-11-review-reject-restore-design.md` | "Remove Due Date from Action UI only" | `ActionItemCard` currently renders an editable Due Date field. Either the spec was superseded or the field was re-added; the Step 2 Due Date requirement in this file matches the code. |
 | 7 | `AGENTS.md` | Skills/rules/MCP live in root `.cursor/...`; mirror in `.claude/skills/eleks-ui/` | There is no root `.cursor/`. Rules/skills/MCP are in `frontend/.cursor/`; Claude copies in `frontend/.claude/` (skills, rules) and `backend/.claude/`; the backend Cursor skill is at `backend/cursor/skills/` (no leading dot). The Claude skill dir is `eleks-ui-design-system`, not `eleks-ui`. |
 | 8 | `backend/.env.example` | Omits `JIRA_PROJECT_KEY` | `backend/src/config/env.js` reads it (documented in `how-it-works.md` §4). |
-| 9 | `backend/package.json` scripts | — | Four test files are in no npm script and so never run by `npm test` or CI: `tests/integration/ai-usage-error-paths.integration.test.js`, `tests/unit/calculate-claude-cost.test.js`, `tests/unit/claude-parse-response.test.js`, `tests/unit/production-haiku-config.test.js`. Also `test:integration:mat01`, `:regression` and `:prevalidation` exist but CI does not run them. |
+| 9 | `backend/package.json` scripts | — | Three test files are in no npm script and so never run by `npm test` or CI: `tests/unit/calculate-claude-cost.test.js`, `tests/unit/claude-parse-response.test.js`, `tests/unit/production-haiku-config.test.js`. Also `test:integration:mat01` and `:regression` exist but CI does not run them. |
 
 ---
 

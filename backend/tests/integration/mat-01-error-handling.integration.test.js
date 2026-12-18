@@ -14,7 +14,7 @@ import { request } from "../helpers.js";
 import {
   createEmptyAnalysis,
   createParseResponse,
-  withAnalyzePipelineMocks,
+  withAnalyzeMocks,
 } from "../helpers/mock-anthropic.js";
 
 const VALID_TRANSCRIPT =
@@ -35,7 +35,7 @@ const assertSafeErrorBody = (body) => {
 
 describe("MAT-01 Phase 4 — mocked Claude error handling", () => {
   it("maps authentication failure to CLAUDE_AUTH_ERROR without crashing", async () => {
-    await withAnalyzePipelineMocks(
+    await withAnalyzeMocks(
       {
         analysis: new AuthenticationError(
           401,
@@ -59,7 +59,7 @@ describe("MAT-01 Phase 4 — mocked Claude error handling", () => {
   });
 
   it("maps rate limit responses to 429 CLAUDE_API_ERROR", async () => {
-    await withAnalyzePipelineMocks(
+    await withAnalyzeMocks(
       {
         analysis: APIError.generate(
           429,
@@ -84,7 +84,7 @@ describe("MAT-01 Phase 4 — mocked Claude error handling", () => {
   });
 
   it("maps network/connection failure to CLAUDE_CONNECTION_ERROR", async () => {
-    await withAnalyzePipelineMocks(
+    await withAnalyzeMocks(
       {
         analysis: new APIConnectionError({ message: "socket hang up" }),
       },
@@ -103,7 +103,7 @@ describe("MAT-01 Phase 4 — mocked Claude error handling", () => {
   });
 
   it("maps request timeout to CLAUDE_TIMEOUT", async () => {
-    await withAnalyzePipelineMocks(
+    await withAnalyzeMocks(
       {
         analysis: new APIConnectionTimeoutError({
           message: "Request timed out.",
@@ -124,7 +124,7 @@ describe("MAT-01 Phase 4 — mocked Claude error handling", () => {
   });
 
   it("maps missing parsed_output to CLAUDE_PARSE_ERROR", async () => {
-    await withAnalyzePipelineMocks(
+    await withAnalyzeMocks(
       {
         analysis: () => {
           const response = createParseResponse(createEmptyAnalysis());
@@ -147,7 +147,7 @@ describe("MAT-01 Phase 4 — mocked Claude error handling", () => {
   });
 
   it("maps structured-output SDK parse failures to CLAUDE_ANALYSIS_ERROR", async () => {
-    await withAnalyzePipelineMocks(
+    await withAnalyzeMocks(
       {
         analysis: new Error("Failed to parse structured output"),
       },
@@ -166,7 +166,7 @@ describe("MAT-01 Phase 4 — mocked Claude error handling", () => {
   });
 
   it("maps invalid response structure (schema rejection) without returning fabricated analysis", async () => {
-    await withAnalyzePipelineMocks(
+    await withAnalyzeMocks(
       {
         analysis: createAppError(ERROR_CODES.CLAUDE_PARSE_ERROR),
       },
@@ -185,7 +185,7 @@ describe("MAT-01 Phase 4 — mocked Claude error handling", () => {
   });
 
   it("maps missing required schema fields via parse failure path", async () => {
-    await withAnalyzePipelineMocks(
+    await withAnalyzeMocks(
       {
         analysis: () => ({
           stop_reason: "end_turn",

@@ -18,14 +18,8 @@ const readOptionalAiUsage = (body: AnalyzeErrorResponse): ApiErrorAiUsage => {
   if (body.cost != null) {
     aiUsage.cost = body.cost;
   }
-  if (body.usageBreakdown != null) {
-    aiUsage.usageBreakdown = body.usageBreakdown;
-  }
-  if (body.costBreakdown != null) {
-    aiUsage.costBreakdown = body.costBreakdown;
-  }
-  if (body.preValidation != null) {
-    aiUsage.preValidation = body.preValidation;
+  if (body.inputValidation != null) {
+    aiUsage.inputValidation = body.inputValidation;
   }
   if (body.modelInfo != null) {
     aiUsage.modelInfo = body.modelInfo;

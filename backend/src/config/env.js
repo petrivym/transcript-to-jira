@@ -1,6 +1,8 @@
 import dotenv from 'dotenv';
 import { z } from 'zod';
 
+import { getClaudeModelLimits } from './claude-model-limits.js';
+
 dotenv.config();
 
 const analysisEffortSchema = z.enum(['low', 'medium', 'high', 'xhigh', 'max']);
@@ -25,12 +27,6 @@ const envSchema = z.object({
   CLAUDE_MODEL: z.string().min(1).default('claude-haiku-5-5'),
   CLAUDE_MAX_TOKENS: z.coerce.number().int().positive().default(32_768),
   CLAUDE_ANALYSIS_EFFORT: analysisEffortSchema.default('medium'),
-  CLAUDE_PREVALIDATION_MODEL: z.string().min(1).default('claude-haiku-5-5'),
-  CLAUDE_PREVALIDATION_MAX_TOKENS: z.coerce
-    .number()
-    .int()
-    .positive()
-    .default(256),
   TRANSCRIPT_MAX_CHARACTERS: z.coerce
     .number()
     .int()
@@ -43,7 +39,20 @@ const envSchema = z.object({
   JIRA_PROJECT_KEY: optionalNonEmptyString,
 });
 
-const parsed = envSchema.safeParse(process.env);
+const parsed = envSchema
+  .superRefine((value, ctx) => {
+    // Output budget (max_tokens) is capped per model; it is unrelated to the
+    // input context window.
+    const limits = getClaudeModelLimits(value.CLAUDE_MODEL);
+    if (limits && value.CLAUDE_MAX_TOKENS > limits.maxOutputTokens) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['CLAUDE_MAX_TOKENS'],
+        message: `must not exceed ${limits.maxOutputTokens} (maximum output tokens of ${value.CLAUDE_MODEL})`,
+      });
+    }
+  })
+  .safeParse(process.env);
 
 if (!parsed.success) {
   const details = parsed.error.issues

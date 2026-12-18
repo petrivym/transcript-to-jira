@@ -5,7 +5,7 @@ import { env } from '../src/config/env.js';
 import { request } from './helpers.js';
 import {
   createRichAnalysis,
-  withAnalyzePipelineMocks,
+  withAnalyzeMocks,
   withMockedClaudeParse,
 } from './helpers/mock-anthropic.js';
 
@@ -62,10 +62,8 @@ describe('POST /api/meetings/analyze', () => {
     const richAnalysis = createRichAnalysis();
     let analysisTranscript = null;
 
-    const calls = await withAnalyzePipelineMocks(
+    const calls = await withAnalyzeMocks(
       {
-        preValidation: { status: 'valid', reason: null },
-        preValidationUsage: { input_tokens: 15, output_tokens: 5 },
         analysis: (params) => {
           analysisTranscript = params.messages?.[0]?.content;
           return {
@@ -125,12 +123,11 @@ describe('POST /api/meetings/analyze', () => {
         assert.ok(Array.isArray(data.validation.errors));
         assert.ok(Array.isArray(data.validation.warnings));
 
-        assert.equal(data.preValidation.status, 'valid');
+        assert.equal(data.inputValidation.status, 'valid');
+        assert.equal(data.analysis.inputValidation, undefined);
         assert.equal(data.usage.model, env.CLAUDE_MODEL);
-        assert.equal(data.usage.inputTokens, 55);
-        assert.equal(data.usage.outputTokens, 25);
-        assert.equal(data.usageBreakdown.preValidation.inputTokens, 15);
-        assert.equal(data.usageBreakdown.analysis.inputTokens, 40);
+        assert.equal(data.usage.inputTokens, 40);
+        assert.equal(data.usage.outputTokens, 20);
 
         assert.equal(data.cost.currency, 'USD');
         assert.equal(typeof data.cost.isEstimated, 'boolean');
@@ -140,7 +137,7 @@ describe('POST /api/meetings/analyze', () => {
       },
     );
 
-    assert.equal(calls.length, 2);
+    assert.equal(calls.length, 1);
     assert.equal(analysisTranscript, SAMPLE_TRANSCRIPT);
   });
 });

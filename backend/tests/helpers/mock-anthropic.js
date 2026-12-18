@@ -1,10 +1,12 @@
 import { anthropic } from '../../src/config/anthropic.js';
 import { env } from '../../src/config/env.js';
 import { AnalysisSchema } from '../../src/schemas/analysis.schema.js';
-import { TranscriptPrevalidationSchema } from '../../src/schemas/transcript-prevalidation.schema.js';
+
+export const VALID_INPUT = Object.freeze({ status: 'valid', reason: null });
 
 /** @returns {import('zod').infer<typeof AnalysisSchema>} */
 export const createEmptyAnalysis = () => ({
+  inputValidation: { ...VALID_INPUT },
   actions: [],
   decisions: [],
   risks: [],
@@ -17,15 +19,18 @@ export const createEmptyAnalysis = () => ({
  * @returns {import('zod').infer<typeof AnalysisSchema>}
  */
 export const createRichAnalysis = () => ({
+  inputValidation: { ...VALID_INPUT },
   actions: [
     {
       id: 'action-1',
       summary: 'Investigate login issue',
       description: 'John will investigate the login issue by Friday.',
       ownerName: 'John',
+      ownerJiraRefs: [],
       dueDateText: 'Friday',
       priority: 'High',
       status: 'confirmed',
+      jiraIssueType: 'Task',
       missingInformation: [],
       acceptanceCriteria: [
         {
@@ -87,7 +92,16 @@ export const createRichAnalysis = () => ({
  * }} [options]
  */
 export const createParseResponse = (analysis, options = {}) => {
-  const parsed = AnalysisSchema.parse(analysis);
+  // Older inline fixtures predate inputValidation / per-action defaults.
+  const parsed = AnalysisSchema.parse({
+    inputValidation: { ...VALID_INPUT },
+    ...analysis,
+    actions: (analysis.actions ?? []).map((action) => ({
+      ownerJiraRefs: [],
+      jiraIssueType: 'Task',
+      ...action,
+    })),
+  });
 
   return {
     id: 'msg_test_mock',
@@ -109,44 +123,18 @@ export const createParseResponse = (analysis, options = {}) => {
 };
 
 /**
- * @param {{ status: 'valid' | 'invalid' | 'uncertain', reason: string | null }} result
- * @param {{
- *   stopReason?: string | null,
- *   model?: string,
- *   usage?: Record<string, number | null | undefined>,
- * }} [options]
- */
-export const createPrevalidationParseResponse = (result, options = {}) => {
-  const parsed = TranscriptPrevalidationSchema.parse(result);
-
-  return {
-    id: 'msg_prevalidation_mock',
-    type: 'message',
-    role: 'assistant',
-    model: options.model ?? env.CLAUDE_PREVALIDATION_MODEL,
-    stop_reason: options.stopReason ?? 'end_turn',
-    stop_sequence: null,
-    content: [],
-    parsed_output: parsed,
-    usage: {
-      input_tokens: options.usage?.input_tokens ?? 20,
-      output_tokens: options.usage?.output_tokens ?? 10,
-      cache_creation_input_tokens:
-        options.usage?.cache_creation_input_tokens ?? 0,
-      cache_read_input_tokens: options.usage?.cache_read_input_tokens ?? 0,
-    },
-  };
-};
-
-/**
- * Replace `anthropic.messages.parse` for the duration of a callback.
+ * Replace `anthropic.messages.parse` (and stub `countTokens`) for the duration of a callback.
  *
  * @param {(params: unknown) => Promise<unknown> | unknown} implementation
  * @param {() => Promise<void>} run
  */
 export const withMockedClaudeParse = async (implementation, run) => {
   const originalParse = anthropic.messages.parse;
+  const originalCountTokens = anthropic.messages.countTokens;
   const calls = [];
+
+  // The token pre-check must never reach the network in tests.
+  anthropic.messages.countTokens = async () => ({ input_tokens: 1_000 });
 
   anthropic.messages.parse = async (params) => {
     calls.push(params);
@@ -157,61 +145,42 @@ export const withMockedClaudeParse = async (implementation, run) => {
     await run();
   } finally {
     anthropic.messages.parse = originalParse;
+    anthropic.messages.countTokens = originalCountTokens;
   }
 
   return calls;
 };
 
 /**
- * Mock Haiku pre-validation + Sonnet analysis pipeline calls.
+ * Mock the single analysis call. `inputValidation` overrides the verdict
+ * embedded in `analysis`, so tests can focus on valid / invalid / uncertain.
  *
  * @param {{
- *   preValidation?: { status: 'valid' | 'invalid' | 'uncertain', reason: string | null } | Error | ((params: unknown) => unknown),
+ *   inputValidation?: { status: 'valid' | 'invalid' | 'uncertain', reason: string | null },
  *   analysis?: import('zod').infer<typeof AnalysisSchema> | Error | ((params: unknown) => unknown),
- *   preValidationUsage?: Record<string, number>,
  *   analysisUsage?: Record<string, number>,
  *   analysisModel?: string,
  * }} options
  * @param {() => Promise<void>} run
  */
-export const withAnalyzePipelineMocks = async (options, run) => {
+export const withAnalyzeMocks = async (options, run) => {
   const {
-    preValidation = { status: 'valid', reason: null },
+    inputValidation,
     analysis = createEmptyAnalysis(),
-    preValidationUsage,
     analysisUsage,
     analysisModel = env.CLAUDE_MODEL,
   } = options;
 
   return withMockedClaudeParse(async (params) => {
-    // Pre-validation and main analysis may share the same model ID (Haiku).
-    // Distinguish by lightweight prevalidation params (no thinking / small max_tokens).
-    const isPrevalidationCall =
-      !params.thinking &&
-      Number(params.max_tokens) === env.CLAUDE_PREVALIDATION_MAX_TOKENS;
-
-    if (isPrevalidationCall) {
-      if (preValidation instanceof Error) {
-        throw preValidation;
-      }
-      if (typeof preValidation === 'function') {
-        return preValidation(params);
-      }
-      return createPrevalidationParseResponse(preValidation, {
-        model: env.CLAUDE_PREVALIDATION_MODEL,
-        usage: preValidationUsage,
-      });
-    }
-
     if (analysis instanceof Error) {
       throw analysis;
     }
     if (typeof analysis === 'function') {
       return analysis(params);
     }
-    return createParseResponse(analysis, {
-      model: analysisModel,
-      usage: analysisUsage,
-    });
+    return createParseResponse(
+      inputValidation ? { ...analysis, inputValidation } : analysis,
+      { model: analysisModel, usage: analysisUsage },
+    );
   }, run);
 };

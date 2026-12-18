@@ -27,16 +27,16 @@ Single test: `npx vitest run --config vitest.config.ts path/to/file.test.tsx` (a
 
 Backend (from `backend/`; copy `.env.example` to `.env`, needs `ANTHROPIC_API_KEY`): `npm run dev` (port 3000), `npm start`, `npm test`, `npm run lint`.
 Single test: `node --test tests/unit/jira.service.test.js`.
-Other suites: `test:unit:validator`, `test:unit:prevalidation`, `test:unit:haiku-experiment`, `test:integration:mat01`, `test:integration:regression`, `test:integration:prevalidation`.
+Other suites: `test:unit:validator`, `test:unit:haiku-experiment`, `test:integration:mat01`, `test:integration:regression`.
 `npm run evaluate:analyzer -- --run-id=<unique> --label=...` calls the real Claude API (**billable**); use a unique run-id so the baseline isn't overwritten. All other tests mock Claude and Jira.
 
 Docker: `docker compose up --build -d` (root `compose.yaml`, port 8080, Nginx serves the SPA and proxies `/api` to the backend).
 
 ## Testing and validation
 
-- **CI (`.github/workflows/ci.yml`)** runs on every push/PR. Frontend: `lint`, `type-check`, `test:run`, `build` (it does **not** run `format:check`; run `npm run validate` locally). Backend: `lint`, `npm test`, `test:unit:validator`, `test:unit:prevalidation`, `test:unit:haiku-experiment`.
+- **CI (`.github/workflows/ci.yml`)** runs on every push/PR. Frontend: `lint`, `type-check`, `test:run`, `build` (it does **not** run `format:check`; run `npm run validate` locally). Backend: `lint`, `npm test`, `test:unit:validator`, `test:unit:haiku-experiment`.
 - `publish-images.yml` publishes GHCR images on push to `stage`. `gitleaks.yml` and `semgrep.yml` are security scans (not reviewed in detail).
-- **CI gaps:** the `test:integration:*` scripts are not run by CI. Four backend test files are in no npm script and never run: `tests/integration/ai-usage-error-paths.integration.test.js`, `tests/unit/{calculate-claude-cost,claude-parse-response,production-haiku-config}.test.js`. `npm test` runs a fixed file list, so new backend test files must be added to a script.
+- **CI gaps:** the `test:integration:*` scripts are not run by CI. Three backend test files are in no npm script and never run: `tests/unit/{calculate-claude-cost,claude-parse-response,production-haiku-config}.test.js`. `npm test` runs a fixed file list, so new backend test files must be added to a script.
 - Before finishing frontend work: `npm run validate`, `npm run type-check`, `npm run test:run`. Backend: `npm run lint` and the relevant test scripts.
 
 ## Architecture
@@ -45,13 +45,12 @@ State for Steps 2–3 (`meetingDraft`, `activeStep`, `jiraConfig`, `issueTypeByA
 
 Backend analyze pipeline (`POST /api/meetings/analyze`, orchestrated in `services/meeting-analysis.service.js`):
 1. `normalizeTranscript`: length/emptiness checks only; the string is never altered (evidence is later matched as an exact substring).
-2. Pre-validation with Haiku (`transcript-prevalidation.service.js`); `invalid` → 422 `TRANSCRIPT_NOT_CONVERSATION`.
-3. Main analysis (`claude-analysis.service.js`): one `anthropic.messages.parse` call, adaptive thinking, `zodOutputFormat(AnalysisSchema)`. System prompt in `prompts/meeting-analysis.prompt.js`; the user message is the transcript only.
-4. Deterministic business validation (`validators/analysis-business.validator.js`, not an LLM): drops items whose evidence quote isn't an exact substring (including nested Acceptance Criteria), checks IDs and `relatedActionIds`, soft-nulls unsupported owner/due/priority, dedupes Actions with identical normalized summary + owner.
+2. Main analysis (`claude-analysis.service.js`): the single AI agent, one `anthropic.messages.parse` call, adaptive thinking, `zodOutputFormat(AnalysisSchema)`. Its output starts with `inputValidation` (`valid | invalid | uncertain` + `reason`); `invalid` → outcomes discarded, 422 `TRANSCRIPT_NOT_CONVERSATION` with empty arrays. Deterministic input checks (empty, file type/size, character limit, UTF-8) stay outside the agent. System prompt in `prompts/meeting-analysis.prompt.js`; the user message is the transcript only.
+3. Deterministic business validation (`validators/analysis-business.validator.js`, not an LLM): drops items whose evidence quote isn't an exact substring (including nested Acceptance Criteria), checks IDs and `relatedActionIds`, soft-nulls unsupported owner/due/priority, dedupes Actions with identical normalized summary + owner.
 
 Things that are easy to get wrong:
 - `validation.isValid === false` is NOT an HTTP error: the analysis is returned with the findings. Claude/network errors return `{ error: { code, message } }`; usage/`modelInfo` may still be in the details.
-- Usage/cost is computed from the response before asserting `stop_reason`/`parsed_output`, and merged across the two Claude stages.
+- Usage/cost is computed from the response before asserting `stop_reason`/`parsed_output`.
 - Each Action carries `jiraIssueType` (`Task` | `Bug`, AI-classified, default Task) and nested `acceptanceCriteria` (each with an evidence quote). Relationships between Actions and Decisions/Risks/Open Questions come **only** from `relatedActionIds`, never from text or `relatedActionSummary`.
 - Step 2 lets users edit Actions (summary, description, owner, free-text due date, priority, Acceptance Criteria edit/reject/restore) and also Decisions, Risks, Open Questions; items can be rejected/restored. Rejected items are excluded from Jira export.
 - Jira (`/api/integrations/jira/*`): credentials stay server-side. The same builder (`buildJiraIssueDescription`) produces the UI ADF preview and the request payload; summaries get an `[AI-generated] ` prefix (`formatAiGeneratedJiraSummary`).

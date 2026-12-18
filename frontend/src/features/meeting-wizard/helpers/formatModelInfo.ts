@@ -60,13 +60,6 @@ export const buildModelInfoRows = (
   modelInfo: ClaudeModelInfo,
 ): ModelInfoTableRow[] => [
   {
-    stage: 'Transcript validation',
-    model: formatModelLabel(modelInfo.preValidation.modelId),
-    modelId: modelInfo.preValidation.modelId,
-    effort: formatEffortLabel(modelInfo.preValidation.effort),
-    status: formatStageStatusLabel(modelInfo.preValidation.status),
-  },
-  {
     stage: 'Meeting analysis',
     model: formatModelLabel(modelInfo.analysis.modelId),
     modelId: modelInfo.analysis.modelId,

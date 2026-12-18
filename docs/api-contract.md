@@ -16,9 +16,11 @@ Health check for the backend service.
 
 ## POST /api/meetings/analyze
 
-Accept a meeting transcript, normalize it, pre-validate with Claude Haiku (`CLAUDE_PREVALIDATION_MODEL`, default `claude-haiku-5-5`), analyze with the main Claude model (`CLAUDE_MODEL`, default `claude-haiku-5-5` with `CLAUDE_ANALYSIS_EFFORT=medium` adaptive thinking) Structured Outputs when pre-validation is `valid` or `uncertain`, and return a multi-category meeting analysis plus validation, usage/cost, and `modelInfo` metadata.
+Accept a meeting transcript, normalize it, and analyze it with a **single Claude agent** (`CLAUDE_MODEL`, default `claude-haiku-5-5` with `CLAUDE_ANALYSIS_EFFORT=medium` adaptive thinking, Structured Outputs). The same call first judges whether the text is a plausible conversation (`inputValidation`: `valid` \| `invalid` \| `uncertain` plus a `reason`) and then extracts a multi-category meeting analysis, followed by deterministic business validation. The response carries validation, usage/cost, and `modelInfo` metadata.
 
-If pre-validation returns `invalid`, the main analysis model is **not** called and the API responds with HTTP `422` `TRANSCRIPT_NOT_CONVERSATION` (see errors below). Haiku `usage` / `cost` are still returned alongside the error.
+If the agent reports `invalid`, no outcomes are produced: the API responds with HTTP `422` `TRANSCRIPT_NOT_CONVERSATION`, the agent's `inputValidation` (including `reason`), empty `analysis` arrays and the call's `usage` / `cost` (see errors below). `uncertain` input is still analyzed and the verdict is returned on success.
+
+Deterministic checks never reach the agent: empty/whitespace text, character limit, file type (`.txt`), file size and UTF-8 decoding errors fail with `400` / `413` / `415` before any Claude call.
 
 Configured limits (defaults; overridable via env):
 
@@ -54,6 +56,10 @@ Unsupported `Content-Type` values return HTTP 415.
     "transcript": "John: I'll fix the authentication bug by Thursday.",
     "source": "text",
     "characterCount": 49,
+    "inputValidation": {
+      "status": "valid",
+      "reason": null
+    },
     "analysis": {
       "actions": [
         {
@@ -80,10 +86,6 @@ Unsupported `Content-Type` values return HTTP 415.
       "errors": [],
       "warnings": []
     },
-    "preValidation": {
-      "status": "valid",
-      "reason": null
-    },
     "usage": {
       "model": "claude-haiku-5-5",
       "inputTokens": 1250,
@@ -101,49 +103,7 @@ Unsupported `Content-Type` values return HTTP 415.
       "isEstimated": true,
       "status": "complete"
     },
-    "usageBreakdown": {
-      "preValidation": {
-        "model": "claude-haiku-5-5",
-        "inputTokens": 50,
-        "uncachedInputTokens": 50,
-        "outputTokens": 10,
-        "thinkingTokens": 0,
-        "cacheCreationInputTokens": 0,
-        "cacheReadInputTokens": 0,
-        "totalInputTokens": 50,
-        "totalTokens": 60
-      },
-      "analysis": {
-        "model": "claude-haiku-5-5",
-        "inputTokens": 1200,
-        "uncachedInputTokens": 1200,
-        "outputTokens": 250,
-        "thinkingTokens": 40,
-        "cacheCreationInputTokens": 0,
-        "cacheReadInputTokens": 0,
-        "totalInputTokens": 1200,
-        "totalTokens": 1450
-      }
-    },
-    "costBreakdown": {
-      "preValidation": {
-        "amount": 0.00001,
-        "currency": "USD",
-        "isEstimated": true,
-        "status": "complete"
-      },
-      "analysis": {
-        "amount": 0.000245,
-        "currency": "USD",
-        "isEstimated": true,
-        "status": "complete"
-      }
-    },
     "modelInfo": {
-      "preValidation": {
-        "modelId": "claude-haiku-5-5",
-        "status": "completed"
-      },
       "analysis": {
         "modelId": "claude-haiku-5-5",
         "effort": "medium",
@@ -163,12 +123,10 @@ Unsupported `Content-Type` values return HTTP 415.
 | `data.validation.isValid` | `true` when `errors.length === 0`. |
 | `data.validation.errors` | Blocking business-validation issues (for example dropped items with invalid evidence). |
 | `data.validation.warnings` | Non-blocking adjustments (owner/deadline/priority cleared, duplicates folded). |
-| `data.preValidation` | Haiku gate result (`valid` \| `uncertain` and optional `reason`). `invalid` never appears on success responses. |
-| `data.usage` | **Combined** pre-validation + analysis token totals. `model` remains the main analysis model for backward compatibility. `thinkingTokens` is an informational subset of `outputTokens` (not billed twice). |
-| `data.cost` | Combined estimated USD cost. `amount` is `null` when either stage cannot be priced. `status` is `complete`, `incomplete`, or `unavailable` (never invent a `$0` estimate). |
-| `data.usageBreakdown` | Per-stage usage (`preValidation`, `analysis`). |
-| `data.costBreakdown` | Per-stage cost estimates (each rounded for display; combined `data.cost` is summed then rounded once). |
-| `data.modelInfo` | Actual model IDs / effort / stage status for pre-validation and analysis (`completed` \| `failed` \| `not_started`). Driven by the executed configuration, not hardcoded in the frontend. |
+| `data.inputValidation` | The analysis agent's verdict on the input: `status` (`valid` \| `uncertain`, with a `reason` when not `valid`). `invalid` never appears on success responses (it returns `422`). The field is not repeated inside `data.analysis`. |
+| `data.usage` | Token totals of the single analysis call. `thinkingTokens` is an informational subset of `outputTokens` (not billed twice). |
+| `data.cost` | Estimated USD cost of the call. `amount` is `null` when the call cannot be priced. `status` is `complete`, `incomplete`, or `unavailable` (never invent a `$0` estimate). |
+| `data.modelInfo` | Actual model ID / effort / status of the `analysis` agent (`completed` \| `failed` \| `not_started`). Driven by the executed configuration, not hardcoded in the frontend. |
 
 ### Error response shape
 
@@ -181,7 +139,7 @@ Unsupported `Content-Type` values return HTTP 415.
 }
 ```
 
-Optional AI usage metadata (when at least one Claude stage returned usable `usage`):
+Optional AI usage metadata (when the Claude call returned usable `usage`):
 
 ```json
 {
@@ -206,38 +164,39 @@ Optional AI usage metadata (when at least one Claude stage returned usable `usag
     "isEstimated": true,
     "status": "complete"
   },
-  "usageBreakdown": {
-    "preValidation": { "model": "claude-haiku-5-5", "inputTokens": 30 },
-    "analysis": null
-  },
-  "costBreakdown": {
-    "preValidation": { "amount": 0.00001, "currency": "USD", "status": "complete" },
-    "analysis": null
-  },
   "modelInfo": {
-    "preValidation": {
-      "modelId": "claude-haiku-5-5",
-      "status": "completed"
-    },
     "analysis": {
       "modelId": "claude-haiku-5-5",
       "effort": "medium",
-      "status": "not_started"
+      "status": "failed"
     }
-  },
-  "preValidation": {
-    "status": "valid",
-    "reason": null
   }
+}
+```
+
+`TRANSCRIPT_NOT_CONVERSATION` (`422`) additionally carries the agent's verdict and empty outcome arrays:
+
+```json
+{
+  "error": {
+    "code": "TRANSCRIPT_NOT_CONVERSATION",
+    "message": "The provided text does not appear to be a valid conversation or meeting transcript. Please provide a transcript containing meaningful dialogue."
+  },
+  "inputValidation": { "status": "invalid", "reason": "Random keyboard characters." },
+  "analysis": { "actions": [], "decisions": [], "risks": [], "openQuestions": [] },
+  "usage": { "model": "claude-haiku-5-5", "inputTokens": 40, "outputTokens": 8 },
+  "cost": { "amount": 0.00001, "currency": "USD", "isEstimated": true, "status": "complete" },
+  "modelInfo": { "analysis": { "modelId": "claude-haiku-5-5", "effort": "medium", "status": "completed" } }
 }
 ```
 
 | Rule | Behavior |
 | --- | --- |
 | Always | `error.code` + `error.message` and the existing HTTP status. |
-| `TRANSCRIPT_NOT_CONVERSATION` | Haiku-only `usage` / `cost` / `preValidation`; `usageBreakdown.analysis` is `null`; `modelInfo.analysis.status` is `not_started`. |
-| Main analysis failure after pre-validation | Pre-validation usage preserved; analysis usage included only when Anthropic returned a usable usage object (e.g. refusal / max_tokens / null parse). `modelInfo.analysis.status` is `failed`. |
-| Timeout / connection / auth with no response body | Pre-validation usage only when that stage already completed; never invent analysis tokens. |
+| `TRANSCRIPT_NOT_CONVERSATION` | `inputValidation` (`status: "invalid"` + `reason`), empty `analysis` arrays, the call's `usage` / `cost`; `modelInfo.analysis.status` is `completed`. Outcomes the model may have returned are discarded. |
+| Analysis failure | `usage` included only when Anthropic returned a usable usage object (e.g. refusal / max_tokens / null parse). `modelInfo.analysis.status` is `failed`. |
+| Timeout / connection / auth with no response body | No `usage` / `cost`; never invent tokens. |
+| Deterministic input errors (empty text, character limit, non-`.txt`, file size, invalid UTF-8) | `400` / `413` / `415` with `error` only; Claude is never called. |
 | Unavailable estimate | `cost.amount` is `null` with `status` `incomplete` or `unavailable` — never a fabricated `$0`. |
 | Failed analysis | No `analysis` / `data` payload. |
 
@@ -246,7 +205,7 @@ Optional AI usage metadata (when at least one Claude stage returned usable `usag
 | `VALIDATION_ERROR` | 400 |
 | `UNSUPPORTED_MEDIA_TYPE` | 415 |
 | `PAYLOAD_TOO_LARGE` | 413 |
-| `CLAUDE_CONTEXT_LENGTH` | 413 |
+| `CLAUDE_CONTEXT_LENGTH` | 413 (only when the Token Counting API shows input + reserved output exceeds the model context window; the message reports the actual counts and limit) |
 | `TRANSCRIPT_NOT_CONVERSATION` | 422 |
 | `CLAUDE_REFUSAL` | 422 |
 | `CLAUDE_MAX_TOKENS` | 422 |

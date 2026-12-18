@@ -93,7 +93,7 @@ export const getEstimatedCostCaption = (
   }
 
   if (cost.isEstimated) {
-    return 'Estimated API cost from Anthropic usage (pre-validation + analysis when both ran), using model-specific pricing. Not an invoice.';
+    return 'Estimated API cost from Anthropic usage (single analysis call), using model-specific pricing. Not an invoice.';
   }
 
   return null;

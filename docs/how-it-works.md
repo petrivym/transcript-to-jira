@@ -99,21 +99,20 @@ processTranscriptInput({ transcript, source })
     │     • max length (TRANSCRIPT_MAX_CHARACTERS)
     │     • returns the same string without silent replacement
     │
-    ├─ prevalidateTranscriptWithClaude(canonicalTranscript)  [Haiku]
-    │     • model = CLAUDE_PREVALIDATION_MODEL (default claude-haiku-5-5)
-    │     • zodOutputFormat(TranscriptPrevalidationSchema)
-    │     • status: valid | invalid | uncertain
-    │     • invalid → HTTP 422 TRANSCRIPT_NOT_CONVERSATION (main analysis is not called)
-    │
-    ├─ analyzeTranscriptWithClaude(canonicalTranscript)  [CLAUDE_MODEL, default Haiku 5.5 Medium]
+    ├─ analyzeTranscriptWithClaude(canonicalTranscript)  [single agent: CLAUDE_MODEL, default Haiku 5.5 Medium]
     │     • anthropic.messages.parse(...); adaptive thinking + output_config.effort
+    │     • output starts with inputValidation { status: valid | invalid | uncertain, reason }
+    │       (prompt section <input_validation_rules>; only meaningless text is "invalid")
     │     • measure usage/cost from the response first, then assert stop_reason/parsed_output
     │     • refusal / max_tokens / parse error keep usage in AppError.details
-    │     • network errors without a response → no fabricated analysis usage
-    │     • if pre-validation fails, its usage from the previous step is merged into error details
-    │     • the response includes modelInfo (actual modelId / effort / stage status)
+    │     • network errors without a response → no fabricated usage
+    │     • the response includes modelInfo (actual modelId / effort / status)
     │
-    └─ validateAnalysisBusinessRules(transcript, analysis)
+    ├─ inputValidation.status === 'invalid'
+    │     • model outcomes are discarded → HTTP 422 TRANSCRIPT_NOT_CONVERSATION
+    │       with inputValidation (reason), empty analysis arrays, usage/cost
+    │
+    └─ validateAnalysisBusinessRules(transcript, analysis)   [valid | uncertain only]
           • IDs, relationships, evidence, owner/due/priority soft-null
           • dedupe actions + remap relatedActionIds
     │
@@ -123,16 +122,17 @@ HTTP 200
   success: true,
   data: {
     transcript, source, characterCount,
+    inputValidation,   // valid | uncertain (+ reason)
     analysis,          // normalized after the validator
     validation,        // isValid / errors / warnings
-    usage, cost, usageBreakdown, costBreakdown,
-    modelInfo          // actual modelId / effort / stage status
+    usage, cost,
+    modelInfo          // actual modelId / effort / status of the analysis agent
   }
 }
     │
     ▼
 UI Step 2 — ReviewMeetingStep
-  • AnalysisUsageStats (combined usage/cost)
+  • AnalysisUsageStats (usage/cost of the single call)
   • AnalysisModelInfo (from data.modelInfo — no hardcoded model names)
 ```
 
@@ -197,10 +197,8 @@ Sections are added only when they have content:
 | --------------------------------- | ------------------ | --------------------------------------------------------------------- |
 | `ANTHROPIC_API_KEY`               | required           | Anthropic API                                                         |
 | `CLAUDE_MODEL`                    | `claude-haiku-5-5` | main analysis model ID                                                |
-| `CLAUDE_MAX_TOKENS`               | `32768`            | output token limit (headroom for adaptive thinking + structured JSON) |
+| `CLAUDE_MAX_TOKENS`               | `32768`            | output budget (adaptive thinking + JSON); startup fails above the model cap (128000 for `claude-haiku-5-5`). Not the input context (1M) |
 | `CLAUDE_ANALYSIS_EFFORT`          | `medium`           | adaptive thinking effort for main analysis                            |
-| `CLAUDE_PREVALIDATION_MODEL`      | `claude-haiku-5-5` | pre-validation model ID                                               |
-| `CLAUDE_PREVALIDATION_MAX_TOKENS` | `256`              | lightweight pre-validation output cap                                 |
 | `TRANSCRIPT_MAX_CHARACTERS`       | `100000`           | max text length                                                       |
 | `TRANSCRIPT_MAX_FILE_SIZE_MB`     | `1`                | multer + JSON body limit                                              |
 | `JIRA_BASE_URL`                   | optional           | Jira Cloud site URL; required for Jira endpoints                      |
@@ -257,7 +255,7 @@ anthropic.messages.parse({
 });
 ```
 
-Overrides come from env (`CLAUDE_MODEL`, `CLAUDE_ANALYSIS_EFFORT`, `CLAUDE_MAX_TOKENS`) — the model ID is not hardcoded in the service. Pre-validation stays a lightweight Haiku call without `thinking` / `effort`.
+Overrides come from env (`CLAUDE_MODEL`, `CLAUDE_ANALYSIS_EFFORT`, `CLAUDE_MAX_TOKENS`) — the model ID is not hardcoded in the service. Input validation is part of the same call (no separate agent or model setting).
 
 The main analysis passes an explicit SDK `timeout` (20 min), so that a non-streaming `messages.parse` with `max_tokens=32768` is not rejected by the client as a "long request".
 

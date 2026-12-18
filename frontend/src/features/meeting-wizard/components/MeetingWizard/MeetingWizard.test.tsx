@@ -146,10 +146,6 @@ const mockAnalyzeSuccess = () => {
               isEstimated: true,
             },
             modelInfo: {
-              preValidation: {
-                modelId: 'claude-haiku-5-5',
-                status: 'completed',
-              },
               analysis: {
                 modelId: 'claude-haiku-5-5',
                 effort: 'medium',
@@ -259,10 +255,6 @@ describe('MeetingWizard', () => {
             isEstimated: true,
           },
           modelInfo: {
-            preValidation: {
-              modelId: 'claude-haiku-5-5',
-              status: 'completed',
-            },
             analysis: {
               modelId: 'claude-haiku-5-5',
               effort: 'medium',
@@ -335,7 +327,7 @@ describe('MeetingWizard', () => {
       expect(screen.getByText(/Needs owner/i)).toBeInTheDocument();
       expect(screen.getByLabelText(/due date/i)).toBeInTheDocument();
       expect(screen.getByText(/AI Models/i)).toBeInTheDocument();
-      expect(screen.getByText(/Transcript validation/i)).toBeInTheDocument();
+      expect(screen.getByText('Meeting analysis')).toBeInTheDocument();
       expect(screen.getAllByText(/Claude Haiku 5\.5/i).length).toBeGreaterThan(0);
       expect(getNextButton()).toBeEnabled();
 

@@ -85,8 +85,5 @@ jobs:
       - name: Run validator unit tests
         run: npm run test:unit:validator
 
-      - name: Run prevalidation unit tests
-        run: npm run test:unit:prevalidation
-
       - name: Run Haiku experiment config unit tests
         run: npm run test:unit:haiku-experiment

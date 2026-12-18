@@ -5,7 +5,7 @@ import { describe, it } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 import { request } from '../helpers.js';
-import { withAnalyzePipelineMocks } from '../helpers/mock-anthropic.js';
+import { withAnalyzeMocks } from '../helpers/mock-anthropic.js';
 import { evaluateScenario } from '../evaluation/scoring.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -137,7 +137,7 @@ describe('MAT-01 Phase 5 — supplementary mitigation/ownership fixtures', () =>
     it(`preserves expected ${fixture.id} fields through API + Business Validator`, async () => {
       const mockedAnalysis = analysisForFixture(fixture);
 
-      await withAnalyzePipelineMocks(
+      await withAnalyzeMocks(
         { analysis: mockedAnalysis },
         async () => {
           const response = await request({

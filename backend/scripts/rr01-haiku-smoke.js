@@ -56,8 +56,6 @@ console.log(
       model: env.CLAUDE_MODEL,
       effort: env.CLAUDE_ANALYSIS_EFFORT,
       maxTokens: env.CLAUDE_MAX_TOKENS,
-      preValidationModel: env.CLAUDE_PREVALIDATION_MODEL,
-      preValidationMaxTokens: env.CLAUDE_PREVALIDATION_MAX_TOKENS,
       fixture: "RR-01",
     },
     null,
@@ -79,7 +77,7 @@ const summary = {
   maxTokensConfigured: env.CLAUDE_MAX_TOKENS,
   analysisCall: analysisCallMeta,
   modelInfo: result.data.modelInfo,
-  preValidation: result.data.preValidation,
+  inputValidation: result.data.inputValidation,
   validation: {
     isValid: result.data.validation.isValid,
     errors: result.data.validation.errors,
@@ -103,10 +101,6 @@ const summary = {
   openQuestions: result.data.analysis.openQuestions.map((q) => q.question),
   usage: result.data.usage,
   cost: result.data.cost,
-  usageBreakdown: {
-    preValidation: result.data.usageBreakdown?.preValidation,
-    analysis: result.data.usageBreakdown?.analysis,
-  },
 };
 
 console.log(JSON.stringify(summary, null, 2));

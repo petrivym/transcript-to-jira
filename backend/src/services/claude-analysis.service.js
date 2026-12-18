@@ -3,6 +3,7 @@ import { env } from '../config/env.js';
 import { ERROR_CODES } from '../constants/errors.js';
 import { createAppError } from '../errors/app-error.js';
 import { mapAnthropicError } from '../errors/map-anthropic-error.js';
+import { assertRequestFitsContext } from '../helpers/claude-context-budget.js';
 import { buildClaudeTranscriptParseParams } from '../helpers/build-claude-parse-params.js';
 import { finalizeClaudeParseResponse } from '../helpers/claude-parse-response.js';
 import { buildMeetingAnalysisSystemPrompt } from '../prompts/meeting-analysis.prompt.js';
@@ -34,18 +35,21 @@ export const analyzeTranscriptWithClaude = async (
   const effort = env.CLAUDE_ANALYSIS_EFFORT;
 
   try {
-    const response = await anthropic.messages.parse(
-      buildClaudeTranscriptParseParams({
-        model: modelId,
-        maxTokens: env.CLAUDE_MAX_TOKENS,
-        system: buildMeetingAnalysisSystemPrompt(jiraRoster),
-        transcript,
-        schema: AnalysisSchema,
-        effort,
-        thinking: { type: 'adaptive' },
-      }),
-      { timeout: CLAUDE_ANALYSIS_REQUEST_TIMEOUT_MS },
-    );
+    const params = buildClaudeTranscriptParseParams({
+      model: modelId,
+      maxTokens: env.CLAUDE_MAX_TOKENS,
+      system: buildMeetingAnalysisSystemPrompt(jiraRoster),
+      transcript,
+      schema: AnalysisSchema,
+      effort,
+      thinking: { type: 'adaptive' },
+    });
+
+    await assertRequestFitsContext(params);
+
+    const response = await anthropic.messages.parse(params, {
+      timeout: CLAUDE_ANALYSIS_REQUEST_TIMEOUT_MS,
+    });
 
     const { usage, cost } = finalizeClaudeParseResponse(response, modelId);
 

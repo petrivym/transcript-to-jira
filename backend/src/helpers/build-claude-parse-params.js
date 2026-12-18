@@ -3,7 +3,7 @@ import { zodOutputFormat } from '@anthropic-ai/sdk/helpers/zod';
 /**
  * Shared Messages API params for production transcript parse calls
  * (single user message + structured output). Optional effort/thinking for
- * main analysis (Haiku adaptive thinking). Pre-validation omits them.
+ * the analysis call (adaptive thinking).
  *
  * @param {{
  *   model: string,

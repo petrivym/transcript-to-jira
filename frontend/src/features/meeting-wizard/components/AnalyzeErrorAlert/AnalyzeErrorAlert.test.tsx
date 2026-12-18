@@ -23,25 +23,8 @@ describe('AnalyzeErrorAlert', () => {
         isEstimated: true,
         status: 'complete',
       },
-      usageBreakdown: {
-        preValidation: {
-          model: 'claude-haiku-5-5',
-          inputTokens: 30,
-          uncachedInputTokens: 30,
-          outputTokens: 5,
-          cacheCreationInputTokens: 0,
-          cacheReadInputTokens: 0,
-          totalInputTokens: 30,
-          totalTokens: 35,
-        },
-        analysis: null,
-      },
-      preValidation: { status: 'valid', reason: null },
+      inputValidation: { status: 'uncertain', reason: 'Too little context' },
       modelInfo: {
-        preValidation: {
-          modelId: 'claude-haiku-5-5',
-          status: 'completed',
-        },
         analysis: {
           modelId: 'claude-haiku-5-5',
           effort: 'medium',
@@ -53,7 +36,9 @@ describe('AnalyzeErrorAlert', () => {
     renderWithProviders(<AnalyzeErrorAlert error={error} />);
 
     expect(screen.getByText('Timed out')).toBeInTheDocument();
-    expect(screen.getByText(/Pre-validation result: valid/i)).toBeInTheDocument();
+    expect(
+      screen.getByText(/Input validation: uncertain \u2014 Too little context/i),
+    ).toBeInTheDocument();
     expect(
       screen.getByText(/Meeting analysis:.*Failed/i),
     ).toBeInTheDocument();
@@ -61,6 +46,34 @@ describe('AnalyzeErrorAlert', () => {
     expect(screen.getByText(/Tokens:/i)).toBeInTheDocument();
     expect(screen.getByText(/Estimated cost:/i)).toBeInTheDocument();
     expect(screen.getByText(/completed calls only/i)).toBeInTheDocument();
+  });
+
+  it('renders the invalid-input verdict and reason', () => {
+    const error = new ApiError(
+      422,
+      'TRANSCRIPT_NOT_CONVERSATION',
+      'The provided text does not appear to be a valid conversation.',
+      {
+        inputValidation: { status: 'invalid', reason: 'Keyboard noise' },
+        modelInfo: {
+          analysis: {
+            modelId: 'claude-haiku-5-5',
+            effort: 'medium',
+            status: 'completed',
+          },
+        },
+      },
+    );
+
+    renderWithProviders(<AnalyzeErrorAlert error={error} />);
+
+    expect(
+      screen.getByText(/valid conversation/i),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/Input validation: invalid \u2014 Keyboard noise/i),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/Pre-validation/i)).not.toBeInTheDocument();
   });
 
   it('renders an error when usage is unavailable', () => {

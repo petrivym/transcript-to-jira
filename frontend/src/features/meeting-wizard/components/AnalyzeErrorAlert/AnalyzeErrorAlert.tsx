@@ -23,26 +23,20 @@ export const AnalyzeErrorAlert = ({
         {error.message}
       </Typography>
 
-      {(error.hasAiUsage || error.preValidation || modelInfo) && (
+      {(error.hasAiUsage || error.inputValidation || modelInfo) && (
         <Box sx={{ mt: 1.5 }}>
-          {error.preValidation && (
+          {error.inputValidation && (
             <Typography variant="body2" color="text.secondary">
-              Pre-validation result: {error.preValidation.status}
-              {error.preValidation.reason
-                ? ` — ${error.preValidation.reason}`
+              Input validation: {error.inputValidation.status}
+              {error.inputValidation.reason
+                ? ` — ${error.inputValidation.reason}`
                 : ''}
             </Typography>
           )}
           {modelInfo && (
-            <>
-              <Typography variant="body2" color="text.secondary">
-                Transcript validation:{' '}
-                {formatStageModelLine(modelInfo.preValidation)}
-              </Typography>
-              <Typography variant="body2" color="text.secondary">
-                Meeting analysis: {formatStageModelLine(modelInfo.analysis)}
-              </Typography>
-            </>
+            <Typography variant="body2" color="text.secondary">
+              Meeting analysis: {formatStageModelLine(modelInfo.analysis)}
+            </Typography>
           )}
           {error.usage && (
             <Typography variant="body2" color="text.secondary">
