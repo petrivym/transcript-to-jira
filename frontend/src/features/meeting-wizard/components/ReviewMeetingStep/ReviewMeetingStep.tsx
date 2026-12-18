@@ -1,12 +1,5 @@
 import { useMemo, useState } from 'react';
-import {
-  Alert,
-  Box,
-  Button,
-  Chip,
-  Heading,
-  Typography,
-} from '@eleks-ui/components';
+import { Box, Chip, Heading } from '@eleks-ui/components';
 import type {
   ClaudeCostEstimate,
   ClaudeModelInfo,
@@ -86,10 +79,9 @@ export const ReviewMeetingStep = ({
   onChange,
 }: ReviewMeetingStepProps) => {
   const jiraUsers = useJiraUsers();
-  // Fields a validation warning flags stay lit yellow (not an error) until the
-  // user touches them or the warnings change; clicking a warning lights its
-  // field again and scrolls to it.
-  // Dismissals belong to one set of warnings: new warnings start lit again.
+  // Fields a validation warning or error points at stay lit yellow (not an
+  // error) until the user touches them. There is no separate alert: the field
+  // itself is the only place a warning shows. Dismissals belong to one set of warnings: new warnings start lit again.
   const flaggedMessages = [
     ...validation.errors,
     ...(validation.warnings ?? []),
@@ -148,34 +140,6 @@ export const ReviewMeetingStep = ({
     updateDismissed((current) => new Set(current).add(`${actionId}:${target}`));
   };
 
-  /** Scroll to the Action field a validation warning is about and light it again. */
-  const handleWarningClick = (message: string) => {
-    const resolved = resolveWarningTarget(message);
-    if (!resolved) {
-      return;
-    }
-    const { action, target } = resolved;
-
-    updateDismissed((current) => {
-      const next = new Set(current);
-      next.delete(`${action.id}:${target}`);
-      return next;
-    });
-
-    const targetId =
-      target === 'card'
-        ? `action-card-${action.id}`
-        : target === 'acceptanceCriteria'
-          ? `action-${action.id}-acceptance-criteria`
-          : `action-${action.id}-${target}`;
-
-    // No focus here: touching a field is what clears its highlight.
-    window.setTimeout(() => {
-      document
-        .getElementById(targetId)
-        ?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-    }, 0);
-  };
   const fieldErrors = getActionFieldErrors(draft);
   const grouped = useMemo(() => groupOutcomesByAction(draft), [draft]);
 
@@ -419,40 +383,6 @@ export const ReviewMeetingStep = ({
           sx={chipSx}
         />
       </Box>
-
-      {validation.warnings?.length > 0 && (
-        <Alert severity="warning">
-          {validation.warnings.map((message) => {
-            const hasTarget = parseValidationWarning(message) !== null;
-            return hasTarget ? (
-              <Box key={message}>
-                <Button
-                  variant="text"
-                  color="inherit"
-                  size="small"
-                  onClick={() => handleWarningClick(message)}
-                  aria-label={`Go to field: ${message}`}
-                  sx={{
-                    p: 0,
-                    minWidth: 0,
-                    textAlign: 'left',
-                    justifyContent: 'flex-start',
-                    textTransform: 'none',
-                    fontWeight: 400,
-                    textDecoration: 'underline',
-                  }}
-                >
-                  {message}
-                </Button>
-              </Box>
-            ) : (
-              <Typography key={message} variant="body2" component="div">
-                {message}
-              </Typography>
-            );
-          })}
-        </Alert>
-      )}
 
       <CategorySection
         id="review-section-actions"
