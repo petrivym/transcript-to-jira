@@ -5,12 +5,15 @@ import {
   CardContent,
   Chip,
   TextField,
+  Typography,
 } from '@eleks-ui/components';
 import type { ReviewableRisk } from '../../types/meetingDraft';
 import { EvidenceBlock } from './EvidenceBlock';
 
 interface EditableRiskCardProps {
   risk: ReviewableRisk;
+  /** 1-based position shown as "#n" in the card header. */
+  number?: number;
   onChange: (risk: ReviewableRisk) => void;
   onReject?: () => void;
   onRestore?: () => void;
@@ -18,6 +21,7 @@ interface EditableRiskCardProps {
 
 export const EditableRiskCard = ({
   risk,
+  number,
   onChange,
   onReject,
   onRestore,
@@ -28,11 +32,7 @@ export const EditableRiskCard = ({
   return (
     <Card
       variant="outlined"
-      sx={
-        isRejected
-          ? { opacity: 0.65, bgcolor: 'action.hover' }
-          : undefined
-      }
+      sx={isRejected ? { opacity: 0.65, bgcolor: 'action.hover' } : undefined}
     >
       <CardContent sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
         <Box
@@ -43,11 +43,20 @@ export const EditableRiskCard = ({
             flexWrap: 'wrap',
           }}
         >
-          {isRejected ? (
-            <Chip label="Rejected" size="small" variant="outlined" />
-          ) : (
-            <span />
-          )}
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+            {typeof number === 'number' && (
+              <Typography
+                variant="subtitle2"
+                component="span"
+                aria-label={`Risk ${number}`}
+              >
+                #{number}
+              </Typography>
+            )}
+            {isRejected && (
+              <Chip label="Rejected" size="small" variant="outlined" />
+            )}
+          </Box>
           {isRejected && onRestore ? (
             <Button
               size="small"

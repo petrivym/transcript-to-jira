@@ -227,31 +227,27 @@ describe('buildJiraIssueDescription', () => {
       openQuestions: [],
     };
 
-    expect(
-      JSON.stringify(buildJiraIssueDescription(action1, draft)),
-    ).toContain('Original shared decision');
-    expect(
-      JSON.stringify(buildJiraIssueDescription(action2, draft)),
-    ).toContain('Original shared decision');
-    expect(
-      JSON.stringify(buildJiraIssueDescription(action1, draft)),
-    ).toContain('Original criterion');
+    expect(JSON.stringify(buildJiraIssueDescription(action1, draft))).toContain(
+      'Original shared decision',
+    );
+    expect(JSON.stringify(buildJiraIssueDescription(action2, draft))).toContain(
+      'Original shared decision',
+    );
+    expect(JSON.stringify(buildJiraIssueDescription(action1, draft))).toContain(
+      'Original criterion',
+    );
     expect(
       JSON.stringify(buildJiraIssueDescription(action2, draft)),
     ).not.toContain('Original criterion');
 
     const updatedAction1 = {
       ...action1,
-      acceptanceCriteria: [
-        { ...criterion, description: 'Updated criterion' },
-      ],
+      acceptanceCriteria: [{ ...criterion, description: 'Updated criterion' }],
     };
     const updatedDraft: ActiveMeetingDraft = {
       ...draft,
       actions: [updatedAction1, action2],
-      decisions: [
-        { ...sharedDecision, summary: 'Updated shared decision' },
-      ],
+      decisions: [{ ...sharedDecision, summary: 'Updated shared decision' }],
     };
 
     expect(
@@ -303,5 +299,66 @@ describe('buildJiraIssueDescription', () => {
     expect(payload.description).toEqual(
       buildJiraIssueDescription(action, draft),
     );
+  });
+
+  describe('Follow-up tickets (candidate Actions)', () => {
+    const followUp = (overrides: Partial<EditableActionDraft> = {}) =>
+      createAction('a1', {
+        summary: 'Update the API documentation',
+        description: 'Update the API documentation before the release.',
+        ownerName: null,
+        dueDateText: 'before the release',
+        priority: null,
+        status: 'candidate',
+        missingInformation: ['Responsible person'],
+        evidenceQuote:
+          'Sarah: We need to update the API documentation before the release.',
+        ...overrides,
+      });
+    const draftOf = (action: EditableActionDraft): ActiveMeetingDraft => ({
+      actions: [action],
+      decisions: [],
+      risks: [],
+      openQuestions: [],
+    });
+
+    it('preserves the transcript evidence but not the missing owner (TS-05)', () => {
+      const action = followUp();
+      const adf = buildJiraIssueDescription(action, draftOf(action));
+      const text = JSON.stringify(adf);
+
+      expect(getHeadings(adf.content)).toContain('Evidence');
+      expect(getHeadings(adf.content)).not.toContain('Missing Information');
+      expect(text).toContain(
+        'Sarah: We need to update the API documentation before the release.',
+      );
+      expect(text).not.toContain('Responsible person');
+      expect(text).not.toContain('Owner');
+      // Unassigned and no picked date: the transcript wording stays as text.
+      expect(text).toContain('before the release');
+    });
+
+    it('keeps evidence and no owner text for an ownerless Follow-up with no deadline (TS-09)', () => {
+      const action = followUp({
+        summary: 'Review the deployment configuration',
+        description: 'Review the deployment configuration.',
+        dueDateText: null,
+        evidenceQuote:
+          'Sarah: Someone needs to review the deployment configuration.',
+      });
+      const adf = buildJiraIssueDescription(action, draftOf(action));
+
+      expect(getHeadings(adf.content)).toEqual([
+        'Action description',
+        'Evidence',
+      ]);
+    });
+
+    it('does not add an Evidence section to a confirmed Action', () => {
+      const action = createAction('a1');
+      const adf = buildJiraIssueDescription(action, draftOf(action));
+
+      expect(getHeadings(adf.content)).not.toContain('Evidence');
+    });
   });
 });

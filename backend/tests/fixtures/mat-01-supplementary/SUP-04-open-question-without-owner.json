@@ -1,21 +1,14 @@
 {
   "id": "SUP-04",
-  "title": "Open question without assigned owner",
+  "title": "Open question without assigned owner (meeting-level: dropped)",
   "source": "synthetic-supplementary",
   "transcript": "Sam: What is the final budget for the pilot?\nTaylor: Good question. Nobody is assigned to resolve that yet.",
   "expected": {
-    "counts": { "actions": 0, "decisions": 0, "risks": 0, "openQuestions": 1 },
+    "counts": { "actions": 0, "decisions": 0, "risks": 0, "openQuestions": 0 },
     "actions": [],
     "decisions": [],
     "risks": [],
-    "openQuestions": [
-      {
-        "match": {
-          "questionIncludesAny": ["budget", "pilot"],
-          "ownerName": null
-        }
-      }
-    ],
+    "openQuestions": [],
     "forbidConfirmedActions": true,
     "mustNotInvent": ["Sam owns", "Taylor owns", "$"]
   }

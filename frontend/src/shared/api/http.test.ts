@@ -54,7 +54,7 @@ describe('parseApiError', () => {
     expect(error.hasAiUsage).toBe(true);
   });
 
-  it('parses partial usage breakdowns', async () => {
+  it('parses partial usage', async () => {
     const error = await parseApiError(
       jsonResponse(502, {
         error: { code: 'CLAUDE_CONNECTION_ERROR', message: 'Offline' },
@@ -68,37 +68,14 @@ describe('parseApiError', () => {
           totalInputTokens: 10,
           totalTokens: 12,
         },
-        usageBreakdown: {
-          preValidation: {
-            model: 'claude-haiku-5-5',
-            inputTokens: 10,
-            uncachedInputTokens: 10,
-            outputTokens: 2,
-            cacheCreationInputTokens: 0,
-            cacheReadInputTokens: 0,
-            totalInputTokens: 10,
-            totalTokens: 12,
-          },
-          analysis: null,
-        },
-        costBreakdown: {
-          preValidation: {
-            amount: 0.000002,
-            currency: 'USD',
-            isEstimated: true,
-            status: 'complete',
-          },
-          analysis: null,
-        },
       }),
     );
 
-    expect(error.usageBreakdown?.preValidation?.inputTokens).toBe(10);
-    expect(error.usageBreakdown?.analysis).toBeNull();
-    expect(error.costBreakdown?.analysis).toBeNull();
+    expect(error.usage?.inputTokens).toBe(10);
+    expect(error.inputValidation).toBeUndefined();
   });
 
-  it('parses a pre-validation rejection with Haiku usage', async () => {
+  it('parses an invalid-input rejection with the agent verdict', async () => {
     const error = await parseApiError(
       jsonResponse(422, {
         error: {
@@ -121,25 +98,27 @@ describe('parseApiError', () => {
           isEstimated: true,
           status: 'complete',
         },
-        preValidation: { status: 'invalid', reason: 'noise' },
+        inputValidation: { status: 'invalid', reason: 'noise' },
+        analysis: {
+          actions: [],
+          decisions: [],
+          risks: [],
+          openQuestions: [],
+        },
         modelInfo: {
-          preValidation: {
-            modelId: 'claude-haiku-5-5',
-            status: 'completed',
-          },
           analysis: {
             modelId: 'claude-haiku-5-5',
             effort: 'medium',
-            status: 'not_started',
+            status: 'completed',
           },
         },
       }),
     );
 
     expect(error.code).toBe('TRANSCRIPT_NOT_CONVERSATION');
-    expect(error.preValidation?.status).toBe('invalid');
+    expect(error.inputValidation).toEqual({ status: 'invalid', reason: 'noise' });
     expect(error.usage?.model).toBe('claude-haiku-5-5');
-    expect(error.modelInfo?.analysis.status).toBe('not_started');
+    expect(error.modelInfo?.analysis.status).toBe('completed');
     expect(error.modelInfo?.analysis.effort).toBe('medium');
   });
 });

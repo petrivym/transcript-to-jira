@@ -5,7 +5,7 @@ import { describe, it } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 import { request } from '../helpers.js';
-import { withAnalyzePipelineMocks } from '../helpers/mock-anthropic.js';
+import { withAnalyzeMocks } from '../helpers/mock-anthropic.js';
 import { evaluateScenario } from '../evaluation/scoring.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -81,7 +81,22 @@ const analysisForFixture = (fixture) => {
       };
     case 'SUP-03':
       return {
-        actions: [],
+        actions: [
+          {
+            id: 'action-1',
+            summary: 'Get a decision on the identity provider',
+            description: 'Nina will own getting a decision on the identity provider.',
+            ownerName: 'Nina',
+            dueDateText: null,
+            priority: null,
+            status: 'confirmed',
+            missingInformation: [],
+            acceptanceCriteria: [],
+            evidence: {
+              quote: 'Nina: Yes. I will own getting a decision on the identity provider.',
+            },
+          },
+        ],
         decisions: [],
         risks: [],
         openQuestions: [
@@ -91,7 +106,7 @@ const analysisForFixture = (fixture) => {
             context: 'Client approval is still unknown.',
             relatedActionSummary: null,
             ownerName: 'Nina',
-            relatedActionIds: [],
+            relatedActionIds: ['action-1'],
             evidence: {
               quote:
                 'Lee: We still do not know which identity provider the client will approve.',
@@ -137,7 +152,7 @@ describe('MAT-01 Phase 5 — supplementary mitigation/ownership fixtures', () =>
     it(`preserves expected ${fixture.id} fields through API + Business Validator`, async () => {
       const mockedAnalysis = analysisForFixture(fixture);
 
-      await withAnalyzePipelineMocks(
+      await withAnalyzeMocks(
         { analysis: mockedAnalysis },
         async () => {
           const response = await request({
@@ -175,14 +190,16 @@ describe('MAT-01 Phase 5 — supplementary mitigation/ownership fixtures', () =>
             assert.match(analysis.risks[0].mitigation ?? '', /failover|runbook/i);
           }
           if (fixture.id === 'SUP-02') {
-            assert.equal(analysis.risks[0].ownerName, null);
-            assert.equal(analysis.risks[0].mitigation, null);
+            // Meeting-level (no Action): the model's unlinked Risk is dropped.
+            assert.deepEqual(analysis.risks, []);
+            assert.ok(response.body.data.validation.warnings.some((w) => /UNLINKED_OUTCOME_DROPPED/.test(w)));
           }
           if (fixture.id === 'SUP-03') {
             assert.equal(analysis.openQuestions[0].ownerName, 'Nina');
           }
           if (fixture.id === 'SUP-04') {
-            assert.equal(analysis.openQuestions[0].ownerName, null);
+            assert.deepEqual(analysis.openQuestions, []);
+            assert.ok(response.body.data.validation.warnings.some((w) => /UNLINKED_OUTCOME_DROPPED/.test(w)));
           }
         },
       );

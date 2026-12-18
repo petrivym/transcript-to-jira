@@ -112,21 +112,12 @@ export interface ClaudeCostEstimate {
   status?: ClaudeCostStatus;
 }
 
-export type TranscriptPrevalidationStatus = 'valid' | 'invalid' | 'uncertain';
+/** Verdict of the analysis agent on whether the input looks like a conversation. */
+export type InputValidationStatus = 'valid' | 'invalid' | 'uncertain';
 
-export interface TranscriptPrevalidationResult {
-  status: TranscriptPrevalidationStatus;
+export interface InputValidationResult {
+  status: InputValidationStatus;
   reason: string | null;
-}
-
-export interface ClaudeUsageBreakdown {
-  preValidation: ClaudeUsageStats;
-  analysis: ClaudeUsageStats;
-}
-
-export interface ClaudeCostBreakdown {
-  preValidation: ClaudeCostEstimate;
-  analysis: ClaudeCostEstimate;
 }
 
 export type ClaudeStageStatus = 'completed' | 'failed' | 'not_started';
@@ -138,7 +129,6 @@ export interface ClaudeStageModelInfo {
 }
 
 export interface ClaudeModelInfo {
-  preValidation: ClaudeStageModelInfo;
   analysis: ClaudeStageModelInfo;
 }
 
@@ -148,14 +138,11 @@ export interface AnalyzeTranscriptResult {
   characterCount: number;
   analysis: MeetingAnalysis;
   validation: AnalysisValidation;
-  /** Present on successful analyzes after Haiku pre-validation. */
-  preValidation?: TranscriptPrevalidationResult;
+  /** `valid` or `uncertain` on success (`invalid` input is returned as an error). */
+  inputValidation?: InputValidationResult;
   usage: ClaudeUsageStats;
   cost: ClaudeCostEstimate;
-  /** Per-stage usage; totals remain in `usage` for backward compatibility. */
-  usageBreakdown?: ClaudeUsageBreakdown;
-  costBreakdown?: ClaudeCostBreakdown;
-  /** Actual model IDs / effort used for each AI stage. */
+  /** Actual model ID / effort used by the analysis agent. */
   modelInfo?: ClaudeModelInfo;
 }
 
@@ -170,19 +157,14 @@ export interface AnalyzeErrorResponse {
     message?: string;
   };
   /**
-   * Optional AI usage from completed stages (Haiku invalid, Sonnet failure
-   * after Haiku, refusal/max_tokens with billable usage, etc.).
+   * Optional AI usage from the analysis call (invalid input, refusal,
+   * max_tokens with billable usage, etc.).
    */
   usage?: ClaudeUsageStats;
   cost?: ClaudeCostEstimate;
-  usageBreakdown?: {
-    preValidation: ClaudeUsageStats | null;
-    analysis: ClaudeUsageStats | null;
-  };
-  costBreakdown?: {
-    preValidation: ClaudeCostEstimate | null;
-    analysis: ClaudeCostEstimate | null;
-  };
-  preValidation?: TranscriptPrevalidationResult;
+  /** Present with TRANSCRIPT_NOT_CONVERSATION: the agent's verdict and reason. */
+  inputValidation?: InputValidationResult;
+  /** Present with TRANSCRIPT_NOT_CONVERSATION: always empty arrays. */
+  analysis?: MeetingAnalysis;
   modelInfo?: ClaudeModelInfo;
 }

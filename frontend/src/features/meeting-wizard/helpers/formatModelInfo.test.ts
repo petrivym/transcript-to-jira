@@ -32,10 +32,6 @@ describe('formatModelInfo', () => {
 
   it('builds review table rows from API modelInfo without hardcoding production defaults', () => {
     const rows = buildModelInfoRows({
-      preValidation: {
-        modelId: 'claude-custom-pre',
-        status: 'completed',
-      },
       analysis: {
         modelId: 'claude-custom-main',
         effort: 'medium',
@@ -43,9 +39,9 @@ describe('formatModelInfo', () => {
       },
     });
 
-    expect(rows[0]?.model).toBe('claude-custom-pre');
-    expect(rows[0]?.effort).toBe('Default');
-    expect(rows[1]?.model).toBe('claude-custom-main');
-    expect(rows[1]?.effort).toBe('Medium');
+    expect(rows).toHaveLength(1);
+    expect(rows[0]?.stage).toBe('Meeting analysis');
+    expect(rows[0]?.model).toBe('claude-custom-main');
+    expect(rows[0]?.effort).toBe('Medium');
   });
 });

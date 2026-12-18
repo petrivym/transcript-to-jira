@@ -5,7 +5,7 @@ import { describe, it } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 import { request } from '../helpers.js';
-import { withAnalyzePipelineMocks } from '../helpers/mock-anthropic.js';
+import { withAnalyzeMocks } from '../helpers/mock-anthropic.js';
 import { evaluateScenario } from '../evaluation/scoring.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -250,7 +250,7 @@ describe('RR-01 Release Readiness Review regression', () => {
   it('preserves owners, conditional commitment, open questions, and evidence through the API', async () => {
     const analysis = buildReviewedAnalysis();
 
-    await withAnalyzePipelineMocks(
+    await withAnalyzeMocks(
       { analysis },
       async () => {
         const response = await request({
@@ -293,10 +293,14 @@ describe('RR-01 Release Readiness Review regression', () => {
             /partially_read/i.test(question.question),
           ),
         );
-        assert.ok(
+        // Meeting-level outcomes (no related Action) are dropped by the validator:
+        // the lastReadAt decision and the mobile-client migration question.
+        assert.deepEqual(result.decisions, []);
+        assert.equal(
           result.openQuestions.some((question) =>
             /migrated|new endpoint|mobile clients/i.test(question.question),
           ),
+          false,
         );
 
         assert.equal(

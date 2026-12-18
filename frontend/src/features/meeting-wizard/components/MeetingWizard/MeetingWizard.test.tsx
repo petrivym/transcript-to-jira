@@ -43,7 +43,12 @@ const mockAnalyzeSuccess = () => {
           status: 200,
           json: async () => ({
             issueTypes: [
-              { id: '10043', name: 'Task', description: 'Task', subtask: false },
+              {
+                id: '10043',
+                name: 'Task',
+                description: 'Task',
+                subtask: false,
+              },
               { id: '10042', name: 'Bug', description: 'Bug', subtask: false },
             ],
           }),
@@ -115,7 +120,7 @@ const mockAnalyzeSuccess = () => {
                   priority: null,
                   status: 'candidate',
                   missingInformation: ['owner'],
-              acceptanceCriteria: [],
+                  acceptanceCriteria: [],
                   evidence: {
                     quote: 'Action items from standup',
                   },
@@ -146,10 +151,6 @@ const mockAnalyzeSuccess = () => {
               isEstimated: true,
             },
             modelInfo: {
-              preValidation: {
-                modelId: 'claude-haiku-5-5',
-                status: 'completed',
-              },
               analysis: {
                 modelId: 'claude-haiku-5-5',
                 effort: 'medium',
@@ -203,9 +204,7 @@ describe('MeetingWizard', () => {
     await user.type(getTranscriptField(), 'Action items from standup');
     await user.click(getNextButton());
 
-    expect(
-      screen.getByLabelText(/analyzing transcript/i),
-    ).toBeInTheDocument();
+    expect(screen.getByLabelText(/analyzing transcript/i)).toBeInTheDocument();
     expect(screen.getByText(/analyzing transcript…/i)).toBeInTheDocument();
 
     resolveFetch({
@@ -228,7 +227,7 @@ describe('MeetingWizard', () => {
                 priority: null,
                 status: 'candidate',
                 missingInformation: ['owner'],
-              acceptanceCriteria: [],
+                acceptanceCriteria: [],
                 evidence: {
                   quote: 'Action items from standup',
                 },
@@ -259,10 +258,6 @@ describe('MeetingWizard', () => {
             isEstimated: true,
           },
           modelInfo: {
-            preValidation: {
-              modelId: 'claude-haiku-5-5',
-              status: 'completed',
-            },
             analysis: {
               modelId: 'claude-haiku-5-5',
               effort: 'medium',
@@ -317,143 +312,135 @@ describe('MeetingWizard', () => {
     expect(getNextButton()).toBeEnabled();
   });
 
-  it(
-    'navigates to Meeting Analysis after analyze and then to Export',
-    async () => {
-      const user = userEvent.setup();
-      renderWithProviders(<MeetingWizard />);
+  it('navigates to Meeting Analysis after analyze and then to Export', async () => {
+    const user = userEvent.setup();
+    renderWithProviders(<MeetingWizard />);
 
-      await user.type(getTranscriptField(), 'Action items from standup');
-      await user.click(getNextButton());
+    await user.type(getTranscriptField(), 'Action items from standup');
+    await user.click(getNextButton());
 
+    expect(
+      await screen.findByRole('heading', { name: /meeting analysis/i }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByDisplayValue(/follow up on standup items/i),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/Needs owner/i)).not.toBeInTheDocument();
+    expect(screen.getByLabelText(/due date/i)).toBeInTheDocument();
+    expect(screen.getByText(/AI Models/i)).toBeInTheDocument();
+    expect(screen.getByText('Meeting analysis')).toBeInTheDocument();
+    expect(screen.getAllByText(/Claude Haiku 5\.5/i).length).toBeGreaterThan(0);
+    expect(getNextButton()).toBeEnabled();
+
+    const summaryField = screen.getByDisplayValue(
+      /follow up on standup items/i,
+    );
+    await user.clear(summaryField);
+    expect(await screen.findByText(/summary is required/i)).toBeInTheDocument();
+    expect(getNextButton()).toBeDisabled();
+
+    await user.type(summaryField, 'Follow up on standup items');
+    expect(screen.queryByText(/summary is required/i)).not.toBeInTheDocument();
+    expect(getNextButton()).toBeEnabled();
+
+    await user.click(
+      screen.getByRole('button', {
+        name: /reject action follow up on standup items/i,
+      }),
+    );
+    expect(
+      screen.getByDisplayValue(/follow up on standup items/i),
+    ).toBeDisabled();
+    expect(screen.queryByText(/Rejected items/i)).not.toBeInTheDocument();
+
+    await user.click(getNextButton());
+    expect(
+      screen.getByRole('dialog', { name: /move to deploy stage/i }),
+    ).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /continue/i }));
+
+    expect(
+      await screen.findByRole('heading', { name: /create jira issues/i }),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/no issues to create\./i)).toBeInTheDocument();
+    await waitFor(() => {
       expect(
-        await screen.findByRole('heading', { name: /meeting analysis/i }),
-      ).toBeInTheDocument();
-      expect(
-        screen.getByDisplayValue(/follow up on standup items/i),
-      ).toBeInTheDocument();
-      expect(screen.getByText(/Needs owner/i)).toBeInTheDocument();
-      expect(screen.getByLabelText(/due date/i)).toBeInTheDocument();
-      expect(screen.getByText(/AI Models/i)).toBeInTheDocument();
-      expect(screen.getByText(/Transcript validation/i)).toBeInTheDocument();
-      expect(screen.getAllByText(/Claude Haiku 5\.5/i).length).toBeGreaterThan(0);
-      expect(getNextButton()).toBeEnabled();
+        screen.queryByRole('dialog', { name: /move to deploy stage/i }),
+      ).not.toBeInTheDocument();
+    });
 
-      const summaryField = screen.getByDisplayValue(
-        /follow up on standup items/i,
-      );
-      await user.clear(summaryField);
-      expect(await screen.findByText(/summary is required/i)).toBeInTheDocument();
-      expect(getNextButton()).toBeDisabled();
+    await user.click(screen.getByRole('button', { name: /^back$/i }));
 
-      await user.type(summaryField, 'Follow up on standup items');
-      expect(screen.queryByText(/summary is required/i)).not.toBeInTheDocument();
-      expect(getNextButton()).toBeEnabled();
+    expect(
+      screen.getByRole('heading', { name: /meeting analysis/i }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByDisplayValue(/follow up on standup items/i),
+    ).toBeDisabled();
 
-      await user.click(
-        screen.getByRole('button', {
-          name: /reject action follow up on standup items/i,
-        }),
-      );
-      expect(
-        screen.getByDisplayValue(/follow up on standup items/i),
-      ).toBeDisabled();
-      expect(screen.queryByText(/Rejected items/i)).not.toBeInTheDocument();
+    await user.click(
+      screen.getByRole('button', {
+        name: /restore action follow up on standup items/i,
+      }),
+    );
+    expect(
+      screen.getByDisplayValue(/follow up on standup items/i),
+    ).not.toBeDisabled();
+  }, 20_000);
 
-      await user.click(getNextButton());
-      expect(
-        screen.getByRole('dialog', { name: /move to deploy stage/i }),
-      ).toBeInTheDocument();
-      await user.click(screen.getByRole('button', { name: /continue/i }));
+  it('retains per-action Issue Type selections when navigating back and forward between steps', async () => {
+    const user = userEvent.setup();
+    renderWithProviders(<MeetingWizard />);
 
-      expect(
-        await screen.findByRole('heading', { name: /create jira issues/i }),
-      ).toBeInTheDocument();
-      expect(screen.getByText(/no issues to create\./i)).toBeInTheDocument();
-      await waitFor(() => {
-        expect(
-          screen.queryByRole('dialog', { name: /move to deploy stage/i }),
-        ).not.toBeInTheDocument();
-      });
+    await user.type(getTranscriptField(), 'Action items from standup');
+    await user.click(getNextButton());
 
-      await user.click(screen.getByRole('button', { name: /^back$/i }));
+    expect(
+      await screen.findByRole('heading', { name: /meeting analysis/i }),
+    ).toBeInTheDocument();
 
-      expect(
-        screen.getByRole('heading', { name: /meeting analysis/i }),
-      ).toBeInTheDocument();
-      expect(
-        screen.getByDisplayValue(/follow up on standup items/i),
-      ).toBeDisabled();
+    await user.click(getNextButton());
+    await user.click(screen.getByRole('button', { name: /continue/i }));
 
-      await user.click(
-        screen.getByRole('button', {
-          name: /restore action follow up on standup items/i,
-        }),
-      );
-      expect(
-        screen.getByDisplayValue(/follow up on standup items/i),
-      ).not.toBeDisabled();
-    },
-    20_000,
-  );
+    const boardSelect = await screen.findByRole('combobox', {
+      name: /jira board/i,
+    });
+    await user.click(boardSelect);
+    await user.click(await screen.findByRole('option', { name: 'TJT board' }));
 
-  it(
-    'retains per-action Issue Type selections when navigating back and forward between steps',
-    async () => {
-      const user = userEvent.setup();
-      renderWithProviders(<MeetingWizard />);
+    const issueTypeSelect = await screen.findByRole('combobox', {
+      name: /issue type for follow up on standup items/i,
+    });
+    await waitFor(() => {
+      expect(issueTypeSelect).toHaveTextContent('Task');
+    });
 
-      await user.type(getTranscriptField(), 'Action items from standup');
-      await user.click(getNextButton());
+    await user.click(issueTypeSelect);
+    await user.click(await screen.findByRole('option', { name: 'Bug' }));
+    expect(issueTypeSelect).toHaveTextContent('Bug');
 
-      expect(
-        await screen.findByRole('heading', { name: /meeting analysis/i }),
-      ).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /^back$/i }));
+    expect(
+      await screen.findByRole('heading', { name: /meeting analysis/i }),
+    ).toBeInTheDocument();
 
-      await user.click(getNextButton());
-      await user.click(screen.getByRole('button', { name: /continue/i }));
+    await user.click(getNextButton());
+    await user.click(screen.getByRole('button', { name: /continue/i }));
 
-      const boardSelect = await screen.findByRole('combobox', {
-        name: /jira board/i,
-      });
-      await user.click(boardSelect);
-      await user.click(await screen.findByRole('option', { name: 'TJT board' }));
+    const restoredBoard = await screen.findByRole('combobox', {
+      name: /jira board/i,
+    });
+    await waitFor(() => {
+      expect(restoredBoard).toHaveTextContent('TJT board');
+    });
 
-      const issueTypeSelect = await screen.findByRole('combobox', {
-        name: /issue type for follow up on standup items/i,
-      });
-      await waitFor(() => {
-        expect(issueTypeSelect).toHaveTextContent('Task');
-      });
-
-      await user.click(issueTypeSelect);
-      await user.click(await screen.findByRole('option', { name: 'Bug' }));
-      expect(issueTypeSelect).toHaveTextContent('Bug');
-
-      await user.click(screen.getByRole('button', { name: /^back$/i }));
-      expect(
-        await screen.findByRole('heading', { name: /meeting analysis/i }),
-      ).toBeInTheDocument();
-
-      await user.click(getNextButton());
-      await user.click(screen.getByRole('button', { name: /continue/i }));
-
-      const restoredBoard = await screen.findByRole('combobox', {
-        name: /jira board/i,
-      });
-      await waitFor(() => {
-        expect(restoredBoard).toHaveTextContent('TJT board');
-      });
-
-      const restoredSelect = await screen.findByRole('combobox', {
-        name: /issue type for follow up on standup items/i,
-      });
-      await waitFor(() => {
-        expect(restoredSelect).toHaveTextContent('Bug');
-      });
-    },
-    20_000,
-  );
+    const restoredSelect = await screen.findByRole('combobox', {
+      name: /issue type for follow up on standup items/i,
+    });
+    await waitFor(() => {
+      expect(restoredSelect).toHaveTextContent('Bug');
+    });
+  }, 20_000);
 
   it('enables Next after a valid .txt upload and disables the textarea', async () => {
     const user = userEvent.setup();

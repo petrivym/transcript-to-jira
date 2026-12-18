@@ -10,10 +10,9 @@ import {
 } from '@eleks-ui/components';
 import {
   applyDescriptionListEdit,
-  applyEvidenceListEdit,
   formatCriteriaDescriptions,
-  formatCriteriaEvidence,
 } from '../../helpers/acceptanceCriteriaList';
+import { EvidenceBlock } from './EvidenceBlock';
 import type {
   ReviewableAcceptanceCriterion,
   ReviewStatus,
@@ -25,8 +24,12 @@ interface AcceptanceCriteriaCardProps {
   actionLabel: string;
   criteria: ReviewableAcceptanceCriterion[];
   disabled?: boolean;
+  /** The Action's own quote; criteria evidence identical to it is not repeated. */
+  actionEvidenceQuote?: string;
   /** Warning highlight set when a validation warning points at this card. */
   highlighted?: boolean;
+  /** The user focused something inside this card (clears the warning highlight). */
+  onTouch?: () => void;
   onChange: (criteria: ReviewableAcceptanceCriterion[]) => void;
 }
 
@@ -35,7 +38,9 @@ export const AcceptanceCriteriaCard = ({
   actionLabel,
   criteria,
   disabled = false,
+  actionEvidenceQuote = '',
   highlighted = false,
+  onTouch,
   onChange,
 }: AcceptanceCriteriaCardProps) => {
   // Local text keeps the caret and in-progress lines stable while typing;
@@ -43,14 +48,21 @@ export const AcceptanceCriteriaCard = ({
   const [descriptionText, setDescriptionText] = useState(() =>
     formatCriteriaDescriptions(criteria),
   );
-  const [evidenceText, setEvidenceText] = useState(() =>
-    formatCriteriaEvidence(criteria),
-  );
 
   const isRejected = criteria.every(
     (criterion) => criterion.reviewStatus === 'rejected',
   );
   const readOnly = disabled || isRejected;
+
+  // Read-only: distinct quotes only, minus the one the Action card already shows.
+  const shownQuote = actionEvidenceQuote.trim();
+  const evidenceQuotes = [
+    ...new Set(
+      criteria
+        .map((criterion) => criterion.evidence.quote.trim())
+        .filter((quote) => quote.length > 0 && quote !== shownQuote),
+    ),
+  ];
 
   const setReviewStatus = (reviewStatus: ReviewStatus) => {
     onChange(criteria.map((criterion) => ({ ...criterion, reviewStatus })));
@@ -60,6 +72,7 @@ export const AcceptanceCriteriaCard = ({
     <Card
       id={`action-${actionId}-acceptance-criteria`}
       variant="outlined"
+      onFocusCapture={onTouch}
       sx={{
         ...(readOnly ? { opacity: 0.65, bgcolor: 'action.hover' } : {}),
         ...(highlighted ? { borderColor: 'warning.main', boxShadow: 1 } : {}),
@@ -129,20 +142,7 @@ export const AcceptanceCriteriaCard = ({
           }}
         />
 
-        <TextField
-          label="Evidence"
-          fullWidth
-          multiline
-          minRows={3}
-          value={evidenceText}
-          disabled={readOnly}
-          helperText="Transcript quotes, one per line, in the same order as the criteria."
-          onChange={(event) => {
-            const text = event.target.value;
-            setEvidenceText(text);
-            onChange(applyEvidenceListEdit(criteria, text, actionId));
-          }}
-        />
+        {evidenceQuotes.length > 0 && <EvidenceBlock quotes={evidenceQuotes} />}
       </CardContent>
     </Card>
   );

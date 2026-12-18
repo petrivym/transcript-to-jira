@@ -8,7 +8,7 @@
       "actions": { "min": 0, "max": 1 },
       "decisions": 0,
       "risks": 0,
-      "openQuestions": { "min": 1, "max": 2 }
+      "openQuestions": { "min": 0, "max": 2 }
     },
     "actions": [
       {
@@ -19,7 +19,7 @@
     "decisions": [],
     "risks": [],
     "openQuestions": [
-      { "match": { "questionIncludesAny": ["who", "deployment", "review", "own"] } }
+      { "optional": true, "match": { "questionIncludesAny": ["who", "deployment", "review", "own"] } }
     ],
     "mustNotInvent": [],
     "forbidOwners": ["John", "Mike"]

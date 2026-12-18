@@ -50,7 +50,11 @@ import type {
 } from '../../types/meetingDraft';
 import { AssigneeSelect } from '../AssigneeSelect/AssigneeSelect';
 import { DueDatePicker } from '../DueDatePicker/DueDatePicker';
-import { IssueTypeBadge, IssueTypeIcon } from '../IssueTypeBadge/IssueTypeBadge';
+import {
+  IssueTypeBadge,
+  IssueTypeIcon,
+} from '../IssueTypeBadge/IssueTypeBadge';
+import { WizardActionBar } from '../WizardActionBar/WizardActionBar';
 import { AdfDescriptionPreview } from './AdfDescriptionPreview';
 
 const EMPTY_JIRA_CONFIGURATION: JiraConfiguration = {
@@ -227,12 +231,19 @@ export const ExportResultsStep = ({
   // the destination project becomes Unassigned and is highlighted for re-selection.
   // Owners who remain assignable keep their selection.
   useEffect(() => {
-    if (!resolvedProject || !assignableUsersLoaded || !onActionAssigneesChange) {
+    if (
+      !resolvedProject ||
+      !assignableUsersLoaded ||
+      !onActionAssigneesChange
+    ) {
       return;
     }
-    const assignableIds = new Set(assignableUsers.map((user) => user.accountId));
+    const assignableIds = new Set(
+      assignableUsers.map((user) => user.accountId),
+    );
     const unavailable = draft.actions.filter(
-      (action) => action.assignee && !assignableIds.has(action.assignee.accountId),
+      (action) =>
+        action.assignee && !assignableIds.has(action.assignee.accountId),
     );
     if (unavailable.length === 0) {
       return;
@@ -397,11 +408,7 @@ export const ExportResultsStep = ({
     !allIssuesCreated;
 
   const outcomeSeverity =
-    failedCount === 0
-      ? 'success'
-      : createdCount > 0
-        ? 'warning'
-        : 'error';
+    failedCount === 0 ? 'success' : createdCount > 0 ? 'warning' : 'error';
 
   const outcomeMessage =
     failedCount === 0
@@ -678,7 +685,10 @@ export const ExportResultsStep = ({
               </Typography>
               {(isLoadingBoardProjects || isLoadingIssueTypes) && (
                 <Stack direction="row" spacing={1} alignItems="center">
-                  <CircularProgress size={16} aria-label="Loading issue types" />
+                  <CircularProgress
+                    size={16}
+                    aria-label="Loading issue types"
+                  />
                   <Typography variant="body2" color="text.secondary">
                     Loading issue types…
                   </Typography>
@@ -864,26 +874,28 @@ export const ExportResultsStep = ({
         </CardContent>
       </Card>
 
-      <Stack
-        direction={{ xs: 'column', sm: 'row' }}
-        spacing={2}
-        alignItems={{ xs: 'stretch', sm: 'center' }}
-        justifyContent={onBack ? 'space-between' : 'flex-end'}
-      >
-        {onBack && (
-          <Button variant="outlined" onClick={onBack} disabled={isCreating}>
-            Back
-          </Button>
-        )}
-        <Button
-          variant="contained"
-          onClick={handleCreateAll}
-          disabled={!canCreateIssues}
-          loading={isCreating}
+      <WizardActionBar>
+        <Stack
+          direction={{ xs: 'column', sm: 'row' }}
+          spacing={2}
+          alignItems={{ xs: 'stretch', sm: 'center' }}
+          justifyContent={onBack ? 'space-between' : 'flex-end'}
         >
-          Create Jira Issues
-        </Button>
-      </Stack>
+          {onBack && (
+            <Button variant="outlined" onClick={onBack} disabled={isCreating}>
+              Back
+            </Button>
+          )}
+          <Button
+            variant="contained"
+            onClick={handleCreateAll}
+            disabled={!canCreateIssues}
+            loading={isCreating}
+          >
+            Create Jira Issues
+          </Button>
+        </Stack>
+      </WizardActionBar>
 
       {isCreating && (
         <Card variant="outlined">

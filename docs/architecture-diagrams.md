@@ -23,11 +23,10 @@ flowchart LR
 
   subgraph BE["Backend (Node.js + Express ESM + Zod)"]
     MeetingAPI["POST /api/meetings/analyze"]
-    PreVal["Pre-validation<br/>(Claude Haiku)"]
-    Analyzer["Structured Analysis<br/>(Claude messages.parse)"]
+    Analyzer["Single analysis agent<br/>(input validation + extraction,<br/>Claude messages.parse)"]
     Validator["Deterministic Business<br/>Validator (no LLM)"]
     JiraAPI["/api/integrations/jira/*<br/>(connection, boards, projects,<br/>issue-types, issues)"]
-    MeetingAPI --> PreVal --> Analyzer --> Validator
+    MeetingAPI --> Analyzer --> Validator
   end
 
   subgraph External["External Services"]
@@ -38,7 +37,6 @@ flowchart LR
   User --> FE
   Step1 -- "JSON or multipart/form-data" --> MeetingAPI
   Step3 -- "REST (no Jira creds in FE)" --> JiraAPI
-  PreVal --> Claude
   Analyzer --> Claude
   JiraAPI -- "Basic Auth (server-side)" --> Jira
 ```
@@ -88,18 +86,16 @@ sequenceDiagram
   Ctrl->>Svc: processTranscriptInput({ transcript, source })
   Svc->>Svc: normalizeTranscript()<br/>(non-empty, max TRANSCRIPT_MAX_CHARACTERS)
 
-  Svc->>Claude: prevalidateTranscriptWithClaude()<br/>[Haiku, Zod schema]
-  Claude-->>Svc: status: valid | invalid | uncertain
+  Svc->>Claude: analyzeTranscriptWithClaude()<br/>[single agent: CLAUDE_MODEL, adaptive thinking,<br/>zodOutputFormat(AnalysisSchema)]
+  Claude-->>Svc: parsed_output { inputValidation, actions, ... } + usage/cost
 
-  alt status === "invalid"
-    Svc-->>FE: HTTP 422 TRANSCRIPT_NOT_CONVERSATION
+  alt inputValidation.status === "invalid"
+    Svc-->>FE: HTTP 422 TRANSCRIPT_NOT_CONVERSATION<br/>(reason, empty analysis arrays)
   else valid or uncertain
-    Svc->>Claude: analyzeTranscriptWithClaude()<br/>[CLAUDE_MODEL, adaptive thinking,<br/>zodOutputFormat(AnalysisSchema)]
-    Claude-->>Svc: parsed_output + usage/cost
     Svc->>Val: validateAnalysisBusinessRules(transcript, analysis)
     Note over Val: Deterministic checks (no LLM):<br/>1. Exact evidence substring (hard)<br/>2. Unique IDs & relatedActionIds (hard)<br/>3. Soft-null ungrounded owner/due/priority<br/>4. Dedupe actions & remap links
     Val-->>Svc: { isValid, errors, warnings, analysis }
-    Svc-->>FE: HTTP 200 { analysis, validation, usage, cost, modelInfo }
+    Svc-->>FE: HTTP 200 { inputValidation, analysis, validation, usage, cost, modelInfo }
     FE->>User: Render Step 2 (ReviewMeetingStep)
   end
 ```

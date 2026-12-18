@@ -46,10 +46,8 @@ export {
 export { formatFileSize } from './formatFileSize';
 export { getActiveMeetingDraft } from './getActiveMeetingDraft';
 export {
-  getMeetingLevelOutcomes,
   getRelatedOutcomesForAction,
   groupOutcomesByAction,
-  isMeetingLevelOutcome,
   relatedGroupHasItems,
   resolveValidRelatedActionIds,
 } from './groupOutcomesByAction';

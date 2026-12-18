@@ -1,6 +1,6 @@
 /**
  * Haiku 5.5 vs Sonnet meeting-analyzer experiment.
- * Isolated from production defaults. Bypasses Haiku pre-validation gate.
+ * Isolated from production defaults. Calls the analysis agent directly.
  *
  * Usage:
  *   npm run evaluate:haiku-experiment -- --variant=sonnet-baseline
@@ -293,7 +293,7 @@ const buildComparisonMarkdown = (runId, reports, sdkVersion) => {
     `- **Prompt hash:** \`${promptHash}\``,
     `- **Schema hash:** \`${schemaHash}\``,
     `- **Dataset:** MAT-01 fixtures TS-01…TS-10 (\`backend/tests/fixtures/analyzer-benchmark/\`)`,
-    `- **Pre-validation:** bypassed (direct analyzer call for all variants)`,
+    `- **Input validation:** part of the analyzer call (direct analyzer call for all variants)`,
     `- **Prompt / AnalysisSchema / Business Validator:** unchanged from production`,
     "",
     "### Variants",
@@ -546,7 +546,7 @@ const buildComparisonMarkdown = (runId, reports, sdkVersion) => {
     "- Optionally score supplementary SUP-01…SUP-04 fixtures after establishing reviewed golden outputs.",
   );
   lines.push(
-    "- Consider UI display of `usageBreakdown` if Haiku is later adopted behind the existing pre-validation gate.",
+    "- Haiku is already the production analysis model; input validation is part of the same call.",
   );
   lines.push("");
 
@@ -589,7 +589,7 @@ const main = async () => {
         schemaHash,
         variants: variantIds,
         notes:
-          "Experiment only. Production CLAUDE_MODEL was not modified. Pre-validation bypassed.",
+          "Experiment only. Production CLAUDE_MODEL was not modified.",
       },
       null,
       2,

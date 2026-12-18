@@ -30,6 +30,7 @@ import {
   analyzeTranscriptText,
   type JiraConfiguration,
 } from '../../../../shared/services';
+import { WIZARD_ACTION_BAR_CLEARANCE } from '../../constants/wizardActionBar';
 import { WIZARD_STEPS } from '../../constants/transcript';
 import { createEmptyTranscript } from '../../helpers/createEmptyTranscript';
 import { createMeetingAnalysisDraft } from '../../helpers/createMeetingAnalysisDraft';
@@ -47,6 +48,7 @@ import { AnalyzeErrorAlert } from '../AnalyzeErrorAlert/AnalyzeErrorAlert';
 import { ExportResultsStep } from '../ExportResultsStep/ExportResultsStep';
 import { ReviewMeetingStep } from '../ReviewMeetingStep/ReviewMeetingStep';
 import { TranscriptStep } from '../TranscriptStep/TranscriptStep';
+import { WizardActionBar } from '../WizardActionBar/WizardActionBar';
 import { WizardStepper } from '../WizardStepper/WizardStepper';
 
 export const MeetingWizard = () => {
@@ -218,7 +220,13 @@ export const MeetingWizard = () => {
     mode === 'dark' ? 'Switch to light theme' : 'Switch to dark theme';
 
   return (
-    <Container maxWidth="md" sx={{ py: { xs: 3, sm: 5 } }}>
+    <Container
+      maxWidth="md"
+      sx={{
+        pt: { xs: 3, sm: 5 },
+        pb: WIZARD_ACTION_BAR_CLEARANCE,
+      }}
+    >
       {isSubmitting && (
         <Backdrop
           open
@@ -313,7 +321,9 @@ export const MeetingWizard = () => {
                   ? {
                       ...current,
                       actions: current.actions.map((action) =>
-                        action.id === actionId ? { ...action, dueDate } : action,
+                        action.id === actionId
+                          ? { ...action, dueDate }
+                          : action,
                       ),
                     }
                   : current,
@@ -344,36 +354,33 @@ export const MeetingWizard = () => {
 
       {/* On the last step, Back is rendered next to "Create Jira Issues" inside the step. */}
       {activeStep < WIZARD_STEPS.length - 1 && (
-        <Stack
-          direction="row"
-          spacing={2}
-          justifyContent="space-between"
-          sx={{ mt: 4 }}
-        >
-          <Button
-            variant="outlined"
-            onClick={handleBack}
-            disabled={activeStep === 0 || isSubmitting}
-          >
-            Back
-          </Button>
-          <Button
-            variant="contained"
-            onClick={() => {
-              void handleNext();
-            }}
-            disabled={
-              activeStep === 0
-                ? !canGoNextFromStep0
-                : activeStep === 1
-                  ? !canGoNextFromStep1
-                  : !canGoNext
-            }
-            loading={isSubmitting}
-          >
-            Next
-          </Button>
-        </Stack>
+        <WizardActionBar>
+          <Stack direction="row" spacing={2} justifyContent="space-between">
+            <Button
+              variant="outlined"
+              onClick={handleBack}
+              disabled={activeStep === 0 || isSubmitting}
+            >
+              Back
+            </Button>
+            <Button
+              variant="contained"
+              onClick={() => {
+                void handleNext();
+              }}
+              disabled={
+                activeStep === 0
+                  ? !canGoNextFromStep0
+                  : activeStep === 1
+                    ? !canGoNextFromStep1
+                    : !canGoNext
+              }
+              loading={isSubmitting}
+            >
+              Next
+            </Button>
+          </Stack>
+        </WizardActionBar>
       )}
 
       <Dialog

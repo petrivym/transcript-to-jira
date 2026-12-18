@@ -10,10 +10,6 @@ import {
   roundClaudeCostAmount,
   toPublicClaudeCost,
 } from '../../src/helpers/calculate-claude-cost.js';
-import {
-  combineClaudeCost,
-  combineClaudeUsage,
-} from '../../src/helpers/combine-claude-usage.js';
 import { extractClaudeUsage } from '../../src/helpers/extract-claude-usage.js';
 import { toPublicClaudeUsage } from '../../src/helpers/to-public-claude-usage.js';
 
@@ -179,46 +175,6 @@ describe('Claude cost calculation', () => {
     const cost = calculateClaudeCost(usage);
     // Billed on output_tokens only: 1000*2 + 500*10 = 7000 / 1e6
     assert.equal(cost.amount, 0.007);
-  });
-
-  it('G — Multiple models in one request use each model’s pricing', () => {
-    const haikuUsage = toPublicClaudeUsage(
-      usageFixture({
-        model: 'claude-haiku-5-5',
-        uncachedInputTokens: 5_853,
-        outputTokens: 256,
-      }),
-    );
-    const sonnetUsage = toPublicClaudeUsage(
-      usageFixture({
-        model: 'claude-sonnet-5-5',
-        uncachedInputTokens: 13_305,
-        outputTokens: 7_444,
-      }),
-    );
-    const haikuCost = calculateClaudeCost(
-      usageFixture({
-        model: 'claude-haiku-5-5',
-        uncachedInputTokens: 5_853,
-        outputTokens: 256,
-      }),
-    );
-    const sonnetCost = calculateClaudeCost(
-      usageFixture({
-        model: 'claude-sonnet-5-5',
-        uncachedInputTokens: 13_305,
-        outputTokens: 7_444,
-      }),
-    );
-
-    const combinedUsage = combineClaudeUsage(sonnetUsage, haikuUsage);
-    const combinedCost = combineClaudeCost(sonnetCost, haikuCost);
-
-    assert.equal(combinedUsage.inputTokens, 19_158);
-    assert.equal(combinedUsage.outputTokens, 7_700);
-    assert.equal(combinedUsage.model, 'claude-sonnet-5-5');
-    assert.equal(combinedCost.status, 'complete');
-    assert.equal(combinedCost.amount, 0.101763);
   });
 
   it('H — Long-context Haiku uses the higher pricing tier', () => {

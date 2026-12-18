@@ -1,16 +1,9 @@
 import { env } from '../config/env.js';
 import { ERROR_CODES, ERROR_MESSAGES } from '../constants/errors.js';
 import { AppError, createAppError } from '../errors/app-error.js';
-import {
-  buildAiUsageErrorDetails,
-  mergeAiUsageErrorDetails,
-} from '../helpers/ai-usage-error-details.js';
 import { toPublicClaudeCost } from '../helpers/calculate-claude-cost.js';
 import { buildClaudeModelInfo } from '../helpers/claude-model-info.js';
-import {
-  combineClaudeCost,
-  combineClaudeUsage,
-} from '../helpers/combine-claude-usage.js';
+import { isScenarioDocument } from '../helpers/scenario-document.js';
 import { buildJiraUserRoster } from '../prompts/meeting-analysis.prompt.js';
 import { validateAnalysisBusinessRules } from '../validators/analysis-business.validator.js';
 import { analyzeTranscriptWithClaude } from './claude-analysis.service.js';
@@ -19,10 +12,20 @@ import {
   loadJiraUsersSafely,
 } from './jira-owner-matching.service.js';
 import { normalizeTranscript } from './transcript-normalization.service.js';
-import { prevalidateTranscriptWithClaude } from './transcript-prevalidation.service.js';
+
+const EMPTY_ANALYSIS = Object.freeze({
+  actions: [],
+  decisions: [],
+  risks: [],
+  openQuestions: [],
+});
 
 /**
- * Normalize transcript, pre-validate with Haiku, analyze with configured model, validate.
+ * Normalize transcript, run the single analysis agent (input validation +
+ * extraction in one call), then validate the extracted outcomes.
+ *
+ * Deterministic input checks (empty text, file type/size, character limit,
+ * UTF-8) happen before this point and never reach the model.
  *
  * @param {{ transcript: string, source: 'text' | 'file' }} payload
  */
@@ -31,11 +34,15 @@ export const processTranscriptInput = async ({ transcript, source }) => {
   const analysisModelId = env.CLAUDE_MODEL;
   const analysisEffort = env.CLAUDE_ANALYSIS_EFFORT;
 
-  let preValidation;
+  // Jira users let the model link a named owner to a real user (looked up later).
+  // Never throws: without Jira the list is empty.
+  const jiraRoster = buildJiraUserRoster(await loadJiraUsersSafely());
+
+  let result;
   try {
-    preValidation = await prevalidateTranscriptWithClaude(
-      canonicalTranscript,
-    );
+    result = await analyzeTranscriptWithClaude(canonicalTranscript, {
+      jiraRoster,
+    });
   } catch (error) {
     if (error instanceof AppError) {
       throw createAppError(error.code, error.message, error.statusCode, {
@@ -43,89 +50,54 @@ export const processTranscriptInput = async ({ transcript, source }) => {
           ? error.details
           : {}),
         modelInfo: buildClaudeModelInfo({
-          preValidationModelId: env.CLAUDE_PREVALIDATION_MODEL,
           analysisModelId,
           analysisEffort,
-          preValidationStatus: 'failed',
-          analysisStatus: 'not_started',
+          analysisStatus: 'failed',
         }),
       });
     }
+
     throw error;
   }
 
-  const preValidationStage = {
-    usage: preValidation.usage,
-    cost: preValidation.cost,
-    status: preValidation.status,
-    reason: preValidation.reason,
-    modelId: preValidation.modelId,
-  };
+  const { inputValidation: modelInputValidation, ...modelOutput } =
+    result.analysis;
+  // A coherent structured QA document (TS-n scenarios with Transcript /
+  // Expected Output / Must Not Invent sections) is never rejected: it is
+  // always "uncertain" (not a plain conversation) and analysis continues.
+  const inputValidation = isScenarioDocument(canonicalTranscript)
+    ? {
+        status: 'uncertain',
+        reason:
+          'Structured test-scenario document: only the Transcript sections are used as evidence.',
+      }
+    : modelInputValidation;
+  const modelInfo = buildClaudeModelInfo({
+    analysisModelId: result.modelId,
+    analysisEffort: result.effort,
+    analysisStatus: 'completed',
+  });
 
-  if (preValidation.status === 'invalid') {
+  // Invalid input never produces outcomes: whatever the model returned is
+  // discarded and the request fails with the model's reason.
+  if (inputValidation.status === 'invalid') {
     throw createAppError(
       ERROR_CODES.TRANSCRIPT_NOT_CONVERSATION,
       ERROR_MESSAGES[ERROR_CODES.TRANSCRIPT_NOT_CONVERSATION],
       undefined,
       {
-        ...buildAiUsageErrorDetails({
-          preValidation: preValidationStage,
-          analysis: null,
-        }),
-        modelInfo: buildClaudeModelInfo({
-          preValidationModelId: preValidation.modelId,
-          analysisModelId,
-          analysisEffort,
-          preValidationStatus: 'completed',
-          analysisStatus: 'not_started',
-        }),
+        usage: result.usage,
+        cost: toPublicClaudeCost(result.cost),
+        inputValidation,
+        analysis: EMPTY_ANALYSIS,
+        modelInfo,
       },
     );
   }
 
-  let analysisUsage;
-  let analysisCost;
-  let analysis;
-  let analysisResultModelId;
-  let analysisResultEffort;
-  // Jira users let the model link a named owner to a real user (verified later).
-  // Never throws: without Jira the list is empty.
-  const jiraRoster = buildJiraUserRoster(await loadJiraUsersSafely());
-
-  try {
-    const result = await analyzeTranscriptWithClaude(canonicalTranscript, {
-      jiraRoster,
-    });
-    analysis = result.analysis;
-    analysisUsage = result.usage;
-    analysisCost = result.cost;
-    analysisResultModelId = result.modelId;
-    analysisResultEffort = result.effort;
-  } catch (error) {
-    if (error instanceof AppError) {
-      throw createAppError(
-        error.code,
-        error.message,
-        error.statusCode,
-        {
-          ...mergeAiUsageErrorDetails(error.details, preValidationStage),
-          modelInfo: buildClaudeModelInfo({
-            preValidationModelId: preValidation.modelId,
-            analysisModelId,
-            analysisEffort,
-            preValidationStatus: 'completed',
-            analysisStatus: 'failed',
-          }),
-        },
-      );
-    }
-
-    throw error;
-  }
-
   const validation = validateAnalysisBusinessRules(
     canonicalTranscript,
-    analysis,
+    modelOutput,
   );
 
   const analysisWithAssignees =
@@ -136,43 +108,22 @@ export const processTranscriptInput = async ({ transcript, source }) => {
         }
       : validation.analysis;
 
-  // Primary = analysis so combined usage.model stays the main analyzer ID.
-  const usage = combineClaudeUsage(analysisUsage, preValidation.usage);
-  const cost = combineClaudeCost(analysisCost, preValidation.cost);
-
   return {
     success: true,
     data: {
       transcript: canonicalTranscript,
       source,
       characterCount: canonicalTranscript.length,
+      inputValidation,
       analysis: analysisWithAssignees,
       validation: {
         isValid: validation.isValid,
         errors: validation.errors,
         warnings: validation.warnings,
       },
-      preValidation: {
-        status: preValidation.status,
-        reason: preValidation.reason,
-      },
-      usage,
-      cost,
-      usageBreakdown: {
-        preValidation: preValidation.usage,
-        analysis: analysisUsage,
-      },
-      costBreakdown: {
-        preValidation: toPublicClaudeCost(preValidation.cost),
-        analysis: toPublicClaudeCost(analysisCost),
-      },
-      modelInfo: buildClaudeModelInfo({
-        preValidationModelId: preValidation.modelId,
-        analysisModelId: analysisResultModelId,
-        analysisEffort: analysisResultEffort,
-        preValidationStatus: 'completed',
-        analysisStatus: 'completed',
-      }),
+      usage: result.usage,
+      cost: toPublicClaudeCost(result.cost),
+      modelInfo,
     },
   };
 };

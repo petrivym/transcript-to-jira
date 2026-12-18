@@ -55,7 +55,11 @@ const renderBlockNode = (node: AdfBlockNode, index: number) => {
           component="h4"
           fontWeight={700}
           color="text.secondary"
-          sx={{ textTransform: 'uppercase', letterSpacing: 0.4, pt: index > 0 ? 0.5 : 0 }}
+          sx={{
+            textTransform: 'uppercase',
+            letterSpacing: 0.4,
+            pt: index > 0 ? 0.5 : 0,
+          }}
         >
           {node.content.map((item) => item.text).join('')}
         </Typography>
@@ -66,12 +70,7 @@ const renderBlockNode = (node: AdfBlockNode, index: number) => {
 
     case 'bulletList':
       return (
-        <Stack
-          key={index}
-          component="ul"
-          spacing={0.5}
-          sx={{ m: 0, pl: 2.5 }}
-        >
+        <Stack key={index} component="ul" spacing={0.5} sx={{ m: 0, pl: 2.5 }}>
           {node.content.map((listItem, itemIndex) => (
             <Box key={itemIndex} component="li">
               <Stack spacing={0.25}>

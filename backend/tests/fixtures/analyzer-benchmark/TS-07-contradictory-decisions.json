@@ -4,16 +4,9 @@
   "source": "synthetic",
   "transcript": "John: I suggest releasing the feature on Friday.\nSarah: Friday is too risky. We should postpone it.\nMike: What about Monday?\nJohn: Monday works for me.\nSarah: Agreed. Monday it is.",
   "expected": {
-    "counts": { "actions": 0, "decisions": 1, "risks": 0, "openQuestions": 0 },
+    "counts": { "actions": 0, "decisions": 0, "risks": 0, "openQuestions": 0 },
     "actions": [],
-    "decisions": [
-      {
-        "match": {
-          "summaryIncludesAny": ["Monday"],
-          "summaryExcludesAny": ["Friday"]
-        }
-      }
-    ],
+    "decisions": [],
     "risks": [],
     "openQuestions": [],
     "mustNotInvent": ["2024-", "2025-", "09:00", "owner"],

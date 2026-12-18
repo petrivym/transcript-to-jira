@@ -1,24 +1,14 @@
 import type {
-  ClaudeCostBreakdown,
   ClaudeCostEstimate,
   ClaudeModelInfo,
-  ClaudeUsageBreakdown,
   ClaudeUsageStats,
-  TranscriptPrevalidationResult,
+  InputValidationResult,
 } from './types';
 
 export type ApiErrorAiUsage = {
   usage?: ClaudeUsageStats;
   cost?: ClaudeCostEstimate;
-  usageBreakdown?: ClaudeUsageBreakdown | {
-    preValidation: ClaudeUsageStats | null;
-    analysis: ClaudeUsageStats | null;
-  };
-  costBreakdown?: ClaudeCostBreakdown | {
-    preValidation: ClaudeCostEstimate | null;
-    analysis: ClaudeCostEstimate | null;
-  };
-  preValidation?: TranscriptPrevalidationResult;
+  inputValidation?: InputValidationResult;
   modelInfo?: ClaudeModelInfo;
 };
 
@@ -27,9 +17,7 @@ export class ApiError extends Error {
   readonly code: string;
   readonly usage?: ClaudeUsageStats;
   readonly cost?: ClaudeCostEstimate;
-  readonly usageBreakdown?: ApiErrorAiUsage['usageBreakdown'];
-  readonly costBreakdown?: ApiErrorAiUsage['costBreakdown'];
-  readonly preValidation?: TranscriptPrevalidationResult;
+  readonly inputValidation?: InputValidationResult;
   readonly modelInfo?: ClaudeModelInfo;
 
   constructor(
@@ -48,14 +36,8 @@ export class ApiError extends Error {
     if (aiUsage?.cost != null) {
       this.cost = aiUsage.cost;
     }
-    if (aiUsage?.usageBreakdown != null) {
-      this.usageBreakdown = aiUsage.usageBreakdown;
-    }
-    if (aiUsage?.costBreakdown != null) {
-      this.costBreakdown = aiUsage.costBreakdown;
-    }
-    if (aiUsage?.preValidation != null) {
-      this.preValidation = aiUsage.preValidation;
+    if (aiUsage?.inputValidation != null) {
+      this.inputValidation = aiUsage.inputValidation;
     }
     if (aiUsage?.modelInfo != null) {
       this.modelInfo = aiUsage.modelInfo;

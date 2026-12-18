@@ -55,7 +55,17 @@ export const OpenQuestionSchema = z.object({
   evidence: EvidenceSchema,
 });
 
+/**
+ * Verdict on whether the submitted text is a plausible conversation or meeting
+ * transcript. Decided by the analysis model itself (no separate agent).
+ */
+export const InputValidationSchema = z.object({
+  status: z.enum(['valid', 'invalid', 'uncertain']),
+  reason: z.string().nullable(),
+});
+
 export const AnalysisSchema = z.object({
+  inputValidation: InputValidationSchema,
   actions: z.array(ActionSchema),
   decisions: z.array(DecisionSchema),
   risks: z.array(RiskSchema),

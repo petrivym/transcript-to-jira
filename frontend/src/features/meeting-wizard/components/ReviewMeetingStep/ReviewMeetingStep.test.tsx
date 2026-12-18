@@ -160,17 +160,19 @@ describe('ReviewMeetingStep', () => {
     vi.restoreAllMocks();
   });
 
-  it('groups related outcomes under actions and keeps meeting-level outcomes separate', () => {
+  it('groups related outcomes under actions and has no Meeting-level section', () => {
     renderReview(buildDraft(), vi.fn());
 
     expect(
       screen.getByRole('navigation', { name: /review sections/i }),
     ).toBeInTheDocument();
     expect(screen.getAllByText(/Actions \(2\)/i).length).toBeGreaterThan(0);
-    expect(screen.getAllByText(/Meeting-level \(3\)/i).length).toBeGreaterThan(
-      0,
-    );
-    expect(screen.getByText(/Related Context \(4 of 4 added\)/i)).toBeInTheDocument();
+    // Unowned (candidate) work is a regular Action: no separate Follow-up section.
+    expect(screen.queryByText(/Follow-up/i)).not.toBeInTheDocument();
+    expect(document.getElementById('review-section-follow-ups')).toBeNull();
+    expect(
+      screen.getByText(/Related Context \(4 of 4 added\)/i),
+    ).toBeInTheDocument();
 
     const actionsSection = document.getElementById('review-section-actions');
     expect(actionsSection).not.toBeNull();
@@ -185,29 +187,25 @@ describe('ReviewMeetingStep', () => {
       ),
     ).toHaveLength(2);
 
-    const meetingSection = document.getElementById(
-      'review-section-meeting-level',
-    );
-    expect(meetingSection).not.toBeNull();
+    // The Task / Bug badge replaced the Committed / Needs owner status badges.
     expect(
-      within(meetingSection as HTMLElement).getByDisplayValue(
-        'Keep Friday standup',
+      within(actionsSection as HTMLElement).getAllByLabelText(
+        /Issue type: Task/i,
       ),
-    ).toBeInTheDocument();
+    ).toHaveLength(2);
+    expect(screen.queryByText('Committed')).not.toBeInTheDocument();
+    expect(screen.queryByText('Needs owner')).not.toBeInTheDocument();
+
+    expect(document.getElementById('review-section-meeting-level')).toBeNull();
+    expect(screen.queryByText(/Meeting-level/i)).not.toBeInTheDocument();
     expect(
-      within(meetingSection as HTMLElement).getByDisplayValue(
-        'Orphan decision',
-      ),
-    ).toBeInTheDocument();
+      screen.queryByDisplayValue('Orphan decision'),
+    ).not.toBeInTheDocument();
     expect(
-      within(meetingSection as HTMLElement).getByDisplayValue(
-        'Should we notify customers?',
-      ),
-    ).toBeInTheDocument();
+      screen.queryByDisplayValue('Keep Friday standup'),
+    ).not.toBeInTheDocument();
     expect(
-      within(meetingSection as HTMLElement).queryByDisplayValue(
-        'Keep lastReadAt',
-      ),
+      screen.queryByDisplayValue('Should we notify customers?'),
     ).not.toBeInTheDocument();
   }, 20_000);
 
@@ -225,114 +223,15 @@ describe('ReviewMeetingStep', () => {
     expect(screen.getByText(/description is required/i)).toBeInTheDocument();
   });
 
-  it('resolves candidate action warnings and clears missing information', async () => {
-    const user = userEvent.setup();
-    let draft = buildDraft();
-    const onChange = vi.fn((next: MeetingAnalysisDraft) => {
-      draft = next;
-      rerender(
-        <ReviewMeetingStep
-          draft={draft}
-          validation={{ isValid: true, errors: [], warnings: [] }}
-          usage={usage}
-          cost={cost}
-          onChange={onChange}
-        />,
-      );
-    });
+  it('shows no Missing warnings or resolve controls on Action cards', () => {
+    renderReview(buildDraft(), vi.fn());
 
-    const { rerender } = renderReview(draft, onChange);
-
-    expect(screen.getByText(/Needs owner/i)).toBeInTheDocument();
-    expect(screen.getByText(/Missing: owner/i)).toBeInTheDocument();
-
-    await user.click(
-      screen.getByRole('button', {
-        name: /resolve warnings for action needs owner action/i,
-      }),
-    );
-
-    expect(draft.actions.find((item) => item.id === 'action-2')).toMatchObject({
-      status: 'confirmed',
-      missingInformation: [],
-    });
-    expect(screen.queryByText(/Missing: owner/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Missing:/i)).not.toBeInTheDocument();
     expect(
-      screen.queryByRole('button', {
-        name: /resolve warnings for action needs owner action/i,
-      }),
+      screen.queryByRole('button', { name: /resolve warnings/i }),
     ).not.toBeInTheDocument();
-    expect(screen.getAllByText(/Committed/i).length).toBeGreaterThan(0);
-  }, 20_000);
-
-  it('links meeting-level decisions and open questions into an action Related Context', async () => {
-    const user = userEvent.setup();
-    let draft = buildDraft();
-    const onChange = vi.fn((next: MeetingAnalysisDraft) => {
-      draft = next;
-      rerender(
-        <ReviewMeetingStep
-          draft={draft}
-          validation={{ isValid: true, errors: [], warnings: [] }}
-          usage={usage}
-          cost={cost}
-          onChange={onChange}
-        />,
-      );
-    });
-
-    const { rerender } = renderReview(draft, onChange);
-
-    const meetingSection = document.getElementById(
-      'review-section-meeting-level',
-    ) as HTMLElement;
-
-    await user.click(
-      within(meetingSection).getByLabelText(
-        /link decision keep friday standup to action/i,
-      ),
-    );
-    await user.click(
-      await screen.findByRole('option', { name: /investigate retries/i }),
-    );
-
-    expect(
-      draft.decisions.find((item) => item.id === 'decision-meeting')
-        ?.relatedActionIds,
-    ).toEqual(['action-1']);
-    expect(
-      within(meetingSection).queryByDisplayValue('Keep Friday standup'),
-    ).not.toBeInTheDocument();
-
-    const actionsSection = document.getElementById(
-      'review-section-actions',
-    ) as HTMLElement;
-    expect(
-      within(actionsSection).getByDisplayValue('Keep Friday standup'),
-    ).toBeInTheDocument();
-
-    await user.click(
-      within(meetingSection).getByLabelText(
-        /link open question should we notify customers\? to action/i,
-      ),
-    );
-    await user.click(
-      await screen.findByRole('option', { name: /needs owner action/i }),
-    );
-
-    expect(
-      draft.openQuestions.find((item) => item.id === 'question-meeting'),
-    ).toMatchObject({
-      relatedActionIds: ['action-2'],
-      relatedActionSummary: 'Needs owner action',
-    });
-    expect(
-      within(meetingSection).queryByDisplayValue('Should we notify customers?'),
-    ).not.toBeInTheDocument();
-    expect(
-      within(actionsSection).getByDisplayValue('Should we notify customers?'),
-    ).toBeInTheDocument();
-  }, 20_000);
+    expect(screen.queryByText('Needs owner')).not.toBeInTheDocument();
+  });
 
   it('edits a shared outcome once and removes it from one action only', async () => {
     const user = userEvent.setup();
@@ -442,7 +341,9 @@ describe('ReviewMeetingStep', () => {
     expect(
       draft.actions.find((item) => item.id === 'action-1')?.reviewStatus,
     ).toBe('active');
-    expect(screen.getByText(/Related Context \(4 of 4 added\)/i)).toBeInTheDocument();
+    expect(
+      screen.getByText(/Related Context \(4 of 4 added\)/i),
+    ).toBeInTheDocument();
     expect(
       within(actionsSection).getByDisplayValue('Investigate retries'),
     ).not.toBeDisabled();
@@ -472,17 +373,20 @@ describe('ReviewMeetingStep', () => {
     const actionsSection = document.getElementById(
       'review-section-actions',
     ) as HTMLElement;
-    // One card per Action: bulleted Description and Evidence lists.
+    // One card per Action: an editable Description list and read-only Evidence.
     expect(
       within(actionsSection).getByDisplayValue(
         '• Retries stop after three attempts',
       ),
     ).toBeInTheDocument();
     expect(
-      within(actionsSection).getByDisplayValue(
+      within(actionsSection).getByText('Retries stop after three attempts.'),
+    ).toBeInTheDocument();
+    expect(
+      within(actionsSection).queryByDisplayValue(
         '• Retries stop after three attempts.',
       ),
-    ).toBeInTheDocument();
+    ).not.toBeInTheDocument();
     expect(
       within(actionsSection).getByText('Acceptance Criteria'),
     ).toBeInTheDocument();
@@ -555,7 +459,7 @@ describe('ReviewMeetingStep', () => {
 
     const { rerender } = renderReview(draft, onChange);
 
-    expect(screen.getByText('Committed')).toBeInTheDocument();
+    expect(screen.queryByText('Committed')).not.toBeInTheDocument();
     // Relative wording cannot become a date, so the picker shows it as a hint.
     expect(screen.getByText(/Transcript said "Thursday"/i)).toBeInTheDocument();
 
@@ -613,12 +517,8 @@ describe('ReviewMeetingStep', () => {
     expect(
       screen.getByDisplayValue('Investigate retries edited'),
     ).toBeDisabled();
-    // Detached from its only action, the decision becomes meeting-level.
-    expect(
-      within(
-        document.getElementById('review-section-meeting-level') as HTMLElement,
-      ).getByDisplayValue('Keep lastReadAt edited'),
-    ).toBeInTheDocument();
+    // Detached outcomes are not moved to a separate meeting-level section.
+    expect(document.getElementById('review-section-meeting-level')).toBeNull();
 
     await user.click(
       screen.getByRole('button', {

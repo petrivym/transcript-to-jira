@@ -151,16 +151,41 @@ describe('validateAnalysisBusinessRules', () => {
   });
 
   describe('relationship fields', () => {
-    it('keeps empty relatedActionIds as meeting-level', () => {
+    it('drops outcomes with empty relatedActionIds: meeting-level outcomes are not supported', () => {
       const result = validateAnalysisBusinessRules(transcript, {
         actions: [baseAction()],
         decisions: [baseDecision({ relatedActionIds: [] })],
-        risks: [],
-        openQuestions: [],
+        risks: [baseRisk({ relatedActionIds: [] })],
+        openQuestions: [baseQuestion({ relatedActionIds: [] })],
       });
 
       assert.equal(result.isValid, true);
-      assert.deepEqual(result.analysis.decisions[0].relatedActionIds, []);
+      assert.deepEqual(result.analysis.decisions, []);
+      assert.deepEqual(result.analysis.risks, []);
+      assert.deepEqual(result.analysis.openQuestions, []);
+      assert.equal(
+        result.warnings.filter((message) =>
+          message.includes(`[${ANALYSIS_VALIDATION_CODES.UNLINKED_OUTCOME_DROPPED}]`),
+        ).length,
+        3,
+      );
+    });
+
+    it('keeps outcomes linked to an Action', () => {
+      const result = validateAnalysisBusinessRules(transcript, {
+        actions: [baseAction()],
+        decisions: [baseDecision({ relatedActionIds: ['action-1'] })],
+        risks: [baseRisk({ relatedActionIds: ['action-1'] })],
+        openQuestions: [baseQuestion({ relatedActionIds: ['action-1'] })],
+      });
+
+      assert.equal(result.isValid, true);
+      assert.equal(result.analysis.decisions.length, 1);
+      assert.equal(result.analysis.risks.length, 1);
+      assert.equal(result.analysis.openQuestions.length, 1);
+      assert.ok(
+        !hasCode(result.warnings, ANALYSIS_VALIDATION_CODES.UNLINKED_OUTCOME_DROPPED),
+      );
     });
 
     it('preserves nested acceptanceCriteria on actions', () => {
@@ -352,7 +377,14 @@ describe('validateAnalysisBusinessRules', () => {
           ANALYSIS_VALIDATION_CODES.UNKNOWN_RELATED_ACTION_ID,
         ),
       );
-      assert.deepEqual(result.analysis.risks[0].relatedActionIds, []);
+      // The unknown reference leaves the Risk without any Action: it is dropped.
+      assert.deepEqual(result.analysis.risks, []);
+      assert.ok(
+        hasCode(
+          result.warnings,
+          ANALYSIS_VALIDATION_CODES.UNLINKED_OUTCOME_DROPPED,
+        ),
+      );
     });
   });
 
@@ -418,7 +450,7 @@ describe('validateAnalysisBusinessRules', () => {
   });
 
   describe('evidence-rejected Actions', () => {
-    it('drops rejected Action refs with RELATIONSHIP_DROPPED_EVIDENCE and keeps the Risk', () => {
+    it('drops rejected Action refs with RELATIONSHIP_DROPPED_EVIDENCE and then the now-unlinked Risk', () => {
       const fixture = loadFixture('evidence-rejected-action.json');
       const result = validateAnalysisBusinessRules(
         fixture.transcript,
@@ -435,8 +467,13 @@ describe('validateAnalysisBusinessRules', () => {
           ANALYSIS_VALIDATION_CODES.RELATIONSHIP_DROPPED_EVIDENCE,
         ),
       );
-      assert.equal(result.analysis.risks.length, 1);
-      assert.deepEqual(result.analysis.risks[0].relatedActionIds, []);
+      assert.deepEqual(result.analysis.risks, []);
+      assert.ok(
+        hasCode(
+          result.warnings,
+          ANALYSIS_VALIDATION_CODES.UNLINKED_OUTCOME_DROPPED,
+        ),
+      );
     });
   });
 
@@ -495,7 +532,13 @@ describe('validateAnalysisBusinessRules', () => {
           ANALYSIS_VALIDATION_CODES.RELATIONSHIP_DROPPED_UNAVAILABLE,
         ),
       );
-      assert.deepEqual(result.analysis.risks[0].relatedActionIds, []);
+      assert.deepEqual(result.analysis.risks, []);
+      assert.ok(
+        hasCode(
+          result.warnings,
+          ANALYSIS_VALIDATION_CODES.UNLINKED_OUTCOME_DROPPED,
+        ),
+      );
     });
   });
 
@@ -732,6 +775,359 @@ describe('validateAnalysisBusinessRules', () => {
       assert.deepEqual(result.analysis.actions[0].missingInformation, [
         'Exact channel name',
       ]);
+    });
+  });
+});
+
+describe('owner grounding on the Ten Test Scenarios transcripts', () => {
+  const TS02 = [
+    'John: "I\'ll fix the authentication bug by Thursday."',
+    'Sarah: "I\'ll prepare the test cases before Friday."',
+    'Mike: "I\'ll update the API documentation next Monday."',
+  ].join('\n');
+  const TS05 =
+    "Sarah: We need to update the API documentation before the release.\nJohn: Yes, that's important.";
+  const TS09 = [
+    'Sarah: Someone needs to review the deployment configuration.',
+    'John: I can help.',
+    "Mike: Let's discuss who takes that after the meeting.",
+  ].join('\n');
+  const TS10 = [
+    "Sarah: Let's review the release readiness. The authentication bug is still open.",
+    "John: I'll fix it by Thursday.",
+    "Mike: Testing is blocked because we don't have access to the staging environment.",
+    'Sarah: Mike, please contact infrastructure today.',
+    "Mike: Okay, I'll do that.",
+    'Mike: What about the API documentation?',
+    "Sarah: We haven't assigned anyone yet. Let's clarify that tomorrow.",
+  ].join('\n');
+
+  const ownerAfterValidation = (text, ownerName, evidenceQuote) => {
+    const result = validateAnalysisBusinessRules(text, {
+      actions: [
+        baseAction({
+          ownerName,
+          dueDateText: null,
+          status: 'candidate',
+          evidence: { quote: evidenceQuote },
+        }),
+      ],
+      decisions: [],
+      risks: [],
+      openQuestions: [],
+    });
+    return {
+      ownerName: result.analysis.actions[0].ownerName,
+      warnings: result.warnings,
+    };
+  };
+
+  describe('keeps owners that the evidence itself supports', () => {
+    const supported = [
+      ['TS-02 John, self-commitment', TS02, 'John', 'John: "I\'ll fix the authentication bug by Thursday."'],
+      ['TS-02 Mike, self-commitment', TS02, 'Mike', 'Mike: "I\'ll update the API documentation next Monday."'],
+      ['TS-10 Mike, "Okay, I\'ll do that."', TS10, 'Mike', "Mike: Okay, I'll do that."],
+      ['TS-10 Mike, assigned by Sarah', TS10, 'Mike', 'Sarah: Mike, please contact infrastructure today.'],
+      ['TS-10 Mike, quote without speaker label', TS10, 'Mike', 'please contact infrastructure today'],
+      ['TS-10 John, quote without speaker label', TS10, 'John', "I'll fix it by Thursday."],
+    ];
+    for (const [label, text, owner, evidenceQuote] of supported) {
+      it(label, () => {
+        assert.equal(ownerAfterValidation(text, owner, evidenceQuote).ownerName, owner);
+      });
+    }
+  });
+
+  describe('clears owners that only appear in the transcript elsewhere', () => {
+    const unsupported = [
+      ['TS-09 "I can help" is willingness, not ownership', TS09, 'John', 'John: I can help.'],
+      ['TS-09 John did not accept the review (need-statement quote)', TS09, 'John', 'Sarah: Someone needs to review the deployment configuration.'],
+      ['TS-09 Mike only proposed discussing who takes it', TS09, 'Mike', "Mike: Let's discuss who takes that after the meeting."],
+      ['TS-10 Mike only asked about the API documentation', TS10, 'Mike', 'Mike: What about the API documentation?'],
+      ['TS-10 nobody was assigned the API documentation', TS10, 'Sarah', "Sarah: We haven't assigned anyone yet. Let's clarify that tomorrow."],
+      ['TS-05 John only agreed it is important', TS05, 'John', 'Sarah: We need to update the API documentation before the release.'],
+      ["TS-02 Sarah does not inherit John's task", TS02, 'Sarah', 'John: "I\'ll fix the authentication bug by Thursday."'],
+    ];
+    for (const [label, text, owner, evidenceQuote] of unsupported) {
+      it(label, () => {
+        const result = ownerAfterValidation(text, owner, evidenceQuote);
+        assert.equal(result.ownerName, null);
+        assert.ok(
+          result.warnings.some((warning) => /ownership is not supported/.test(warning)),
+        );
+      });
+    }
+  });
+
+  describe('"I can" commitments', () => {
+    it('counts "I can do that by Friday" as a commitment', () => {
+      const text = 'John: I can do that by Friday.';
+      assert.equal(ownerAfterValidation(text, 'John', text).ownerName, 'John');
+    });
+
+    it('does not count "I can\'t" as a commitment', () => {
+      const text = "John: I can't do that by Friday.";
+      assert.equal(ownerAfterValidation(text, 'John', text).ownerName, null);
+    });
+
+    it('does not count "I can help with that" as a commitment', () => {
+      const text = 'John: I can help with that.';
+      assert.equal(ownerAfterValidation(text, 'John', text).ownerName, null);
+    });
+  });
+});
+
+describe('Follow-up tickets (candidate Actions): TS-04, TS-05, TS-09', () => {
+  const TS04 = [
+    'John: "Maybe we should improve the logging."',
+    'Sarah: "That\'s worth considering."',
+    'Mike: "We could discuss it during the next planning session."',
+  ].join('\n');
+  const TS05 =
+    "Sarah: We need to update the API documentation before the release.\nJohn: Yes, that's important.";
+  const TS09 = [
+    'Sarah: Someone needs to review the deployment configuration.',
+    'John: I can help.',
+    "Mike: Let's discuss who takes that after the meeting.",
+  ].join('\n');
+
+  const followUp = (overrides = {}) =>
+    baseAction({
+      ownerName: null,
+      dueDateText: null,
+      status: 'candidate',
+      jiraIssueType: 'Task',
+      ...overrides,
+    });
+
+  const validate = (text, actions, extra = {}) =>
+    validateAnalysisBusinessRules(text, {
+      actions,
+      decisions: [],
+      risks: [],
+      openQuestions: [],
+      ...extra,
+    });
+
+  describe('TS-04: suggestions and discussion topics are not Follow-ups', () => {
+    for (const quoteText of [
+      'John: "Maybe we should improve the logging."',
+      'Mike: "We could discuss it during the next planning session."',
+      'Sarah: "That\'s worth considering."',
+    ]) {
+      it(`drops a candidate grounded only in: ${quoteText}`, () => {
+        const result = validate(TS04, [
+          followUp({
+            summary: 'Improve the logging',
+            evidence: { quote: quoteText },
+          }),
+        ]);
+
+        assert.deepEqual(result.analysis.actions, []);
+        assert.ok(
+          hasCode(
+            result.warnings,
+            ANALYSIS_VALIDATION_CODES.SUGGESTION_NOT_FOLLOW_UP,
+          ),
+        );
+        assert.equal(result.isValid, true);
+      });
+    }
+
+    it('keeps a candidate whose evidence states the work is needed even if it also hedges', () => {
+      const text = 'Sarah: Maybe later, but we need to improve the logging.';
+      const result = validate(text, [
+        followUp({
+          summary: 'Improve the logging',
+          evidence: { quote: text },
+        }),
+      ]);
+      assert.equal(result.analysis.actions.length, 1);
+    });
+  });
+
+  describe('TS-05: concrete unowned work becomes a Follow-up', () => {
+    const quoteText =
+      'Sarah: We need to update the API documentation before the release.';
+
+    it('keeps it with no owner, the relative deadline text and its evidence', () => {
+      const result = validate(TS05, [
+        followUp({
+          summary: 'Update the API documentation',
+          dueDateText: 'before the release',
+          missingInformation: ['Responsible person'],
+          evidence: { quote: quoteText },
+        }),
+      ]);
+
+      const [kept] = result.analysis.actions;
+      assert.equal(result.analysis.actions.length, 1);
+      assert.equal(kept.status, 'candidate');
+      assert.equal(kept.ownerName, null);
+      assert.equal(kept.dueDateText, 'before the release');
+      assert.deepEqual(kept.missingInformation, ['Responsible person']);
+      assert.equal(kept.evidence.quote, quoteText);
+    });
+
+    it('does not assign John, who only agreed it is important', () => {
+      const result = validate(TS05, [
+        followUp({
+          summary: 'Update the API documentation',
+          ownerName: 'John',
+          evidence: { quote: quoteText },
+        }),
+      ]);
+      assert.equal(result.analysis.actions[0].ownerName, null);
+    });
+
+    it('exports every Follow-up as a Task, even when the model says Bug', () => {
+      const result = validate(TS05, [
+        followUp({
+          summary: 'Update the API documentation',
+          jiraIssueType: 'Bug',
+          evidence: { quote: quoteText },
+        }),
+      ]);
+      assert.equal(result.analysis.actions[0].jiraIssueType, 'Task');
+    });
+
+    it('does not force Task on confirmed Actions', () => {
+      const text = 'John: I will fix the login bug by Friday.';
+      const result = validate(text, [
+        baseAction({
+          status: 'confirmed',
+          jiraIssueType: 'Bug',
+          evidence: { quote: text },
+          dueDateText: 'Friday',
+        }),
+      ]);
+      assert.equal(result.analysis.actions[0].jiraIssueType, 'Bug');
+    });
+  });
+
+  describe('TS-09: ownership left open still yields a Follow-up', () => {
+    const quoteText =
+      'Sarah: Someone needs to review the deployment configuration.';
+
+    it('keeps one unowned Follow-up and does not assign John or Mike', () => {
+      for (const wrongOwner of ['John', 'Mike']) {
+        const result = validate(TS09, [
+          followUp({
+            summary: 'Review the deployment configuration',
+            ownerName: wrongOwner,
+            missingInformation: ['Responsible person'],
+            evidence: { quote: quoteText },
+          }),
+        ]);
+
+        assert.equal(result.analysis.actions.length, 1);
+        assert.equal(result.analysis.actions[0].ownerName, null);
+        assert.equal(result.analysis.actions[0].status, 'candidate');
+      }
+    });
+
+    it('keeps the ownership question only when it is linked to the Follow-up', () => {
+      const question = (id, relatedActionIds) =>
+        baseQuestion({
+          id,
+          question: 'Who takes the deployment configuration review?',
+          relatedActionIds,
+          evidence: { quote: "Mike: Let's discuss who takes that after the meeting." },
+        });
+      const result = validate(
+        TS09,
+        [
+          followUp({
+            summary: 'Review the deployment configuration',
+            evidence: { quote: quoteText },
+          }),
+        ],
+        { openQuestions: [question('question-1', ['action-1']), question('question-2', [])] },
+      );
+
+      assert.deepEqual(
+        result.analysis.openQuestions.map((item) => item.id),
+        ['question-1'],
+      );
+    });
+  });
+
+  describe('duplicate Follow-ups', () => {
+    it('folds two Follow-ups for the same work into one', () => {
+      const result = validate(TS05, [
+        followUp({
+          id: 'action-1',
+          summary: 'Update the API documentation',
+          evidence: { quote: 'Sarah: We need to update the API documentation before the release.' },
+        }),
+        followUp({
+          id: 'action-2',
+          summary: 'update API documentation.',
+          evidence: { quote: 'Sarah: We need to update the API documentation before the release.' },
+        }),
+      ]);
+      assert.deepEqual(
+        result.analysis.actions.map((action) => action.id),
+        ['action-1'],
+      );
+    });
+
+    it('drops a Follow-up that repeats a confirmed Action and remaps its links', () => {
+      const text =
+        "Mike: I'll update the API documentation next Monday. Sarah: We need to update the API documentation. Mike: Blocked without access.";
+      const result = validate(
+        text,
+        [
+          baseAction({
+            id: 'action-1',
+            summary: 'Update the API documentation',
+            ownerName: 'Mike',
+            dueDateText: 'next Monday',
+            status: 'confirmed',
+            evidence: { quote: "Mike: I'll update the API documentation next Monday." },
+          }),
+          followUp({
+            id: 'action-2',
+            summary: 'Update API documentation',
+            evidence: { quote: 'Sarah: We need to update the API documentation.' },
+          }),
+        ],
+        {
+          risks: [
+            baseRisk({
+              relatedActionIds: ['action-2'],
+              description: 'Blocked without access.',
+              evidence: { quote: 'Mike: Blocked without access.' },
+            }),
+          ],
+        },
+      );
+
+      assert.deepEqual(
+        result.analysis.actions.map((action) => action.id),
+        ['action-1'],
+      );
+      assert.deepEqual(result.analysis.risks[0].relatedActionIds, ['action-1']);
+    });
+
+    it('keeps a Follow-up for different work', () => {
+      const text =
+        "Mike: I'll update the API documentation next Monday. Sarah: We also need to review the deployment configuration.";
+      const result = validate(text, [
+        baseAction({
+          id: 'action-1',
+          summary: 'Update the API documentation',
+          ownerName: 'Mike',
+          dueDateText: 'next Monday',
+          evidence: { quote: "Mike: I'll update the API documentation next Monday." },
+        }),
+        followUp({
+          id: 'action-2',
+          summary: 'Review the deployment configuration',
+          evidence: { quote: 'Sarah: We also need to review the deployment configuration.' },
+        }),
+      ]);
+      assert.equal(result.analysis.actions.length, 2);
     });
   });
 });

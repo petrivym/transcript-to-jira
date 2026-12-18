@@ -7,35 +7,24 @@
  *   status: ClaudeStageStatus,
  * }} ClaudeStageModelInfo
  *
- * @typedef {{
- *   preValidation: ClaudeStageModelInfo,
- *   analysis: ClaudeStageModelInfo,
- * }} ClaudeModelInfo
+ * @typedef {{ analysis: ClaudeStageModelInfo }} ClaudeModelInfo
  */
 
 /**
- * Build API modelInfo from pipeline stage outcomes.
+ * Build API modelInfo for the single analysis agent.
  *
  * @param {{
- *   preValidationModelId: string,
  *   analysisModelId: string,
  *   analysisEffort: string | null,
- *   preValidationStatus: ClaudeStageStatus,
  *   analysisStatus: ClaudeStageStatus,
  * }} options
  * @returns {ClaudeModelInfo}
  */
 export const buildClaudeModelInfo = ({
-  preValidationModelId,
   analysisModelId,
   analysisEffort,
-  preValidationStatus,
   analysisStatus,
 }) => ({
-  preValidation: {
-    modelId: preValidationModelId,
-    status: preValidationStatus,
-  },
   analysis: {
     modelId: analysisModelId,
     effort: analysisEffort,

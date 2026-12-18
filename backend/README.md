@@ -28,8 +28,6 @@ Copy `.env.example` to `.env` and adjust as needed:
 | `CLAUDE_MODEL`                    | Main analysis model ID                                                             | `claude-haiku-5-5`                  |
 | `CLAUDE_MAX_TOKENS`               | Max output tokens for main analysis (room for adaptive thinking + structured JSON) | `32768`                             |
 | `CLAUDE_ANALYSIS_EFFORT`          | Adaptive thinking effort for main analysis                                         | `medium`                            |
-| `CLAUDE_PREVALIDATION_MODEL`      | Pre-validation model ID                                                            | `claude-haiku-5-5`                  |
-| `CLAUDE_PREVALIDATION_MAX_TOKENS` | Max tokens for pre-validation                                                      | `256`                               |
 | `TRANSCRIPT_MAX_CHARACTERS`       | Max transcript length                                                              | `100000`                            |
 | `TRANSCRIPT_MAX_FILE_SIZE_MB`     | Max upload / JSON body budget                                                      | `1`                                 |
 | `JIRA_BASE_URL`                   | Jira Cloud site URL (optional until connection test)                               | `https://your-domain.atlassian.net` |
@@ -59,7 +57,7 @@ npm start
 | Method | Path                                     | Description                                                                                                     |
 | ------ | ---------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
 | `GET`  | `/api/health`                            | Liveness check → `{ "status": "ok" }`                                                                           |
-| `POST` | `/api/meetings/analyze`                  | Normalize transcript, Haiku pre-validation, Haiku High analysis, business validation, usage/cost/model metadata |
+| `POST` | `/api/meetings/analyze`                  | Normalize transcript, single-agent analysis (input validation + extraction), business validation, usage/cost/model metadata |
 | `GET`  | `/api/integrations/jira/test-connection` | Verify Jira Cloud Basic Auth via `/rest/api/3/myself`                                                           |
 
 See [docs/api-contract.md](../docs/api-contract.md) for the full request/response contract.
@@ -90,7 +88,6 @@ curl -X POST http://localhost:3000/api/meetings/analyze \
 | `npm run test:unit:validator`            | Business validator unit tests                 |
 | `npm run test:integration:mat01`         | MAT-01 mocked integration                     |
 | `npm run test:integration:regression`    | RR-01 regression                              |
-| `npm run test:integration:prevalidation` | Pre-validation pipeline                       |
 | `npm run evaluate:analyzer`              | Real Claude analyzer benchmark (billable)     |
 | `npm run evaluate:haiku-experiment`      | Historical Haiku experiment runner (billable) |
 

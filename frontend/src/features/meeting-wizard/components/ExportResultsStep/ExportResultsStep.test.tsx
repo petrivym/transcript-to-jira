@@ -1,4 +1,4 @@
-import { screen, waitFor } from '@testing-library/react';
+import { fireEvent, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
@@ -214,6 +214,84 @@ describe('ExportResultsStep', () => {
         },
       ],
     });
+  });
+
+  it('exports each accepted Follow-up as one unassigned Task with its evidence and never creates it twice', async () => {
+    const user = userEvent.setup();
+    mockedCreateJiraIssues.mockResolvedValue({
+      summary: { total: 1, created: 1, failed: 0 },
+      results: [
+        {
+          index: 0,
+          clientId: 'followup-1',
+          summary: '[AI-generated] Update the API documentation',
+          status: 'created',
+          id: '10200',
+          key: 'TJT-20',
+          url: 'https://example.atlassian.net/browse/TJT-20',
+        },
+      ],
+    });
+
+    const followUp = createAction('followup-1', {
+      summary: 'Update the API documentation',
+      description: 'Update the API documentation before the release.',
+      status: 'candidate',
+      ownerName: null,
+      dueDateText: 'before the release',
+      missingInformation: ['Responsible person'],
+      evidenceQuote:
+        'Sarah: We need to update the API documentation before the release.',
+    });
+    const draft = createDraft([followUp]);
+
+    renderWithProviders(<ExportResultsStep draft={draft} />);
+
+    await user.click(
+      await screen.findByRole('combobox', { name: /jira board/i }),
+    );
+    await user.click(await screen.findByRole('option', { name: 'TJT board' }));
+    await screen.findByText('TJT — Transcript to Jira Test');
+
+    // The Follow-up defaults to a Task, Unassigned, with no picked due date.
+    await waitFor(() => {
+      expect(
+        screen.getByRole('combobox', {
+          name: /issue type for update the api documentation/i,
+        }),
+      ).toHaveTextContent('Task');
+    });
+
+    const createButton = screen.getByRole('button', {
+      name: 'Create Jira Issues',
+    });
+    await waitFor(() => expect(createButton).toBeEnabled());
+    await user.click(createButton);
+
+    expect(mockedCreateJiraIssues).toHaveBeenCalledTimes(1);
+    const payload = mockedCreateJiraIssues.mock.calls[0]![0];
+    expect(payload.issues).toHaveLength(1);
+    expect(payload.issues[0]).toEqual({
+      clientId: 'followup-1',
+      issueTypeId: '10043',
+      summary: '[AI-generated] Update the API documentation',
+      description: buildJiraIssueDescription(followUp, draft),
+    });
+    expect(payload.issues[0]).not.toHaveProperty('assigneeAccountId');
+    expect(payload.issues[0]).not.toHaveProperty('dueDate');
+    const descriptionText = JSON.stringify(payload.issues[0]!.description);
+    expect(descriptionText).toContain('Evidence');
+    expect(descriptionText).toContain(
+      'Sarah: We need to update the API documentation before the release.',
+    );
+    // An unassigned ticket says nothing about a missing owner.
+    expect(descriptionText).not.toContain('Responsible person');
+
+    // Once created, clicking again must not create a duplicate ticket.
+    await screen.findByText('TJT-20');
+    await waitFor(() => expect(createButton).toBeDisabled());
+    fireEvent.click(createButton);
+    expect(mockedCreateJiraIssues).toHaveBeenCalledTimes(1);
   });
 
   it('lets the user pick a destination project for a multi-project board and refreshes Issue Types when project changes', async () => {

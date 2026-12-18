@@ -1,14 +1,13 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
-import { env } from '../../src/config/env.js';
 import { AnalysisSchema } from '../../src/schemas/analysis.schema.js';
 import { request } from '../helpers.js';
 import {
   createEmptyAnalysis,
   createParseResponse,
   createRichAnalysis,
-  withAnalyzePipelineMocks,
+  withAnalyzeMocks,
   withMockedClaudeParse,
 } from '../helpers/mock-anthropic.js';
 
@@ -18,22 +17,8 @@ const DISTINCTIVE_TRANSCRIPT =
 describe('MAT-01 Phase 1 — mocked Claude /analyze integration', () => {
   it('accepts a valid transcript and forwards the exact text to Claude', async () => {
     let analysisContent = null;
-    let preValidationContent = null;
-
-    const calls = await withAnalyzePipelineMocks(
+    const calls = await withAnalyzeMocks(
       {
-        preValidation: (params) => {
-          preValidationContent = params.messages?.[0]?.content;
-          return {
-            id: 'msg_prevalidation_mock',
-            type: 'message',
-            role: 'assistant',
-            model: env.CLAUDE_PREVALIDATION_MODEL,
-            stop_reason: 'end_turn',
-            parsed_output: { status: 'valid', reason: null },
-            usage: { input_tokens: 5, output_tokens: 2 },
-          };
-        },
         analysis: (params) => {
           analysisContent = params.messages?.[0]?.content;
           return createParseResponse(createEmptyAnalysis(), {
@@ -59,8 +44,7 @@ describe('MAT-01 Phase 1 — mocked Claude /analyze integration', () => {
       },
     );
 
-    assert.equal(calls.length, 2);
-    assert.equal(preValidationContent, DISTINCTIVE_TRANSCRIPT);
+    assert.equal(calls.length, 1);
     assert.equal(analysisContent, DISTINCTIVE_TRANSCRIPT);
   });
 
@@ -99,7 +83,7 @@ describe('MAT-01 Phase 1 — mocked Claude /analyze integration', () => {
   });
 
   it('uses messages.parse with zodOutputFormat(AnalysisSchema) including new fields', async () => {
-    const calls = await withAnalyzePipelineMocks(
+    const calls = await withAnalyzeMocks(
       {
         analysis: createRichAnalysis(),
       },
@@ -114,7 +98,7 @@ describe('MAT-01 Phase 1 — mocked Claude /analyze integration', () => {
       },
     );
 
-    assert.equal(calls.length, 2);
+    assert.equal(calls.length, 1);
     const analysisCall = calls.find(
       (call) =>
         call.thinking?.type === 'adaptive' ||
@@ -142,7 +126,7 @@ describe('MAT-01 Phase 1 — mocked Claude /analyze integration', () => {
   it('returns all four collections with new Risk/OpenQuestion fields preserved', async () => {
     const rich = createRichAnalysis();
 
-    await withAnalyzePipelineMocks(
+    await withAnalyzeMocks(
       { analysis: rich },
       async () => {
         const response = await request({
@@ -172,7 +156,7 @@ describe('MAT-01 Phase 1 — mocked Claude /analyze integration', () => {
         assert.equal(analysis.risks[0].ownerName, 'Sarah');
         assert.equal(analysis.openQuestions[0].ownerName, 'Mike');
         assert.deepEqual(analysis.risks[0].relatedActionIds, ['action-1']);
-        assert.deepEqual(analysis.decisions[0].relatedActionIds, []);
+        assert.deepEqual(analysis.decisions[0].relatedActionIds, ['action-1']);
       },
     );
   });
@@ -201,7 +185,7 @@ describe('MAT-01 Phase 1 — mocked Claude /analyze integration', () => {
           impact: null,
           mitigation: null,
           ownerName: null,
-          relatedActionIds: [],
+          relatedActionIds: ['action-nulls'],
           evidence: { quote: 'Possible delay' },
         },
       ],
@@ -212,13 +196,13 @@ describe('MAT-01 Phase 1 — mocked Claude /analyze integration', () => {
           context: null,
           relatedActionSummary: null,
           ownerName: null,
-          relatedActionIds: [],
+          relatedActionIds: ['action-nulls'],
           evidence: { quote: 'What is the launch date?' },
         },
       ],
     };
 
-    await withAnalyzePipelineMocks(
+    await withAnalyzeMocks(
       { analysis },
       async () => {
         const response = await request({
@@ -245,9 +229,8 @@ describe('MAT-01 Phase 1 — mocked Claude /analyze integration', () => {
   it('returns validation findings, usage, and cost in the API contract', async () => {
     const analysis = createRichAnalysis();
 
-    await withAnalyzePipelineMocks(
+    await withAnalyzeMocks(
       {
-        preValidationUsage: { input_tokens: 8, output_tokens: 4 },
         analysis,
         analysisModel: 'claude-mock-test',
         analysisUsage: { input_tokens: 42, output_tokens: 21 },
@@ -265,7 +248,7 @@ describe('MAT-01 Phase 1 — mocked Claude /analyze integration', () => {
         assert.equal(response.status, 200);
         assert.equal(response.body.success, true);
 
-        const { validation, usage, cost, analysis: returned, usageBreakdown } =
+        const { validation, usage, cost, analysis: returned } =
           response.body.data;
 
         assert.equal(typeof validation.isValid, 'boolean');
@@ -273,10 +256,8 @@ describe('MAT-01 Phase 1 — mocked Claude /analyze integration', () => {
         assert.ok(Array.isArray(validation.warnings));
 
         assert.equal(usage.model, 'claude-mock-test');
-        assert.equal(usage.inputTokens, 50);
-        assert.equal(usage.outputTokens, 25);
-        assert.equal(usageBreakdown.preValidation.inputTokens, 8);
-        assert.equal(usageBreakdown.analysis.inputTokens, 42);
+        assert.equal(usage.inputTokens, 42);
+        assert.equal(usage.outputTokens, 21);
 
         assert.equal(cost.currency, 'USD');
         assert.equal(typeof cost.isEstimated, 'boolean');
@@ -323,7 +304,7 @@ describe('MAT-01 Phase 1 — mocked Claude /analyze integration', () => {
       openQuestions: [],
     };
 
-    await withAnalyzePipelineMocks(
+    await withAnalyzeMocks(
       { analysis: invalidRelationships },
       async () => {
         const response = await request({

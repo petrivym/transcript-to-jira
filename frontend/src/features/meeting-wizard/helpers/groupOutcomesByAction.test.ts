@@ -1,10 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { MeetingAnalysisDraft } from '../types/meetingDraft';
 import {
-  getMeetingLevelOutcomes,
   getRelatedOutcomesForAction,
   groupOutcomesByAction,
-  isMeetingLevelOutcome,
   resolveValidRelatedActionIds,
 } from './groupOutcomesByAction';
 
@@ -167,15 +165,6 @@ describe('resolveValidRelatedActionIds', () => {
   });
 });
 
-describe('isMeetingLevelOutcome', () => {
-  it('treats empty and invalid-only links as meeting-level', () => {
-    const active = new Set(['action-1']);
-    expect(isMeetingLevelOutcome([], active)).toBe(true);
-    expect(isMeetingLevelOutcome(['missing'], active)).toBe(true);
-    expect(isMeetingLevelOutcome(['action-1'], active)).toBe(false);
-  });
-});
-
 describe('groupOutcomesByAction', () => {
   it('places a single-link outcome under the matching action only', () => {
     const grouped = groupOutcomesByAction(buildDraft());
@@ -231,27 +220,15 @@ describe('groupOutcomesByAction', () => {
     ).toHaveLength(1);
   });
 
-  it('keeps empty and invalid relatedActionIds in meeting-level outcomes', () => {
+  it('does not list outcomes without a valid Action link under any action', () => {
     const grouped = groupOutcomesByAction(buildDraft());
-    const meetingDecisionIds = grouped.meetingLevel.decisions.map(
-      (item) => item.id,
+    const listed = grouped.actionsWithRelated.flatMap((item) =>
+      item.related.decisions.map((decision) => decision.id),
     );
 
-    expect(meetingDecisionIds).toEqual(
-      expect.arrayContaining(['decision-meeting', 'decision-invalid']),
-    );
-    expect(meetingDecisionIds).not.toContain('decision-linked');
-    expect(meetingDecisionIds).not.toContain('decision-shared');
-    expect(meetingDecisionIds).not.toContain('decision-rejected');
-
-    const invalid = grouped.meetingLevel.decisions.find(
-      (item) => item.id === 'decision-invalid',
-    );
-    expect(invalid?.relatedActionIds).toEqual(['missing-action']);
-
-    expect(grouped.meetingLevel.openQuestions.map((item) => item.id)).toEqual([
-      'question-meeting',
-    ]);
+    expect(listed).not.toContain('decision-meeting');
+    expect(listed).not.toContain('decision-invalid');
+    expect(grouped).not.toHaveProperty('meetingLevel');
   });
 
   it('keeps rejected actions and their linked outcomes in place', () => {
@@ -271,25 +248,19 @@ describe('groupOutcomesByAction', () => {
     expect(action3?.related.risks.map((item) => item.id)).toContain(
       'risk-only-rejected-action',
     );
-    expect(grouped.meetingLevel.risks.map((item) => item.id)).not.toContain(
-      'risk-only-rejected-action',
-    );
     expect(
       draft.risks.find((item) => item.id === 'risk-only-rejected-action')
         ?.relatedActionIds,
     ).toEqual(['action-3']);
   });
 
-  it('keeps rejected outcomes under linked actions instead of meeting-level', () => {
+  it('keeps rejected outcomes under their linked actions', () => {
     const grouped = groupOutcomesByAction(buildDraft());
     const relatedIds = grouped.actionsWithRelated.flatMap((item) =>
       item.related.decisions.map((decision) => decision.id),
     );
 
     expect(relatedIds).toContain('decision-rejected');
-    expect(grouped.meetingLevel.decisions.map((item) => item.id)).not.toContain(
-      'decision-rejected',
-    );
   });
 });
 
@@ -314,20 +285,13 @@ describe('getRelatedOutcomesForAction', () => {
     ).toEqual(['risk-only-rejected-action']);
   });
 
-  it('does not include meeting-level outcomes in unrelated action descriptions', () => {
+  it('does not include unlinked outcomes in unrelated action descriptions', () => {
     const draft = buildDraft();
     const relatedAction2 = getRelatedOutcomesForAction(draft, 'action-2');
-    const meetingLevel = getMeetingLevelOutcomes(draft);
 
     expect(relatedAction2.decisions.map((item) => item.id)).toEqual([
       'decision-shared',
     ]);
     expect(relatedAction2.openQuestions).toEqual([]);
-    expect(meetingLevel.decisions.map((item) => item.id)).toEqual(
-      expect.arrayContaining(['decision-meeting', 'decision-invalid']),
-    );
-    expect(meetingLevel.openQuestions.map((item) => item.id)).toContain(
-      'question-meeting',
-    );
   });
 });
