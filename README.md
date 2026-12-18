@@ -67,6 +67,7 @@ Jira auth is HTTP basic: the email is the username and the API token is the pass
 | `npm run dev` | API (watch mode) and Vite together |
 | `npm run dev:client` | Vite only |
 | `npm run dev:server` | Express only |
+| `npm run start` | Express API for the VM (systemd). Listens on `HOST`:`PORT`, default `127.0.0.1:3001` |
 | `npm run lint` | Oxlint |
 | `npm run build` | Type-check and production Vite build |
 | `npm run preview` | Serve the production build |
@@ -91,6 +92,8 @@ Parse limits: 10 MB upload, 100,000 characters of transcript text, at most 25 dr
 
 `vercel.json` builds the Vite app into `dist` and rewrites `/api/*` to the `/api` function (`api/index.ts`, the Express app). The rewrite destination is the function URL `/api`, which keeps the original path so Express can match `/api/transcripts/parse`. Set the same environment variables in the Vercel project. The API function timeout is 60 seconds; on Vercel the parser stops at 45 seconds so it can still return an error instead of being killed by the platform. A long transcript can still exceed that, so keep transcripts within the character limit.
 
+The `bd_deployment` branch deploys to the shared VM at `/home/user/projects/developer-2/transcript-to-jira`. Nginx serves `dist` and proxies `/api` to Express on `127.0.0.1:3102`. Files under `deploy/` are the systemd unit, the Nginx site, and `vm-deploy.sh`. `.github/workflows/deploy-developer-2.yml` runs that script over SSH on every push to `bd_deployment`. The API keys stay in `.env` on the VM.
+
 ## Project layout
 
 ```
@@ -99,5 +102,6 @@ src/shared/                        Ticket schema shared by client and server
 server/agents/                     Claude parser, grounding, and content checks
 server/services/                   Document extraction and Jira creation
 server/app.ts                      Express routes
+deploy/                            VM systemd unit, Nginx site, and deploy script
 e2e/                               Playwright specs
 ```

@@ -1,0 +1,16 @@
+[Unit]
+Description=Transcript to Jira API (developer-2)
+After=network.target
+
+[Service]
+Type=simple
+User=user
+WorkingDirectory=/home/user/projects/developer-2/transcript-to-jira
+EnvironmentFile=/home/user/projects/developer-2/transcript-to-jira/.env
+ExecStart=/usr/bin/npm run start --silent
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=true
+
+[Install]
+WantedBy=multi-user.target

@@ -6,6 +6,7 @@
   "scripts": {
     "dev:client": "vite",
     "dev:server": "tsx watch server/dev.ts",
+    "start": "tsx server/dev.ts",
     "dev": "concurrently \"npm:dev:server\" \"npm:dev:client\"",
     "build": "tsc -b && vite build",
     "lint": "oxlint",

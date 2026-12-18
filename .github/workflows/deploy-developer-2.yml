@@ -1,0 +1,41 @@
+# Redeploy the developer-2 VM checkout on every push to bd_deployment.
+# Requires repository secrets VM_HOST, VM_USER, and VM_SSH_KEY.
+name: Deploy developer-2
+
+on:
+  push:
+    branches:
+      - bd_deployment
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-developer-2
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Deploy to VM
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Deploy over SSH
+        env:
+          VM_HOST: ${{ secrets.VM_HOST }}
+          VM_USER: ${{ secrets.VM_USER }}
+          VM_SSH_KEY: ${{ secrets.VM_SSH_KEY }}
+        run: |
+          if [ -z "$VM_HOST" ] || [ -z "$VM_USER" ] || [ -z "$VM_SSH_KEY" ]; then
+            echo "Add VM_HOST, VM_USER, and VM_SSH_KEY in GitHub repository secrets, then re-run this job."
+            exit 1
+          fi
+          mkdir -p ~/.ssh
+          printf '%s\n' "$VM_SSH_KEY" | tr -d '\r' > ~/.ssh/vm_deploy
+          chmod 600 ~/.ssh/vm_deploy
+          ssh -i ~/.ssh/vm_deploy \
+            -o StrictHostKeyChecking=accept-new \
+            -o IdentitiesOnly=yes \
+            "$VM_USER@$VM_HOST" \
+            "bash /home/user/projects/developer-2/transcript-to-jira/deploy/vm-deploy.sh"
