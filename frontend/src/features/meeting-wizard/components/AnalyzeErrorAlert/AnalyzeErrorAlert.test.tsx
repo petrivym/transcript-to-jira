@@ -37,11 +37,11 @@ describe('AnalyzeErrorAlert', () => {
 
     expect(screen.getByText('Timed out')).toBeInTheDocument();
     expect(
-      screen.getByText(/Input validation: uncertain \u2014 Too little context/i),
+      screen.getByText(
+        /Input validation: uncertain \u2014 Too little context/i,
+      ),
     ).toBeInTheDocument();
-    expect(
-      screen.getByText(/Meeting analysis:.*Failed/i),
-    ).toBeInTheDocument();
+    expect(screen.getByText(/Meeting analysis:.*Failed/i)).toBeInTheDocument();
     expect(screen.getAllByText(/Claude Haiku 5\.5/i).length).toBeGreaterThan(0);
     expect(screen.getByText(/Tokens:/i)).toBeInTheDocument();
     expect(screen.getByText(/Estimated cost:/i)).toBeInTheDocument();
@@ -67,9 +67,7 @@ describe('AnalyzeErrorAlert', () => {
 
     renderWithProviders(<AnalyzeErrorAlert error={error} />);
 
-    expect(
-      screen.getByText(/valid conversation/i),
-    ).toBeInTheDocument();
+    expect(screen.getByText(/valid conversation/i)).toBeInTheDocument();
     expect(
       screen.getByText(/Input validation: invalid \u2014 Keyboard noise/i),
     ).toBeInTheDocument();

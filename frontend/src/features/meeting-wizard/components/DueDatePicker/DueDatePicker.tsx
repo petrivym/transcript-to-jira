@@ -18,7 +18,7 @@ interface DueDatePickerProps {
   warning?: string;
   ariaLabel?: string;
   onChange: (value: string | null) => void;
-  onBlur?: () => void;
+  onFocus?: () => void;
 }
 
 export const DueDatePicker = ({
@@ -29,7 +29,7 @@ export const DueDatePicker = ({
   warning,
   ariaLabel,
   onChange,
-  onBlur,
+  onFocus,
 }: DueDatePickerProps) => {
   const parsed = value ? dayjs(value, DATE_FORMAT) : null;
   const hint = transcriptText?.trim()
@@ -58,7 +58,7 @@ export const DueDatePicker = ({
           textField: {
             id,
             fullWidth: true,
-            onBlur,
+            onFocus,
             color: warning ? 'warning' : undefined,
             focused: warning ? true : undefined,
             helperText: warning ?? hint,

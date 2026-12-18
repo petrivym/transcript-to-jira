@@ -321,7 +321,9 @@ export const MeetingWizard = () => {
                   ? {
                       ...current,
                       actions: current.actions.map((action) =>
-                        action.id === actionId ? { ...action, dueDate } : action,
+                        action.id === actionId
+                          ? { ...action, dueDate }
+                          : action,
                       ),
                     }
                   : current,

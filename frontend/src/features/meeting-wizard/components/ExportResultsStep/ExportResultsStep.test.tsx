@@ -284,7 +284,8 @@ describe('ExportResultsStep', () => {
     expect(descriptionText).toContain(
       'Sarah: We need to update the API documentation before the release.',
     );
-    expect(descriptionText).toContain('Responsible person');
+    // An unassigned ticket says nothing about a missing owner.
+    expect(descriptionText).not.toContain('Responsible person');
 
     // Once created, clicking again must not create a duplicate ticket.
     await screen.findByText('TJT-20');

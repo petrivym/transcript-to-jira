@@ -227,31 +227,27 @@ describe('buildJiraIssueDescription', () => {
       openQuestions: [],
     };
 
-    expect(
-      JSON.stringify(buildJiraIssueDescription(action1, draft)),
-    ).toContain('Original shared decision');
-    expect(
-      JSON.stringify(buildJiraIssueDescription(action2, draft)),
-    ).toContain('Original shared decision');
-    expect(
-      JSON.stringify(buildJiraIssueDescription(action1, draft)),
-    ).toContain('Original criterion');
+    expect(JSON.stringify(buildJiraIssueDescription(action1, draft))).toContain(
+      'Original shared decision',
+    );
+    expect(JSON.stringify(buildJiraIssueDescription(action2, draft))).toContain(
+      'Original shared decision',
+    );
+    expect(JSON.stringify(buildJiraIssueDescription(action1, draft))).toContain(
+      'Original criterion',
+    );
     expect(
       JSON.stringify(buildJiraIssueDescription(action2, draft)),
     ).not.toContain('Original criterion');
 
     const updatedAction1 = {
       ...action1,
-      acceptanceCriteria: [
-        { ...criterion, description: 'Updated criterion' },
-      ],
+      acceptanceCriteria: [{ ...criterion, description: 'Updated criterion' }],
     };
     const updatedDraft: ActiveMeetingDraft = {
       ...draft,
       actions: [updatedAction1, action2],
-      decisions: [
-        { ...sharedDecision, summary: 'Updated shared decision' },
-      ],
+      decisions: [{ ...sharedDecision, summary: 'Updated shared decision' }],
     };
 
     expect(
@@ -326,23 +322,23 @@ describe('buildJiraIssueDescription', () => {
       openQuestions: [],
     });
 
-    it('preserves the transcript evidence and the missing information (TS-05)', () => {
+    it('preserves the transcript evidence but not the missing owner (TS-05)', () => {
       const action = followUp();
       const adf = buildJiraIssueDescription(action, draftOf(action));
       const text = JSON.stringify(adf);
 
-      expect(getHeadings(adf.content)).toEqual(
-        expect.arrayContaining(['Evidence', 'Missing Information']),
-      );
+      expect(getHeadings(adf.content)).toContain('Evidence');
+      expect(getHeadings(adf.content)).not.toContain('Missing Information');
       expect(text).toContain(
         'Sarah: We need to update the API documentation before the release.',
       );
-      expect(text).toContain('Responsible person');
+      expect(text).not.toContain('Responsible person');
+      expect(text).not.toContain('Owner');
       // Unassigned and no picked date: the transcript wording stays as text.
       expect(text).toContain('before the release');
     });
 
-    it('keeps evidence and missing information for an ownerless Follow-up with no deadline (TS-09)', () => {
+    it('keeps evidence and no owner text for an ownerless Follow-up with no deadline (TS-09)', () => {
       const action = followUp({
         summary: 'Review the deployment configuration',
         description: 'Review the deployment configuration.',
@@ -355,7 +351,6 @@ describe('buildJiraIssueDescription', () => {
       expect(getHeadings(adf.content)).toEqual([
         'Action description',
         'Evidence',
-        'Missing Information',
       ]);
     });
 
@@ -365,4 +360,5 @@ describe('buildJiraIssueDescription', () => {
 
       expect(getHeadings(adf.content)).not.toContain('Evidence');
     });
-  });});
+  });
+});

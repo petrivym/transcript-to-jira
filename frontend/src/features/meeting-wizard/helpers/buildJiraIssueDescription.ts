@@ -53,10 +53,7 @@ export interface AdfBlockquoteNode {
 }
 
 export type AdfBlockNode =
-  | AdfHeadingNode
-  | AdfParagraphNode
-  | AdfBulletListNode
-  | AdfBlockquoteNode;
+  AdfHeadingNode | AdfParagraphNode | AdfBulletListNode | AdfBlockquoteNode;
 
 export interface AdfDocument {
   type: 'doc';
@@ -261,15 +258,10 @@ export const buildJiraIssueDescription = (
   }
 
   // 3. Meeting details
-  // The Owner is sent as Jira's native Assignee, so the text line is only kept
-  // when the issue is Unassigned (preserving who the transcript named).
+  // The Owner is sent as Jira's native Assignee; an Unassigned issue says
+  // nothing about an owner in the description.
   // Priority is native too; Status is not exported.
   const detailItems: AdfParagraphNode[][] = [];
-  if (!action.assignee && action.ownerName?.trim()) {
-    detailItems.push([
-      createLabeledParagraph('Owner', action.ownerName.trim()),
-    ]);
-  }
   // A picked date goes to Jira's native Due Date; only unresolved relative
   // wording from the transcript stays as text.
   if (!action.dueDate && action.dueDateText?.trim()) {
@@ -330,6 +322,10 @@ export const buildJiraIssueDescription = (
   const missingItems = action.missingInformation
     .map((item) => item.trim())
     .filter((item) => item.length > 0)
+    // A missing owner is Jira's empty Assignee, not description content.
+    .filter(
+      (item) => !/\b(owner|assignee|responsible|unassigned)\b/i.test(item),
+    )
     .map((item): AdfParagraphNode[] => [
       { type: 'paragraph', content: [{ type: 'text', text: item }] },
     ]);

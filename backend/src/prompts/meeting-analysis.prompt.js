@@ -328,9 +328,10 @@ Open Question ownerName:
 <acceptance_criteria_rules>
 Acceptance Criteria are nested on Action Items as action.acceptanceCriteria.
 
-An Acceptance Criterion is a concise, testable condition that the delivered work for that Action Item must satisfy. It must come from a requirement that is explicitly stated or clearly agreed in the transcript. Two kinds of statements qualify:
+An Acceptance Criterion is a concise, testable condition that the delivered work for that Action Item must satisfy. It must come from a requirement that is explicitly stated or clearly agreed in the transcript. Three kinds of statements qualify:
 - Explicit done-ness or verification statements.
 - Explicit specifications of what the deliverable must do, accept, return, or satisfy.
+- A concrete, observable problem that the Action is meant to fix ("users click the payment button several times and get duplicate requests; this must be fixed"). The criterion is the direct inverse of that problem: the described problem no longer occurs. Use it only when the transcript describes the problem concretely and says it should be fixed; the criterion adds nothing beyond the problem statement and its evidence quote is the sentence that describes the problem. A vague problem without an observable symptom ("improve the error messages") gives no criterion.
 
 Examples of supported statements:
 - "Done when staging login works with the new auth flow."
@@ -355,7 +356,7 @@ Evidence and placement:
 - If you cannot support a criterion with an exact quote, omit it.
 - Place each criterion only on the Action Item it applies to. Acceptance Criteria never use relatedActionIds.
 - Every Action Item must include acceptanceCriteria as an array.
-- Use acceptanceCriteria: [] when the transcript does not explicitly state requirements for that Action. Insufficient information means an empty array.
+- Use acceptanceCriteria: [] when the transcript states neither requirements nor a concrete problem to fix for that Action. Insufficient information means an empty array.
 - Do not invent a top-level acceptanceCriteria array outside Action Items.
 
 Example (illustrates the behavior only; do not copy it):
@@ -365,6 +366,13 @@ Criteria:
 - "The endpoint streams CSV data encoded in UTF-8." (evidence.quote: "streams UTF-8 CSV")
 - "The endpoint accepts the from, to, and format=csv query parameters." (evidence.quote: "from, to, and format=csv query params")
 Not criteria: "so Finance can download monthly statements" (a business goal), and anything about status codes, date formats, or CSV columns, because none were discussed.
+
+Example (problem to fix; illustrates the behavior only; do not copy it):
+Transcript line: Olena: "Sometimes the user clicks the payment button several times and gets duplicate requests. We need to fix this."
+Action description: "Users sometimes click the payment button several times and receive duplicate requests. This needs to be fixed."
+Criteria:
+- "Repeated clicks on the payment button do not produce duplicate payment requests." (evidence.quote: "the user clicks the payment button several times and gets duplicate requests")
+Not criteria: which layer fixes it (backend check, disabled button) when it was only proposed, and anything about messages, timing, or limits that nobody stated.
 </acceptance_criteria_rules>
 
 <evidence_rules>
@@ -528,7 +536,7 @@ Every item must include id. Decisions, Risks, and Open Questions must include a 
 Every Risk must include mitigation and ownerName (null when not established).
 Every Open Question must include ownerName (null when not established).
 Do not omit these fields or substitute empty strings for null.
-Do not invent Acceptance Criteria when the transcript does not state them.
+Do not invent Acceptance Criteria: use only stated requirements or the direct inverse of a concretely described problem the Action fixes.
 Do not copy example output blindly. Analyze the actual transcript.
 </output_rules>
 

@@ -16,7 +16,7 @@ interface AssigneeSelectProps {
   helperText?: string;
   ariaLabel?: string;
   onChange: (user: AssigneeCandidate | null) => void;
-  onBlur?: () => void;
+  onFocus?: () => void;
 }
 
 export const AssigneeSelect = ({
@@ -29,7 +29,7 @@ export const AssigneeSelect = ({
   helperText,
   ariaLabel,
   onChange,
-  onBlur,
+  onFocus,
 }: AssigneeSelectProps) => {
   const options: AssigneeCandidate[] = [];
   const seen = new Set<string>();
@@ -64,7 +64,7 @@ export const AssigneeSelect = ({
       value={selectValue}
       color={highlighted ? 'warning' : undefined}
       focused={highlighted ? true : undefined}
-      onBlur={onBlur}
+      onFocus={onFocus}
       helperText={
         warning ??
         (needsConfirmation

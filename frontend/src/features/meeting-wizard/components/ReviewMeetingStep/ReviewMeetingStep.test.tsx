@@ -223,45 +223,15 @@ describe('ReviewMeetingStep', () => {
     expect(screen.getByText(/description is required/i)).toBeInTheDocument();
   });
 
-  it('resolves candidate action warnings and clears missing information', async () => {
-    const user = userEvent.setup();
-    let draft = buildDraft();
-    const onChange = vi.fn((next: MeetingAnalysisDraft) => {
-      draft = next;
-      rerender(
-        <ReviewMeetingStep
-          draft={draft}
-          validation={{ isValid: true, errors: [], warnings: [] }}
-          usage={usage}
-          cost={cost}
-          onChange={onChange}
-        />,
-      );
-    });
+  it('shows no Missing warnings or resolve controls on Action cards', () => {
+    renderReview(buildDraft(), vi.fn());
 
-    const { rerender } = renderReview(draft, onChange);
-
-    expect(screen.queryByText('Needs owner')).not.toBeInTheDocument();
-    expect(screen.getByText(/Missing: owner/i)).toBeInTheDocument();
-
-    await user.click(
-      screen.getByRole('button', {
-        name: /resolve warnings for action needs owner action/i,
-      }),
-    );
-
-    expect(draft.actions.find((item) => item.id === 'action-2')).toMatchObject({
-      status: 'confirmed',
-      missingInformation: [],
-    });
-    expect(screen.queryByText(/Missing: owner/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Missing:/i)).not.toBeInTheDocument();
     expect(
-      screen.queryByRole('button', {
-        name: /resolve warnings for action needs owner action/i,
-      }),
+      screen.queryByRole('button', { name: /resolve warnings/i }),
     ).not.toBeInTheDocument();
-    expect(screen.queryByText('Committed')).not.toBeInTheDocument();
-  }, 20_000);
+    expect(screen.queryByText('Needs owner')).not.toBeInTheDocument();
+  });
 
   it('edits a shared outcome once and removes it from one action only', async () => {
     const user = userEvent.setup();
@@ -403,17 +373,20 @@ describe('ReviewMeetingStep', () => {
     const actionsSection = document.getElementById(
       'review-section-actions',
     ) as HTMLElement;
-    // One card per Action: bulleted Description and Evidence lists.
+    // One card per Action: an editable Description list and read-only Evidence.
     expect(
       within(actionsSection).getByDisplayValue(
         '• Retries stop after three attempts',
       ),
     ).toBeInTheDocument();
     expect(
-      within(actionsSection).getByDisplayValue(
+      within(actionsSection).getByText('Retries stop after three attempts.'),
+    ).toBeInTheDocument();
+    expect(
+      within(actionsSection).queryByDisplayValue(
         '• Retries stop after three attempts.',
       ),
-    ).toBeInTheDocument();
+    ).not.toBeInTheDocument();
     expect(
       within(actionsSection).getByText('Acceptance Criteria'),
     ).toBeInTheDocument();

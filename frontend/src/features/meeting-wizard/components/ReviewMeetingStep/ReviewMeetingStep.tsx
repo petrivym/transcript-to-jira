@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import {
   Alert,
   Box,
@@ -86,38 +86,81 @@ export const ReviewMeetingStep = ({
   onChange,
 }: ReviewMeetingStepProps) => {
   const jiraUsers = useJiraUsers();
-  const [highlight, setHighlight] = useState<{
-    actionId: string;
-    target: ActionHighlightTarget;
-  } | null>(null);
-
-  // The warning highlight is temporary: it clears on blur and after a few seconds.
-  useEffect(() => {
-    if (!highlight) {
-      return undefined;
-    }
-    const timeoutId = window.setTimeout(() => setHighlight(null), 6000);
-    return () => window.clearTimeout(timeoutId);
-  }, [highlight]);
-
-  /** Jump to the Action field a validation warning is about and highlight it. */
-  const handleWarningClick = (message: string) => {
+  // Fields a validation warning flags stay lit yellow (not an error) until the
+  // user touches them or the warnings change; clicking a warning lights its
+  // field again and scrolls to it.
+  // Dismissals belong to one set of warnings: new warnings start lit again.
+  const flaggedMessages = [
+    ...validation.errors,
+    ...(validation.warnings ?? []),
+  ];
+  const warningsKey = flaggedMessages.join('\n');
+  const [dismissal, setDismissal] = useState<{ key: string; ids: string[] }>({
+    key: warningsKey,
+    ids: [],
+  });
+  const dismissedWarnings = useMemo(
+    () => new Set(dismissal.key === warningsKey ? dismissal.ids : []),
+    [dismissal, warningsKey],
+  );
+  const updateDismissed = (update: (ids: Set<string>) => Set<string>) =>
+    setDismissal({
+      key: warningsKey,
+      ids: [...update(dismissedWarnings)],
+    });
+  /** Where a warning points; criteria dropped entirely leave no card, so the Action is flagged. */
+  const resolveWarningTarget = (message: string) => {
     const parsed = parseValidationWarning(message);
     const action = parsed
       ? draft.actions.find((item) => item.id === parsed.actionId)
       : undefined;
     if (!parsed || !action) {
-      return;
+      return null;
     }
-
-    // Criteria dropped entirely leave no card to point at: fall back to the Action.
     const target: ActionHighlightTarget =
       parsed.target === 'acceptanceCriteria' &&
       action.acceptanceCriteria.length === 0
         ? 'card'
         : parsed.target;
+    return { action, target };
+  };
 
-    setHighlight({ actionId: action.id, target });
+  const warningTargetsByAction = useMemo(() => {
+    const byAction = new Map<string, Set<ActionHighlightTarget>>();
+    flaggedMessages.forEach((message) => {
+      const resolved = resolveWarningTarget(message);
+      if (!resolved) {
+        return;
+      }
+      const key = `${resolved.action.id}:${resolved.target}`;
+      if (dismissedWarnings.has(key)) {
+        return;
+      }
+      const targets = byAction.get(resolved.action.id) ?? new Set();
+      targets.add(resolved.target);
+      byAction.set(resolved.action.id, targets);
+    });
+    return byAction;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [warningsKey, draft.actions, dismissedWarnings]);
+
+  const dismissWarning = (actionId: string, target: ActionHighlightTarget) => {
+    updateDismissed((current) => new Set(current).add(`${actionId}:${target}`));
+  };
+
+  /** Scroll to the Action field a validation warning is about and light it again. */
+  const handleWarningClick = (message: string) => {
+    const resolved = resolveWarningTarget(message);
+    if (!resolved) {
+      return;
+    }
+    const { action, target } = resolved;
+
+    updateDismissed((current) => {
+      const next = new Set(current);
+      next.delete(`${action.id}:${target}`);
+      return next;
+    });
 
     const targetId =
       target === 'card'
@@ -126,15 +169,13 @@ export const ReviewMeetingStep = ({
           ? `action-${action.id}-acceptance-criteria`
           : `action-${action.id}-${target}`;
 
+    // No focus here: touching a field is what clears its highlight.
     window.setTimeout(() => {
-      const element = document.getElementById(targetId);
-      element?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-      if (target !== 'card' && target !== 'acceptanceCriteria') {
-        element?.focus({ preventScroll: true });
-      }
+      document
+        .getElementById(targetId)
+        ?.scrollIntoView({ behavior: 'smooth', block: 'center' });
     }, 0);
   };
-
   const fieldErrors = getActionFieldErrors(draft);
   const grouped = useMemo(() => groupOutcomesByAction(draft), [draft]);
 
@@ -316,10 +357,8 @@ export const ReviewMeetingStep = ({
       jiraUsersError={jiraUsers.error}
       summaryError={fieldErrors[action.id]?.summary}
       descriptionError={fieldErrors[action.id]?.description}
-      highlightedTarget={
-        highlight?.actionId === action.id ? highlight.target : undefined
-      }
-      onHighlightClear={() => setHighlight(null)}
+      warningTargets={warningTargetsByAction.get(action.id)}
+      onWarningDismiss={(target) => dismissWarning(action.id, target)}
       onChange={updateAction}
       onReject={() => setItemReviewStatus('actions', action.id, 'rejected')}
       onRestore={() => setItemReviewStatus('actions', action.id, 'active')}
@@ -380,16 +419,6 @@ export const ReviewMeetingStep = ({
           sx={chipSx}
         />
       </Box>
-
-      {validation.errors.length > 0 && (
-        <Alert severity="error">
-          {validation.errors.map((message) => (
-            <Typography key={message} variant="body2" component="div">
-              {message}
-            </Typography>
-          ))}
-        </Alert>
-      )}
 
       {validation.warnings?.length > 0 && (
         <Alert severity="warning">

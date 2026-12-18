@@ -38,9 +38,10 @@ interface ActionItemCardProps {
   onRestore?: () => void;
   /** Nested related outcomes (rendered from canonical draft state). */
   relatedContext?: ReactNode;
-  /** Part of this card a clicked validation warning points to. */
-  highlightedTarget?: ActionHighlightTarget;
-  onHighlightClear?: () => void;
+  /** Parts of this card a validation warning flags (lit yellow, not an error). */
+  warningTargets?: ReadonlySet<ActionHighlightTarget>;
+  /** A flagged part was touched: the user has seen it, so it returns to normal. */
+  onWarningDismiss?: (target: ActionHighlightTarget) => void;
 }
 
 const HIGHLIGHT_HELPER_TEXT =
@@ -58,32 +59,27 @@ export const ActionItemCard = ({
   onReject,
   onRestore,
   relatedContext,
-  highlightedTarget,
-  onHighlightClear,
+  warningTargets,
+  onWarningDismiss,
 }: ActionItemCardProps) => {
-  /** Warning-colored (not error) focus ring for the field a warning points to. */
+  const isRejected = action.reviewStatus === 'rejected';
+  const isFlagged = (target: ActionHighlightTarget) =>
+    !isRejected && Boolean(warningTargets?.has(target));
+  const dismiss = (target: ActionHighlightTarget) => {
+    if (warningTargets?.has(target)) {
+      onWarningDismiss?.(target);
+    }
+  };
+  /** Warning-colored (not error) ring for a flagged field until it is touched. */
   const getHighlightProps = (target: ActionHighlightTarget) =>
-    highlightedTarget === target
+    isFlagged(target)
       ? {
           color: 'warning' as const,
           focused: true,
-          onBlur: onHighlightClear,
+          onFocus: () => dismiss(target),
         }
       : {};
-  const isRejected = action.reviewStatus === 'rejected';
   const readOnly = isRejected;
-  const hasUnresolvedGaps =
-    !isRejected &&
-    (action.status === 'candidate' || action.missingInformation.length > 0);
-
-  const handleResolve = () => {
-    onChange({
-      ...action,
-      status: 'confirmed',
-      missingInformation: [],
-    });
-  };
-
   const updateAcceptanceCriteria = (
     acceptanceCriteria: ReviewableAcceptanceCriterion[],
   ) => {
@@ -97,9 +93,10 @@ export const ActionItemCard = ({
     <Card
       id={`action-card-${action.id}`}
       variant="outlined"
+      onFocusCapture={() => dismiss('card')}
       sx={{
         ...(isRejected ? { opacity: 0.65, bgcolor: 'action.hover' } : {}),
-        ...(highlightedTarget === 'card'
+        ...(isFlagged('card')
           ? { borderColor: 'warning.main', boxShadow: 1 }
           : {}),
       }}
@@ -134,22 +131,6 @@ export const ActionItemCard = ({
             <IssueTypeBadge type={action.jiraIssueType} />
             {isRejected && (
               <Chip label="Rejected" size="small" variant="outlined" />
-            )}
-            {action.missingInformation.length > 0 && !isRejected && (
-              <Typography variant="caption" color="warning.main">
-                Missing: {action.missingInformation.join(', ')}
-              </Typography>
-            )}
-            {hasUnresolvedGaps && (
-              <Button
-                size="small"
-                variant="outlined"
-                color="warning"
-                onClick={handleResolve}
-                aria-label={`Resolve warnings for action ${action.summary || action.id}`}
-              >
-                Resolve
-              </Button>
             )}
           </Box>
 
@@ -215,11 +196,7 @@ export const ActionItemCard = ({
           users={jiraUsers}
           candidates={action.assigneeCandidates}
           disabled={readOnly || (jiraUsersLoading && jiraUsers.length === 0)}
-          warning={
-            highlightedTarget === 'ownerName'
-              ? HIGHLIGHT_HELPER_TEXT
-              : undefined
-          }
+          warning={isFlagged('ownerName') ? HIGHLIGHT_HELPER_TEXT : undefined}
           helperText={
             jiraUsersError
               ? `Jira users could not be loaded: ${jiraUsersError}`
@@ -228,9 +205,7 @@ export const ActionItemCard = ({
                 : undefined
           }
           ariaLabel={`Owner for ${action.summary || action.id}`}
-          onBlur={
-            highlightedTarget === 'ownerName' ? onHighlightClear : undefined
-          }
+          onFocus={() => dismiss('ownerName')}
           onChange={(assignee) =>
             // Any explicit choice (including Unassigned) confirms the owner.
             onChange({ ...action, assignee, assigneeCandidates: [] })
@@ -242,15 +217,9 @@ export const ActionItemCard = ({
           value={action.dueDate}
           transcriptText={action.dueDateText}
           disabled={readOnly}
-          warning={
-            highlightedTarget === 'dueDateText'
-              ? HIGHLIGHT_HELPER_TEXT
-              : undefined
-          }
+          warning={isFlagged('dueDateText') ? HIGHLIGHT_HELPER_TEXT : undefined}
           ariaLabel={`Due date for ${action.summary || action.id}`}
-          onBlur={
-            highlightedTarget === 'dueDateText' ? onHighlightClear : undefined
-          }
+          onFocus={() => dismiss('dueDateText')}
           onChange={(dueDate) => onChange({ ...action, dueDate })}
         />
 
@@ -262,9 +231,7 @@ export const ActionItemCard = ({
           value={action.priority ?? ''}
           disabled={readOnly}
           {...getHighlightProps('priority')}
-          helperText={
-            highlightedTarget === 'priority' ? HIGHLIGHT_HELPER_TEXT : undefined
-          }
+          helperText={isFlagged('priority') ? HIGHLIGHT_HELPER_TEXT : undefined}
           onChange={(event) => {
             const value = event.target.value;
             onChange({
@@ -286,7 +253,9 @@ export const ActionItemCard = ({
             actionLabel={action.summary || action.id}
             criteria={action.acceptanceCriteria}
             disabled={readOnly}
-            highlighted={highlightedTarget === 'acceptanceCriteria'}
+            actionEvidenceQuote={action.evidenceQuote}
+            highlighted={isFlagged('acceptanceCriteria')}
+            onTouch={() => dismiss('acceptanceCriteria')}
             onChange={updateAcceptanceCriteria}
           />
         )}

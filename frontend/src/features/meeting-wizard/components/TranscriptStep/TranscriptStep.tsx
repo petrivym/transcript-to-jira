@@ -152,7 +152,11 @@ export const TranscriptStep = ({
           <Button variant="outlined" onClick={() => setPendingFile(null)}>
             No
           </Button>
-          <Button variant="contained" color="error" onClick={confirmReplaceText}>
+          <Button
+            variant="contained"
+            color="error"
+            onClick={confirmReplaceText}
+          >
             Yes
           </Button>
         </DialogActions>
