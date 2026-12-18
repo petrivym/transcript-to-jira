@@ -13,7 +13,7 @@ export function AppHeader() {
       <Container maxWidth="md">
         <Toolbar disableGutters>
           <Typography variant="h6" component="h1" noWrap sx={{ flexGrow: 1, minWidth: 0 }}>
-            Transcript to Tickets
+            Transcript to Jira
           </Typography>
 
           <Tooltip title={nextModeLabel}>
