@@ -94,6 +94,12 @@ Parse limits: 10 MB upload, 100,000 characters of transcript text, at most 25 dr
 
 The `bd_deployment` branch deploys to the shared VM at `/home/user/projects/developer-2/transcript-to-jira`. Nginx serves `dist` and proxies `/api` to Express on `127.0.0.1:3102`. Files under `deploy/` are the systemd unit, the Nginx site, and `vm-deploy.sh`. `.github/workflows/deploy-developer-2.yml` runs that script over SSH on every push to `bd_deployment`. The API keys stay in `.env` on the VM.
 
+On the VM, pull `bd_deployment` and redeploy with:
+
+```bash
+bash /home/user/projects/developer-2/transcript-to-jira/deploy/vm-deploy.sh
+```
+
 ## Project layout
 
 ```
