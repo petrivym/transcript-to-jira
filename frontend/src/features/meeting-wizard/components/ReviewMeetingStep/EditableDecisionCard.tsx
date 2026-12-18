@@ -5,6 +5,7 @@ import {
   CardContent,
   Chip,
   TextField,
+  Typography,
 } from '@eleks-ui/components';
 import type { ReviewableDecision } from '../../types/meetingDraft';
 import { EvidenceBlock } from './EvidenceBlock';
@@ -15,6 +16,8 @@ import {
 
 interface EditableDecisionCardProps {
   decision: ReviewableDecision;
+  /** 1-based position shown as "#n" in the card header. */
+  number?: number;
   onChange: (decision: ReviewableDecision) => void;
   onReject?: () => void;
   onRestore?: () => void;
@@ -24,6 +27,7 @@ interface EditableDecisionCardProps {
 
 export const EditableDecisionCard = ({
   decision,
+  number,
   onChange,
   onReject,
   onRestore,
@@ -40,11 +44,7 @@ export const EditableDecisionCard = ({
   return (
     <Card
       variant="outlined"
-      sx={
-        isRejected
-          ? { opacity: 0.65, bgcolor: 'action.hover' }
-          : undefined
-      }
+      sx={isRejected ? { opacity: 0.65, bgcolor: 'action.hover' } : undefined}
     >
       <CardContent sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
         <Box
@@ -66,6 +66,15 @@ export const EditableDecisionCard = ({
               minWidth: 0,
             }}
           >
+            {typeof number === 'number' && (
+              <Typography
+                variant="subtitle2"
+                component="span"
+                aria-label={`Decision ${number}`}
+              >
+                #{number}
+              </Typography>
+            )}
             {isRejected ? (
               <Chip label="Rejected" size="small" variant="outlined" />
             ) : null}

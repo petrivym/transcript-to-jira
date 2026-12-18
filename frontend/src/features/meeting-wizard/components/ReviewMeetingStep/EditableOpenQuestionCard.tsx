@@ -5,6 +5,7 @@ import {
   CardContent,
   Chip,
   TextField,
+  Typography,
 } from '@eleks-ui/components';
 import type { ReviewableOpenQuestion } from '../../types/meetingDraft';
 import { EvidenceBlock } from './EvidenceBlock';
@@ -15,6 +16,8 @@ import {
 
 interface EditableOpenQuestionCardProps {
   question: ReviewableOpenQuestion;
+  /** 1-based position shown as "#n" in the card header. */
+  number?: number;
   onChange: (question: ReviewableOpenQuestion) => void;
   onReject?: () => void;
   onRestore?: () => void;
@@ -24,6 +27,7 @@ interface EditableOpenQuestionCardProps {
 
 export const EditableOpenQuestionCard = ({
   question,
+  number,
   onChange,
   onReject,
   onRestore,
@@ -40,11 +44,7 @@ export const EditableOpenQuestionCard = ({
   return (
     <Card
       variant="outlined"
-      sx={
-        isRejected
-          ? { opacity: 0.65, bgcolor: 'action.hover' }
-          : undefined
-      }
+      sx={isRejected ? { opacity: 0.65, bgcolor: 'action.hover' } : undefined}
     >
       <CardContent sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
         <Box
@@ -66,6 +66,15 @@ export const EditableOpenQuestionCard = ({
               minWidth: 0,
             }}
           >
+            {typeof number === 'number' && (
+              <Typography
+                variant="subtitle2"
+                component="span"
+                aria-label={`Open question ${number}`}
+              >
+                #{number}
+              </Typography>
+            )}
             {isRejected ? (
               <Chip label="Rejected" size="small" variant="outlined" />
             ) : null}
@@ -136,8 +145,7 @@ export const EditableOpenQuestionCard = ({
               const value = event.target.value;
               onChange({
                 ...question,
-                relatedActionSummary:
-                  value.trim().length === 0 ? null : value,
+                relatedActionSummary: value.trim().length === 0 ? null : value,
               });
             }}
           />

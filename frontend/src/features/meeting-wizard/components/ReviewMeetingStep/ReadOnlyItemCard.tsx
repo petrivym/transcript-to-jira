@@ -33,11 +33,7 @@ export const ReadOnlyItemCard = ({
             variant="body2"
             sx={{ mb: 1, whiteSpace: 'pre-wrap' }}
           >
-            <Typography
-              component="span"
-              variant="body2"
-              color="text.secondary"
-            >
+            <Typography component="span" variant="body2" color="text.secondary">
               {field.label}:{' '}
             </Typography>
             {field.value}

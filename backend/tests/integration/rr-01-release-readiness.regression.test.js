@@ -293,10 +293,14 @@ describe('RR-01 Release Readiness Review regression', () => {
             /partially_read/i.test(question.question),
           ),
         );
-        assert.ok(
+        // Meeting-level outcomes (no related Action) are dropped by the validator:
+        // the lastReadAt decision and the mobile-client migration question.
+        assert.deepEqual(result.decisions, []);
+        assert.equal(
           result.openQuestions.some((question) =>
             /migrated|new endpoint|mobile clients/i.test(question.question),
           ),
+          false,
         );
 
         assert.equal(

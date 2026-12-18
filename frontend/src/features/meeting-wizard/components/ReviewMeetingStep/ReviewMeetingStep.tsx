@@ -14,7 +14,7 @@ import type {
 } from '../../../../shared/api';
 import {
   groupOutcomesByAction,
-  relatedGroupHasItems,
+  type ActionWithRelatedContext,
 } from '../../helpers/groupOutcomesByAction';
 import { getActionFieldErrors } from '../../helpers/isMeetingDraftReady';
 import {
@@ -35,9 +35,6 @@ import { AnalysisModelInfo } from '../AnalysisModelInfo/AnalysisModelInfo';
 import { AnalysisUsageStats } from '../AnalysisUsageStats/AnalysisUsageStats';
 import { ActionItemCard } from './ActionItemCard';
 import { CategorySection } from './CategorySection';
-import { EditableDecisionCard } from './EditableDecisionCard';
-import { EditableOpenQuestionCard } from './EditableOpenQuestionCard';
-import { EditableRiskCard } from './EditableRiskCard';
 import {
   RelatedContextPanel,
   type RelatedContextCategory,
@@ -52,8 +49,7 @@ interface ReviewMeetingStepProps {
   onChange: (draft: MeetingAnalysisDraft) => void;
 }
 
-type ReviewSectionId =
-  'review-section-actions' | 'review-section-meeting-level';
+type ReviewSectionId = 'review-section-actions';
 
 type RejectableCategory = 'actions' | 'decisions' | 'risks' | 'openQuestions';
 
@@ -90,7 +86,6 @@ export const ReviewMeetingStep = ({
   onChange,
 }: ReviewMeetingStepProps) => {
   const jiraUsers = useJiraUsers();
-  const [meetingLevelExpanded, setMeetingLevelExpanded] = useState(true);
   const [highlight, setHighlight] = useState<{
     actionId: string;
     target: ActionHighlightTarget;
@@ -143,29 +138,13 @@ export const ReviewMeetingStep = ({
   const fieldErrors = getActionFieldErrors(draft);
   const grouped = useMemo(() => groupOutcomesByAction(draft), [draft]);
 
-  const visibleActions = grouped.actionsWithRelated.map((item) => item.action);
-  const activeActions = visibleActions.filter(
-    (action) => action.reviewStatus === 'active',
-  );
-  const meetingLevelCount =
-    grouped.meetingLevel.decisions.length +
-    grouped.meetingLevel.risks.length +
-    grouped.meetingLevel.openQuestions.length;
-
   const navigateToSection = (sectionId: ReviewSectionId) => {
-    if (sectionId === 'review-section-meeting-level') {
-      setMeetingLevelExpanded(true);
-    }
-
-    window.setTimeout(
-      () => {
-        document.getElementById(sectionId)?.scrollIntoView({
-          behavior: 'smooth',
-          block: 'start',
-        });
-      },
-      sectionId === 'review-section-meeting-level' ? 80 : 0,
-    );
+    window.setTimeout(() => {
+      document.getElementById(sectionId)?.scrollIntoView({
+        behavior: 'smooth',
+        block: 'start',
+      });
+    }, 0);
   };
 
   const updateAction = (updated: EditableActionDraft) => {
@@ -204,39 +183,6 @@ export const ReviewMeetingStep = ({
     });
   };
 
-  const actionLinkOptions = activeActions.map((action) => ({
-    id: action.id,
-    summary: action.summary,
-  }));
-
-  const linkDecisionToAction = (decisionId: string, actionId: string) => {
-    onChange({
-      ...draft,
-      decisions: draft.decisions.map((decision) =>
-        decision.id === decisionId
-          ? { ...decision, relatedActionIds: [actionId] }
-          : decision,
-      ),
-    });
-  };
-
-  const linkQuestionToAction = (questionId: string, actionId: string) => {
-    const actionSummary =
-      activeActions.find((action) => action.id === actionId)?.summary ?? null;
-    onChange({
-      ...draft,
-      openQuestions: draft.openQuestions.map((question) =>
-        question.id === questionId
-          ? {
-              ...question,
-              relatedActionIds: [actionId],
-              relatedActionSummary: actionSummary,
-            }
-          : question,
-      ),
-    });
-  };
-
   /** Attach an outcome to (or detach it from) an Action via relatedActionIds. */
   const setRelatedContextLink = (
     category: RelatedContextCategory,
@@ -257,7 +203,12 @@ export const ReviewMeetingStep = ({
           : draft.risks,
       openQuestions:
         category === 'openQuestions'
-          ? updateActionLinks(draft.openQuestions, matchesId, actionId, attached)
+          ? updateActionLinks(
+              draft.openQuestions,
+              matchesId,
+              actionId,
+              attached,
+            )
           : draft.openQuestions,
     });
   };
@@ -296,7 +247,12 @@ export const ReviewMeetingStep = ({
 
     onChange({
       ...draft,
-      decisions: updateActionLinks(draft.decisions, isAttached, actionId, false),
+      decisions: updateActionLinks(
+        draft.decisions,
+        isAttached,
+        actionId,
+        false,
+      ),
       risks: updateActionLinks(draft.risks, isAttached, actionId, false),
       openQuestions: updateActionLinks(
         draft.openQuestions,
@@ -347,12 +303,54 @@ export const ReviewMeetingStep = ({
     });
   };
 
+  const renderActionCard = (
+    { action, related }: ActionWithRelatedContext,
+    index: number,
+  ) => (
+    <ActionItemCard
+      key={action.id}
+      action={action}
+      number={index + 1}
+      jiraUsers={jiraUsers.users}
+      jiraUsersLoading={jiraUsers.isLoading}
+      jiraUsersError={jiraUsers.error}
+      summaryError={fieldErrors[action.id]?.summary}
+      descriptionError={fieldErrors[action.id]?.description}
+      highlightedTarget={
+        highlight?.actionId === action.id ? highlight.target : undefined
+      }
+      onHighlightClear={() => setHighlight(null)}
+      onChange={updateAction}
+      onReject={() => setItemReviewStatus('actions', action.id, 'rejected')}
+      onRestore={() => setItemReviewStatus('actions', action.id, 'active')}
+      relatedContext={
+        <RelatedContextPanel
+          panelId={`action-${action.id}`}
+          actionId={action.id}
+          related={related}
+          instanceKeyPrefix={`${action.id}::`}
+          onDecisionChange={updateDecision}
+          onRiskChange={updateRisk}
+          onQuestionChange={updateQuestion}
+          onAdd={(category, id) =>
+            setRelatedContextLink(category, id, action.id, true)
+          }
+          onRemove={(category, id) =>
+            setRelatedContextLink(category, id, action.id, false)
+          }
+          onAddAll={() => addAllRelatedContext(action.id)}
+          onRemoveAll={() => removeAllRelatedContext(action.id)}
+        />
+      }
+    />
+  );
+
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
       <Heading
         variant="section"
         title="Meeting Analysis"
-        subtitle="Review actions with their related context. Meeting-level outcomes are listed separately."
+        subtitle="Review actions with their related context."
       />
 
       <Box
@@ -375,17 +373,10 @@ export const ReviewMeetingStep = ({
         aria-label="Review sections"
       >
         <Chip
-          label={`Actions (${visibleActions.length})`}
+          label={`Actions (${grouped.actionsWithRelated.length})`}
           size="small"
           clickable
           onClick={() => navigateToSection('review-section-actions')}
-          sx={chipSx}
-        />
-        <Chip
-          label={`Meeting-level (${meetingLevelCount})`}
-          size="small"
-          clickable
-          onClick={() => navigateToSection('review-section-meeting-level')}
           sx={chipSx}
         />
       </Box>
@@ -437,109 +428,10 @@ export const ReviewMeetingStep = ({
       <CategorySection
         id="review-section-actions"
         title="Actions"
-        count={visibleActions.length}
+        count={grouped.actionsWithRelated.length}
         emptyMessage="No action items."
       >
-        {grouped.actionsWithRelated.map(({ action, related }) => (
-          <ActionItemCard
-            key={action.id}
-            action={action}
-            jiraUsers={jiraUsers.users}
-            jiraUsersLoading={jiraUsers.isLoading}
-            jiraUsersError={jiraUsers.error}
-            summaryError={fieldErrors[action.id]?.summary}
-            descriptionError={fieldErrors[action.id]?.description}
-            highlightedTarget={
-              highlight?.actionId === action.id ? highlight.target : undefined
-            }
-            onHighlightClear={() => setHighlight(null)}
-            onChange={updateAction}
-            onReject={() =>
-              setItemReviewStatus('actions', action.id, 'rejected')
-            }
-            onRestore={() =>
-              setItemReviewStatus('actions', action.id, 'active')
-            }
-            relatedContext={
-              <RelatedContextPanel
-                panelId={`action-${action.id}`}
-                actionId={action.id}
-                related={related}
-                instanceKeyPrefix={`${action.id}::`}
-                onDecisionChange={updateDecision}
-                onRiskChange={updateRisk}
-                onQuestionChange={updateQuestion}
-                onAdd={(category, id) =>
-                  setRelatedContextLink(category, id, action.id, true)
-                }
-                onRemove={(category, id) =>
-                  setRelatedContextLink(category, id, action.id, false)
-                }
-                onAddAll={() => addAllRelatedContext(action.id)}
-                onRemoveAll={() => removeAllRelatedContext(action.id)}
-              />
-            }
-          />
-        ))}
-      </CategorySection>
-
-      <CategorySection
-        id="review-section-meeting-level"
-        title="Meeting-level Outcomes"
-        count={meetingLevelCount}
-        emptyMessage="No meeting-level outcomes. All Decisions, Risks, and Open Questions are linked to Action Items."
-        collapsible
-        expanded={meetingLevelExpanded}
-        onExpandedChange={setMeetingLevelExpanded}
-      >
-        {relatedGroupHasItems(grouped.meetingLevel) && (
-          <Box sx={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
-            {grouped.meetingLevel.decisions.length > 0 && (
-              <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.5 }}>
-                <Typography variant="subtitle1">Decisions</Typography>
-                {grouped.meetingLevel.decisions.map((decision) => (
-                  <EditableDecisionCard
-                    key={decision.id}
-                    decision={decision}
-                    onChange={updateDecision}
-                    actionLinkOptions={actionLinkOptions}
-                    onLinkToAction={(actionId) =>
-                      linkDecisionToAction(decision.id, actionId)
-                    }
-                  />
-                ))}
-              </Box>
-            )}
-            {grouped.meetingLevel.risks.length > 0 && (
-              <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.5 }}>
-                <Typography variant="subtitle1">Risks & Blockers</Typography>
-                {grouped.meetingLevel.risks.map((risk) => (
-                  <EditableRiskCard
-                    key={risk.id}
-                    risk={risk}
-                    onChange={updateRisk}
-                  />
-                ))}
-              </Box>
-            )}
-            {grouped.meetingLevel.openQuestions.length > 0 && (
-              <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.5 }}>
-                <Typography variant="subtitle1">Open Questions</Typography>
-                {grouped.meetingLevel.openQuestions.map((question) => (
-                  <EditableOpenQuestionCard
-                    key={question.id}
-                    question={question}
-                    onChange={updateQuestion}
-                    actionLinkOptions={actionLinkOptions}
-                    onLinkToAction={(actionId) =>
-                      linkQuestionToAction(question.id, actionId)
-                    }
-                  />
-                ))}
-              </Box>
-            )}
-          </Box>
-        )}
+        {grouped.actionsWithRelated.map(renderActionCard)}
       </CategorySection>
 
       <Box sx={{ display: 'grid', gap: 2 }}>

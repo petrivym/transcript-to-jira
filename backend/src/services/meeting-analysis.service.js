@@ -3,6 +3,7 @@ import { ERROR_CODES, ERROR_MESSAGES } from '../constants/errors.js';
 import { AppError, createAppError } from '../errors/app-error.js';
 import { toPublicClaudeCost } from '../helpers/calculate-claude-cost.js';
 import { buildClaudeModelInfo } from '../helpers/claude-model-info.js';
+import { isScenarioDocument } from '../helpers/scenario-document.js';
 import { buildJiraUserRoster } from '../prompts/meeting-analysis.prompt.js';
 import { validateAnalysisBusinessRules } from '../validators/analysis-business.validator.js';
 import { analyzeTranscriptWithClaude } from './claude-analysis.service.js';
@@ -59,7 +60,18 @@ export const processTranscriptInput = async ({ transcript, source }) => {
     throw error;
   }
 
-  const { inputValidation, ...modelOutput } = result.analysis;
+  const { inputValidation: modelInputValidation, ...modelOutput } =
+    result.analysis;
+  // A coherent structured QA document (TS-n scenarios with Transcript /
+  // Expected Output / Must Not Invent sections) is never rejected: it is
+  // always "uncertain" (not a plain conversation) and analysis continues.
+  const inputValidation = isScenarioDocument(canonicalTranscript)
+    ? {
+        status: 'uncertain',
+        reason:
+          'Structured test-scenario document: only the Transcript sections are used as evidence.',
+      }
+    : modelInputValidation;
   const modelInfo = buildClaudeModelInfo({
     analysisModelId: result.modelId,
     analysisEffort: result.effort,

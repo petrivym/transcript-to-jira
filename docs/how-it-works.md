@@ -24,6 +24,8 @@ The user pastes or uploads a meeting transcript. In a single call, the backend s
 
 The model also picks the Jira owner of each Action: the system prompt lists active Jira users as `[U1] Name` refs, and the schema field `ownerJiraRefs` returns one ref when sure, several only if the transcript cannot distinguish them (user confirms), or `[]`. The server only looks refs up in the real user list; it never matches names itself and the model never sees account IDs.
 
+**Structured test-scenario documents** (`TS-01`, `TS-02`, ... with `Transcript`, `Expected Output`, `Must Not Invent`, `Expected Result` sections) are recognized by `helpers/scenario-document.js` and the prompt section `<structured_document_rules>`. They are never rejected: `inputValidation` is always `uncertain`. Each scenario is an independent context, only the `Transcript` sections count as evidence (the validator checks evidence, owners, deadlines and priority against them only, so `Priority: Critical` metadata is never evidence; instead a scenario's own `Priority:` header is applied as the Priority of that scenario's Actions when its Transcript gives none, mapped Critical→Highest, High, Medium, Low), and identical Actions in different scenarios are not deduplicated. Regression fixture: `backend/tests/fixtures/ten-test-scenarios.md` (generated from the ten `analyzer-benchmark` fixtures) with mocked-model tests in `tests/integration/structured-scenarios.integration.test.js`.
+
 After Claude, the backend runs **deterministic business validation** (no second LLM call and no Jira): it checks evidence, IDs, relationships, owner/deadline/priority (partially), and deduplication.
 
 The frontend shows the result in wizard Step 2: actions are editable, other categories are read-only.
@@ -319,7 +321,7 @@ File: `backend/src/schemas/analysis.schema.js`
 | `summary`          | string                |
 | `description`      | string                |
 | `context`          | string \| null        |
-| `relatedActionIds` | string[]              | Action IDs; `[]` if meeting-level |
+| `relatedActionIds` | string[]              | Action IDs; never empty (unlinked items are dropped) |
 | `evidence`         | Evidence              |
 
 #### Risk
@@ -409,7 +411,7 @@ The model acts as an expert meeting analyst. It must:
 `relatedActionIds` are filled **only** when there is sufficient evidence of the link.
 
 - Risk about staging ↔ Action "Mike contact infrastructure" → link.
-- Meeting-level Decision without a concrete task → `[]`.
+- Meeting-level Decision (no related Action) → **not returned**; the validator drops any Decision, Risk or Open Question left without a surviving Action link (`UNLINKED_OUTCOME_DROPPED` warning).
 - Do not infer a link from merely similar words.
 - Do not create an Action just to "attach" a Decision/Risk/Question to it.
 
@@ -421,11 +423,13 @@ The model acts as an expert meeting analyst. It must:
 - there is an explicit assignment (`John will …`, `Sarah, please …`);
 - responsibility is clearly established.
 
-**`candidate`** when:
+**`candidate`** (a **Follow-up Ticket**: shown in Step 2 in the same Actions list as confirmed Actions, and exported as one unassigned Jira Task) when:
 
 - the need for work is obvious;
 - no owner has been assigned yet;
 - the team acknowledges the work needs to be done.
+
+Follow-up rules enforced by the validator: a candidate whose evidence is only tentative ("Maybe we should…", "We could discuss…", "worth considering") is dropped (`SUGGESTION_NOT_FOLLOW_UP`); a candidate is always `jiraIssueType: Task`; a candidate repeating a confirmed Action's summary (case, articles and punctuation ignored) or another candidate is folded into it (no duplicate ticket). The Jira description of a Follow-up adds an **Evidence** section (the transcript quote) next to **Missing Information**. Step 3 never re-creates an issue already created.
 
 **Do not create an Action from:**
 
@@ -537,8 +541,8 @@ Finding codes (`ANALYSIS_VALIDATION_CODES`):
 
 1. **Evidence (hard):** for every item in all categories, the quote must be an exact substring (Unicode NFC). Otherwise the item is dropped and an error is raised. Exception: a nested Acceptance Criterion with invalid evidence is dropped with an `INVALID_EVIDENCE` **warning** (not an error), because its Action stays valid and nothing is left for the reviewer to fix; Step 2 shows warnings in a non-blocking alert.
 2. **IDs (hard):** required, non-empty; duplicates within a category are errors.
-3. **relatedActionIds (hard + cleanup):** must be an array; unknown refs → error / cleanup; remapped after dedupe.
-4. **Owner (soft, actions):** the name must appear in the transcript with commitment cues; otherwise `null` + warning.
+3. **relatedActionIds (hard + cleanup):** must be an array; unknown refs → error / cleanup; remapped after dedupe. A Decision, Risk or Open Question left with no surviving Action link is dropped with an `UNLINKED_OUTCOME_DROPPED` warning: meeting-level outcomes (not related to any Action) are not supported.
+4. **Owner (soft, actions):** the name must appear in the transcript, and the commitment or assignment cue (`I'll …`, `I can do that`, `John will …`, `Mike, please …`) must come from the Action's own evidence quote or the transcript line containing it, never from elsewhere in the transcript. A speaker label alone, `I can help` (willingness), `I can't` and another speaker's task do not establish ownership; otherwise `null` + warning.
 5. **Deadline (soft, actions):** the text must appear in the transcript and in the quote; otherwise `null` + warning.
 6. **Priority (soft, actions):** keyword support required; otherwise `null` + warning.
 7. **Action dedupe (soft):** identical normalized `summary + ownerName` are merged; relationships are remapped.

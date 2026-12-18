@@ -316,7 +316,17 @@ export const buildJiraIssueDescription = (
     content.push(createBulletList(relatedOpenQuestions));
   }
 
-  // 7. Missing Information
+  // 7. Evidence: a Follow-up has no committed owner, so the transcript line that
+  // established the need travels with the ticket.
+  if (action.status === 'candidate') {
+    const evidenceParagraphs = textToParagraphNodes(action.evidenceQuote ?? '');
+    if (evidenceParagraphs.length > 0) {
+      content.push(createHeading('Evidence'));
+      content.push(...evidenceParagraphs);
+    }
+  }
+
+  // 8. Missing Information
   const missingItems = action.missingInformation
     .map((item) => item.trim())
     .filter((item) => item.length > 0)

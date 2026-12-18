@@ -51,6 +51,7 @@ import type {
 import { AssigneeSelect } from '../AssigneeSelect/AssigneeSelect';
 import { DueDatePicker } from '../DueDatePicker/DueDatePicker';
 import { IssueTypeBadge, IssueTypeIcon } from '../IssueTypeBadge/IssueTypeBadge';
+import { WizardActionBar } from '../WizardActionBar/WizardActionBar';
 import { AdfDescriptionPreview } from './AdfDescriptionPreview';
 
 const EMPTY_JIRA_CONFIGURATION: JiraConfiguration = {
@@ -864,26 +865,28 @@ export const ExportResultsStep = ({
         </CardContent>
       </Card>
 
-      <Stack
-        direction={{ xs: 'column', sm: 'row' }}
-        spacing={2}
-        alignItems={{ xs: 'stretch', sm: 'center' }}
-        justifyContent={onBack ? 'space-between' : 'flex-end'}
-      >
-        {onBack && (
-          <Button variant="outlined" onClick={onBack} disabled={isCreating}>
-            Back
-          </Button>
-        )}
-        <Button
-          variant="contained"
-          onClick={handleCreateAll}
-          disabled={!canCreateIssues}
-          loading={isCreating}
+      <WizardActionBar>
+        <Stack
+          direction={{ xs: 'column', sm: 'row' }}
+          spacing={2}
+          alignItems={{ xs: 'stretch', sm: 'center' }}
+          justifyContent={onBack ? 'space-between' : 'flex-end'}
         >
-          Create Jira Issues
-        </Button>
-      </Stack>
+          {onBack && (
+            <Button variant="outlined" onClick={onBack} disabled={isCreating}>
+              Back
+            </Button>
+          )}
+          <Button
+            variant="contained"
+            onClick={handleCreateAll}
+            disabled={!canCreateIssues}
+            loading={isCreating}
+          >
+            Create Jira Issues
+          </Button>
+        </Stack>
+      </WizardActionBar>
 
       {isCreating && (
         <Card variant="outlined">

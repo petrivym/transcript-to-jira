@@ -6,16 +6,11 @@ import {
   Chip,
   MenuItem,
   TextField,
-  Tooltip,
   Typography,
 } from '@eleks-ui/components';
 import type { ReactNode } from 'react';
 import { PRIORITY_OPTIONS } from '../../constants/ticket';
 import type { ActionHighlightTarget } from '../../helpers/parseValidationWarning';
-import {
-  formatActionStatusLabel,
-  getActionStatusHelpText,
-} from '../../helpers/formatActionStatus';
 import type {
   AssigneeCandidate,
   EditableActionDraft,
@@ -30,6 +25,8 @@ import { EvidenceBlock } from './EvidenceBlock';
 
 interface ActionItemCardProps {
   action: EditableActionDraft;
+  /** 1-based position shown as "#n" in the card header. */
+  number?: number;
   /** Active Jira users offered in the Owner dropdown. */
   jiraUsers?: AssigneeCandidate[];
   jiraUsersLoading?: boolean;
@@ -51,6 +48,7 @@ const HIGHLIGHT_HELPER_TEXT =
 
 export const ActionItemCard = ({
   action,
+  number,
   jiraUsers = [],
   jiraUsersLoading = false,
   jiraUsersError = null,
@@ -73,9 +71,6 @@ export const ActionItemCard = ({
         }
       : {};
   const isRejected = action.reviewStatus === 'rejected';
-  const statusLabel = formatActionStatusLabel(action.status);
-  const statusHelp = getActionStatusHelpText(action.status);
-  const statusColor = action.status === 'confirmed' ? 'success' : 'warning';
   const readOnly = isRejected;
   const hasUnresolvedGaps =
     !isRejected &&
@@ -127,11 +122,16 @@ export const ActionItemCard = ({
               flexWrap: 'wrap',
             }}
           >
-            <Tooltip title={statusHelp}>
-              <span>
-                <Chip label={statusLabel} color={statusColor} size="small" />
-              </span>
-            </Tooltip>
+            {typeof number === 'number' && (
+              <Typography
+                variant="subtitle2"
+                component="span"
+                aria-label={`Action ${number}`}
+              >
+                #{number}
+              </Typography>
+            )}
+            <IssueTypeBadge type={action.jiraIssueType} />
             {isRejected && (
               <Chip label="Rejected" size="small" variant="outlined" />
             )}
@@ -175,27 +175,21 @@ export const ActionItemCard = ({
           ) : null}
         </Box>
 
-        <Box sx={{ display: 'flex', alignItems: 'flex-start', gap: 1.5 }}>
-          <IssueTypeBadge
-            type={action.jiraIssueType}
-            sx={{ mt: 2, flexShrink: 0 }}
-          />
-          <TextField
-            label="Summary"
-            required={!readOnly}
-            fullWidth
-            value={action.summary}
-            disabled={readOnly}
-            onChange={(event) =>
-              onChange({
-                ...action,
-                summary: event.target.value,
-              })
-            }
-            error={!readOnly && Boolean(summaryError)}
-            helperText={!readOnly ? summaryError : undefined}
-          />
-        </Box>
+        <TextField
+          label="Summary"
+          required={!readOnly}
+          fullWidth
+          value={action.summary}
+          disabled={readOnly}
+          onChange={(event) =>
+            onChange({
+              ...action,
+              summary: event.target.value,
+            })
+          }
+          error={!readOnly && Boolean(summaryError)}
+          helperText={!readOnly ? summaryError : undefined}
+        />
 
         <TextField
           label="Description"
@@ -222,7 +216,9 @@ export const ActionItemCard = ({
           candidates={action.assigneeCandidates}
           disabled={readOnly || (jiraUsersLoading && jiraUsers.length === 0)}
           warning={
-            highlightedTarget === 'ownerName' ? HIGHLIGHT_HELPER_TEXT : undefined
+            highlightedTarget === 'ownerName'
+              ? HIGHLIGHT_HELPER_TEXT
+              : undefined
           }
           helperText={
             jiraUsersError
@@ -232,7 +228,9 @@ export const ActionItemCard = ({
                 : undefined
           }
           ariaLabel={`Owner for ${action.summary || action.id}`}
-          onBlur={highlightedTarget === 'ownerName' ? onHighlightClear : undefined}
+          onBlur={
+            highlightedTarget === 'ownerName' ? onHighlightClear : undefined
+          }
           onChange={(assignee) =>
             // Any explicit choice (including Unassigned) confirms the owner.
             onChange({ ...action, assignee, assigneeCandidates: [] })
@@ -245,7 +243,9 @@ export const ActionItemCard = ({
           transcriptText={action.dueDateText}
           disabled={readOnly}
           warning={
-            highlightedTarget === 'dueDateText' ? HIGHLIGHT_HELPER_TEXT : undefined
+            highlightedTarget === 'dueDateText'
+              ? HIGHLIGHT_HELPER_TEXT
+              : undefined
           }
           ariaLabel={`Due date for ${action.summary || action.id}`}
           onBlur={

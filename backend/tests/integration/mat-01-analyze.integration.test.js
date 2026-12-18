@@ -156,7 +156,7 @@ describe('MAT-01 Phase 1 — mocked Claude /analyze integration', () => {
         assert.equal(analysis.risks[0].ownerName, 'Sarah');
         assert.equal(analysis.openQuestions[0].ownerName, 'Mike');
         assert.deepEqual(analysis.risks[0].relatedActionIds, ['action-1']);
-        assert.deepEqual(analysis.decisions[0].relatedActionIds, []);
+        assert.deepEqual(analysis.decisions[0].relatedActionIds, ['action-1']);
       },
     );
   });
@@ -185,7 +185,7 @@ describe('MAT-01 Phase 1 — mocked Claude /analyze integration', () => {
           impact: null,
           mitigation: null,
           ownerName: null,
-          relatedActionIds: [],
+          relatedActionIds: ['action-nulls'],
           evidence: { quote: 'Possible delay' },
         },
       ],
@@ -196,7 +196,7 @@ describe('MAT-01 Phase 1 — mocked Claude /analyze integration', () => {
           context: null,
           relatedActionSummary: null,
           ownerName: null,
-          relatedActionIds: [],
+          relatedActionIds: ['action-nulls'],
           evidence: { quote: 'What is the launch date?' },
         },
       ],

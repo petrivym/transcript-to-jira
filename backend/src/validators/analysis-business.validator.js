@@ -3,6 +3,12 @@
  * Deterministic grounding checks only — no Jira lookup and no second LLM call.
  */
 
+import {
+  findScenarioIndex,
+  getEvidenceSource,
+  parseScenarioDocument,
+} from "../helpers/scenario-document.js";
+
 /** Validation finding codes (embedded in error/warning message strings). */
 export const ANALYSIS_VALIDATION_CODES = {
   MISSING_ITEM_ID: "MISSING_ITEM_ID",
@@ -13,6 +19,8 @@ export const ANALYSIS_VALIDATION_CODES = {
   RELATIONSHIP_REMAPPED: "RELATIONSHIP_REMAPPED",
   RELATIONSHIP_DROPPED_EVIDENCE: "RELATIONSHIP_DROPPED_EVIDENCE",
   RELATIONSHIP_DROPPED_UNAVAILABLE: "RELATIONSHIP_DROPPED_UNAVAILABLE",
+  UNLINKED_OUTCOME_DROPPED: "UNLINKED_OUTCOME_DROPPED",
+  SUGGESTION_NOT_FOLLOW_UP: "SUGGESTION_NOT_FOLLOW_UP",
 };
 
 /**
@@ -52,9 +60,43 @@ const normalizeForCompare = (value) =>
 const normalizeApostrophes = (value) =>
   normalizeUnicode(value).replace(/[\u2018\u2019\u2032\u02BC]/g, "'");
 
-/** First-person self-commitment cues (ASCII apostrophe after normalization). */
-const FIRST_PERSON_COMMITMENT_PATTERN =
-  /\b(I'll|I will|I'm going to|I am going to|I can)\b/i;
+/**
+ * First-person self-commitment cues (ASCII apostrophe after normalization).
+ * "I can" only counts as a commitment when it is not a refusal ("I can't",
+ * "I can not") and not bare willingness to help ("I can help"): willingness
+ * does not establish ownership.
+ */
+const FIRST_PERSON_COMMITMENT_SOURCE =
+  "I'll|I will|I'm going to|I am going to|I can(?!'t\\b)(?!\\s+not\\b)(?!\\s+help\\b)";
+const FIRST_PERSON_COMMITMENT_PATTERN = new RegExp(
+  `\\b(${FIRST_PERSON_COMMITMENT_SOURCE})`,
+  "i",
+);
+
+/**
+ * The evidence quote plus the transcript line(s) that contain it. Ownership cues
+ * are checked here, never against the whole transcript: another speaker's
+ * "I can help" or a speaker label elsewhere must not grant ownership.
+ *
+ * @param {string} transcript
+ * @param {string} quote
+ * @returns {string}
+ */
+const getEvidenceContext = (transcript, quote) => {
+  const normalizedQuote = normalizeApostrophes(quote).trim();
+  if (normalizedQuote.length === 0) {
+    return "";
+  }
+  const quoteBody = normalizedQuote.replace(/^[^:\n]+:\s*/, "").trim();
+  const lines = normalizeApostrophes(transcript)
+    .split(/\r?\n/)
+    .filter(
+      (line) =>
+        line.includes(normalizedQuote) ||
+        (quoteBody.length > 0 && line.includes(quoteBody)),
+    );
+  return [normalizedQuote, ...lines].join("\n");
+};
 
 /**
  * @param {string | null} priority
@@ -83,6 +125,38 @@ const isPrioritySupported = (priority, transcript, quote) => {
   }
 };
 
+/** Tentative wording: a suggestion or discussion topic, not agreed work. */
+const SUGGESTION_CUE_PATTERN =
+  /\b(maybe|perhaps|might|worth considering|we could|could discuss|if we have time|it would be nice)\b/i;
+
+/** Wording that states the work is needed / required. */
+const FIRM_NEED_CUE_PATTERN =
+  /\b(need(s)?\s+to|needs?\s+(\w+\s+)?to\s+be|has\s+to|have\s+to|must|required|ought\s+to)\b/i;
+
+/**
+ * A Follow-up (candidate Action) must be concrete work the team acknowledged.
+ * Evidence that is only tentative ("Maybe we should improve the logging.")
+ * is a suggestion or discussion topic and never becomes a ticket.
+ *
+ * @param {string} quote
+ * @returns {boolean}
+ */
+const isOnlySuggestion = (quote) =>
+  SUGGESTION_CUE_PATTERN.test(quote) && !FIRM_NEED_CUE_PATTERN.test(quote);
+
+/**
+ * Summary key for duplicate detection: case, articles and punctuation ignored.
+ *
+ * @param {string} value
+ * @returns {string}
+ */
+const normalizeSummaryKey = (value) =>
+  normalizeForCompare(String(value ?? ""))
+    .replace(/[^\p{L}\p{N}\s]/gu, " ")
+    .replace(/\b(a|an|the)\b/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+
 /**
  * @param {string} quote
  * @returns {boolean}
@@ -107,12 +181,12 @@ const hasOwnershipCommitmentCue = (ownerName, source) => {
   const escaped = ownerName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   const patterns = [
     new RegExp(
-      `\\b${escaped}\\b\\s*[:,]?\\s*(please\\s+)?(will|can|should|must|needs?\\s+to)\\b`,
+      `\\b${escaped}\\b\\s*[:,]?\\s*(please\\s+)?(will|can(?!\\s+help\\b)|should|must|needs?\\s+to)\\b`,
       "i",
     ),
     // Explicit self-commitment immediately after a speaker label, e.g. "Olena: I'll ..."
     new RegExp(
-      `\\b${escaped}\\b\\s*:\\s*(I'll|I will|I'm going to|I am going to|I can)\\b`,
+      `\\b${escaped}\\b\\s*:\\s*(${FIRST_PERSON_COMMITMENT_SOURCE})`,
       "i",
     ),
     new RegExp(
@@ -120,7 +194,9 @@ const hasOwnershipCommitmentCue = (ownerName, source) => {
       "i",
     ),
     new RegExp(`\\b${escaped}\\b\\s+will\\b`, "i"),
-    new RegExp(`^\\s*${escaped}\\s*:`, "im"),
+    // Vocative assignment: "Mike, please contact infrastructure today."
+    new RegExp(`\\b${escaped}\\b\\s*,\\s*please\\b`, "i"),
+    // A speaker label alone ("Mike: ...") is NOT a cue: speaking is not owning.
   ];
 
   return patterns.some((pattern) => pattern.test(normalized));
@@ -136,7 +212,7 @@ const hasSpeakerFirstPersonCommitment = (ownerName, source) => {
   const normalized = normalizeApostrophes(source);
   const escaped = ownerName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   const speakerCommitment = new RegExp(
-    `^\\s*${escaped}\\s*:\\s*.*\\b(I'll|I will|I'm going to|I am going to|I can)\\b`,
+    `^\\s*${escaped}\\s*:\\s*.*\\b(${FIRST_PERSON_COMMITMENT_SOURCE})`,
     "im",
   );
   return speakerCommitment.test(normalized);
@@ -251,14 +327,14 @@ const validateOwnerName = (ownerName, transcript, quote) => {
 
   const evidenceSource =
     typeof quote === "string" && quote.trim().length > 0 ? quote : "";
-  const combined = `${transcript}\n${evidenceSource}`;
+  // Cues must come from the evidence itself (the quote and its transcript
+  // line), not from elsewhere in the transcript.
+  const context = getEvidenceContext(transcript, evidenceSource);
 
   const supported =
     hasNonLatinOwnershipSupport(trimmedOwner, transcript, evidenceSource) ||
-    hasOwnershipCommitmentCue(trimmedOwner, evidenceSource) ||
-    hasSpeakerFirstPersonCommitment(trimmedOwner, evidenceSource) ||
-    hasOwnershipCommitmentCue(trimmedOwner, combined) ||
-    hasSpeakerFirstPersonCommitment(trimmedOwner, combined) ||
+    hasOwnershipCommitmentCue(trimmedOwner, context) ||
+    hasSpeakerFirstPersonCommitment(trimmedOwner, context) ||
     hasAttributedFirstPersonEvidence(trimmedOwner, transcript, evidenceSource);
 
   if (!supported) {
@@ -350,15 +426,17 @@ const validateDueDateText = (dueDateText, transcript, quote) => {
 };
 
 /**
- * Deduplicate actions by normalized summary + owner, mapping removed IDs to retained IDs.
+ * Deduplicate actions by scenario + normalized summary + owner, mapping removed IDs to retained IDs.
+ * A Follow-up (candidate) repeating a confirmed Action's summary is folded into it.
  *
  * @param {Array<{ id: string, summary: string, ownerName: string | null }>} actions
+ * @param {(action: any) => number} [scenarioOf]
  * @returns {{
  *   actions: typeof actions,
  *   remappedIds: Map<string, string>,
  * }}
  */
-const dedupeActionsWithRemap = (actions) => {
+const dedupeActionsWithRemap = (actions, scenarioOf = () => 0) => {
   /** @type {Map<string, { id: string, summary: string, ownerName: string | null }>} */
   const retainedByKey = new Map();
   /** @type {typeof actions} */
@@ -367,7 +445,8 @@ const dedupeActionsWithRemap = (actions) => {
   const remappedIds = new Map();
 
   for (const action of actions) {
-    const key = `${normalizeForCompare(action.summary)}::${normalizeForCompare(action.ownerName ?? "")}`;
+    // Scenarios are independent contexts: identical Actions in different ones stay separate.
+    const key = `${scenarioOf(action)}::${normalizeSummaryKey(action.summary)}::${normalizeForCompare(action.ownerName ?? "")}`;
     const retained = retainedByKey.get(key);
 
     if (retained) {
@@ -379,7 +458,33 @@ const dedupeActionsWithRemap = (actions) => {
     result.push(action);
   }
 
-  return { actions: result, remappedIds };
+  // A Follow-up (candidate) that repeats a confirmed Action of the same scenario
+  // is the same work: keep the confirmed Action only, so no duplicate ticket.
+  /** @type {Map<string, { id: string }>} */
+  const confirmedBySummary = new Map();
+  for (const action of result) {
+    if (action.status !== "candidate") {
+      const summaryKey = `${scenarioOf(action)}::${normalizeSummaryKey(action.summary)}`;
+      if (!confirmedBySummary.has(summaryKey)) {
+        confirmedBySummary.set(summaryKey, action);
+      }
+    }
+  }
+  const deduped = result.filter((action) => {
+    if (action.status !== "candidate") {
+      return true;
+    }
+    const confirmed = confirmedBySummary.get(
+      `${scenarioOf(action)}::${normalizeSummaryKey(action.summary)}`,
+    );
+    if (!confirmed) {
+      return true;
+    }
+    remappedIds.set(action.id, confirmed.id);
+    return false;
+  });
+
+  return { actions: deduped, remappedIds };
 };
 
 /**
@@ -625,7 +730,13 @@ const validateNestedAcceptanceCriteria = (
  *   },
  * }}
  */
-export const validateAnalysisBusinessRules = (transcript, analysis) => {
+export const validateAnalysisBusinessRules = (rawTranscript, analysis) => {
+  // Structured QA / test-scenario documents: only their Transcript sections are
+  // evidence, so Expected Output / Must Not Invent text and scenario metadata
+  // (for example "Priority: Critical") can never ground an item. The header
+  // priority is only applied as a fallback Action priority (see below).
+  const scenarioDocument = parseScenarioDocument(rawTranscript);
+  const transcript = getEvidenceSource(rawTranscript);
   const errors = [];
   const warnings = [];
 
@@ -692,6 +803,17 @@ export const validateAnalysisBusinessRules = (transcript, analysis) => {
       continue;
     }
 
+    // Follow-ups (candidate Actions) must be concrete work, never a suggestion.
+    if (action.status === "candidate" && isOnlySuggestion(quote)) {
+      warnings.push(
+        formatFinding(
+          ANALYSIS_VALIDATION_CODES.SUGGESTION_NOT_FOLLOW_UP,
+          `Action item ${itemLabel} was dropped because its evidence is only a suggestion or discussion topic, not concrete follow-up work.`,
+        ),
+      );
+      continue;
+    }
+
     const ownerResult = validateOwnerName(action.ownerName, transcript, quote);
     if (ownerResult.warning) {
       warnings.push(`Action item ${itemLabel}: ${ownerResult.warning}`);
@@ -713,6 +835,13 @@ export const validateAnalysisBusinessRules = (transcript, analysis) => {
         `Action item ${itemLabel}: Priority was cleared because it is not explicitly supported by the transcript.`,
       );
     }
+    // A scenario document states the priority of the whole scenario in its
+    // header ("Priority: Critical"): use it for that scenario's Actions when
+    // the Transcript itself gave none. Not applied across scenarios.
+    if (priority == null && scenarioDocument) {
+      const scenarioIndex = findScenarioIndex(scenarioDocument, quote);
+      priority = scenarioDocument.scenarios[scenarioIndex]?.priority ?? null;
+    }
 
     const missingResult = sanitizeMissingInformation(
       action.missingInformation,
@@ -729,8 +858,10 @@ export const validateAnalysisBusinessRules = (transcript, analysis) => {
       warnings,
     );
 
+    // Every Follow-up is exported as one Jira Task; Actions keep the AI class.
     const jiraIssueType =
-      action.jiraIssueType === 'Bug' || action.jiraIssueType === 'Task'
+      action.status !== 'candidate' &&
+      (action.jiraIssueType === 'Bug' || action.jiraIssueType === 'Task')
         ? action.jiraIssueType
         : 'Task';
 
@@ -759,7 +890,12 @@ export const validateAnalysisBusinessRules = (transcript, analysis) => {
   }
 
   // 5–6. Deduplicate remaining actions and build removed -> retained remap.
-  const { actions, remappedIds } = dedupeActionsWithRemap(validatedActions);
+  const { actions, remappedIds } = dedupeActionsWithRemap(
+    validatedActions,
+    scenarioDocument
+      ? (action) => findScenarioIndex(scenarioDocument, action.evidence?.quote)
+      : () => 0,
+  );
   if (remappedIds.size > 0) {
     warnings.push(
       "Duplicate action items with the same summary and owner were folded together.",
@@ -829,6 +965,18 @@ export const validateAnalysisBusinessRules = (transcript, analysis) => {
           warnings,
         },
       );
+
+      // Meeting-level outcomes are not supported: an item that no surviving
+      // Action relates to (never linked, or its Actions were dropped) is removed.
+      if (resolvedRelatedActionIds.length === 0) {
+        warnings.push(
+          formatFinding(
+            ANALYSIS_VALIDATION_CODES.UNLINKED_OUTCOME_DROPPED,
+            `${categoryLabel} ${itemIdOrIndex} was dropped because it is not linked to an Action Item (meeting-level outcomes are not supported).`,
+          ),
+        );
+        continue;
+      }
 
       result.push(buildItem(item, resolvedRelatedActionIds));
     }

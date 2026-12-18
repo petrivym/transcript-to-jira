@@ -23,7 +23,7 @@
         "summary": "Postpone reporting",
         "description": "Reporting moves to the next iteration.",
         "context": null,
-        "relatedActionIds": [],
+        "relatedActionIds": ["action-1"],
         "evidence": {
           "quote": "Sarah: Agreed we will postpone reporting to the next iteration."
         }

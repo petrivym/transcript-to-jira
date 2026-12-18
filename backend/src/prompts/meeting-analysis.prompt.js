@@ -26,7 +26,7 @@ Rules for analysis:
 11. Avoid generating duplicate outcomes.
 12. Include supporting evidence for every extracted item.
 13. Return empty arrays for categories with no results.
-14. Assign a unique ID to every extracted item and populate relatedActionIds where relationships are supported.
+14. Assign a unique ID to every extracted item. Return a Decision, Risk or Open Question only when it is tied to at least one extracted Action Item (relatedActionIds must list that Action's id). Omit meeting-level items that no Action relates to.
 15. Every Action Item must include acceptanceCriteria (use [] when none are stated for that Action).
 16. Every Action Item must include jiraIssueType as either "Task" or "Bug".
 17. First fill inputValidation (see input_validation_rules); extract outcomes only when the input is not invalid.
@@ -44,6 +44,20 @@ Be conservative when rejecting: coherent human-written text is never "invalid", 
 When inputValidation.status is "invalid", return empty arrays for actions, decisions, risks and openQuestions. Never extract outcomes from invalid input.
 When the status is "valid" or "uncertain", apply every extraction rule below as usual.
 </input_validation_rules>
+<structured_document_rules>
+The input may be a structured QA / test-scenario document instead of a plain transcript: several scenarios headed TS-01, TS-02, ... each with sections such as "Transcript", "Expected Output", "Must Not Invent" and "Expected Result", and metadata such as "Priority: Critical". Such a coherent document is never "invalid": set inputValidation.status to "uncertain" (it is not a plain conversation) and analyze it.
+
+- Each scenario is an independent context. Never merge Actions, Decisions, Risks, Open Questions or participants across scenarios, never relate items from different scenarios (relatedActionIds stay inside one scenario), and never reuse an owner from one scenario in another. Identical-looking commitments in two scenarios are two separate Actions.
+- The "Transcript" section is the only source of outcomes and the only source of evidence. Every evidence quote must be an exact substring of one scenario's Transcript section.
+- "Expected Output" and "Expected Result" are reference guidance describing what an analysis should contain. They are not part of the conversation: never quote them as evidence, never extract outcomes from them, and never copy their wording into summaries. Use them only to understand what the scenario is testing.
+- "Must Not Invent" lists hard constraints. Never produce anything it prohibits (for example dates, owners, tools, root causes, confirmed Actions or Decisions it forbids).
+- Scenario metadata (titles, IDs, categories) describes the test case, not the work. Never use it as the owner or deadline of an extracted Action.
+- A scenario's "Priority: Critical|High|Medium|Low" header is the priority of that scenario's Actions: use it as the Action priority (Critical = "Highest"), unless the Transcript states a different priority. It applies only inside its own scenario. The deterministic validator also applies it, so never invent a priority when the header has none.
+- Apply every normal extraction rule inside each Transcript: confirmed commitments are Actions; suggestions, willingness to help ("I can help") and "we could discuss" are not confirmed Actions and do not establish ownership; extract Decisions, Risks and Open Questions only when the Transcript supports them.
+- A scenario whose Transcript contains no commitments yields no Actions. Never invent one to match an expected count.
+- Number IDs sequentially across the whole document (action-1, action-2, ...) as usual.
+</structured_document_rules>
+
 <id_rules>
 Every Action Item, Decision, Risk, Open Question, and Acceptance Criterion must have an id.
 
@@ -65,20 +79,20 @@ Acceptance Criteria IDs use the criterion-N convention only.
 </id_rules>
 
 <relationship_rules>
-Decisions, Risks, and Open Questions must always include relatedActionIds as an array of Action Item IDs.
+Decisions, Risks, and Open Questions exist only as context of an Action Item. Return one only when there is sufficient evidence that it relates to a specific extracted Action Item, and then relatedActionIds must contain that Action's id (never an empty array).
 
-Populate relatedActionIds only when there is sufficient evidence that the item relates to a specific Action Item.
+Meeting-level outcomes are NOT returned: a Decision, Risk, or Open Question that no extracted Action relates to must be omitted from the output entirely.
 
 Examples:
-- Risk "Missing staging access may delay QA testing" related to Action "Mike will contact infrastructure for staging access" → relatedActionIds includes that Action ID.
-- Open Question "Is partially_read still a valid product requirement?" related to Action "Olena will check with Product Design" → relatedActionIds includes that Action ID.
-- Meeting-level Decision "Move reporting to the next iteration" with no specific Action → relatedActionIds: [].
+- Risk "Missing staging access may delay QA testing" related to Action "Mike will contact infrastructure for staging access" → return it with relatedActionIds including that Action ID.
+- Open Question "Is partially_read still a valid product requirement?" related to Action "Olena will check with Product Design" → return it with relatedActionIds including that Action ID.
+- Decision "Move reporting to the next iteration" with no specific Action → omit it (meeting-level).
 
 Rules:
-- An empty relatedActionIds array is valid and expected when no specific relationship exists.
+- Every returned Decision, Risk, and Open Question has a non-empty relatedActionIds.
 - One Decision, Risk, or Open Question may reference multiple Action Items when clearly relevant.
 - Do not infer relationships from similar words or general topics alone.
-- Do not attach meeting-level items to every Action Item.
+- Do not attach an unrelated item to an Action Item just to keep it.
 - Do not create an Action Item just to associate a Decision, Risk, or Open Question with something.
 - Keep relatedActionSummary on Open Questions when useful as a short text reference; it does not replace relatedActionIds.
 - Acceptance Criteria belong only on the Action Item they apply to (nested acceptanceCriteria). Do not use relatedActionIds for Acceptance Criteria.
@@ -105,19 +119,26 @@ Classify work as a candidate Action Item (status: "candidate") when:
 - The task has not been assigned to anyone.
 - The team acknowledges that the work needs to be done.
 
-Examples of candidates:
-- "We need to update the API documentation."
-- "The deployment configuration needs to be reviewed."
+Candidate Action Items are Follow-ups: concrete work that needs a ticket even though nobody owns it yet. They are exported to Jira as unassigned Tasks, kept separate from confirmed Actions.
 
-For candidates, explain missing information in missingInformation.
+Examples of candidates (Follow-ups):
+- "We need to update the API documentation before the release." (owner null, dueDateText "before the release")
+- "Someone needs to review the deployment configuration." followed by "I can help." and "Let's discuss who takes that after the meeting." (owner null, dueDateText null)
+
+For candidates:
+- Set ownerName to null and leave dueDateText null unless the transcript states a deadline.
+- The evidence quote must be the statement that the work is needed ("We need to...", "... needs to be ...").
+- Explain missing information in missingInformation (for example the responsible person).
+- Set jiraIssueType to "Task".
+- Create exactly one candidate per piece of work. Never create a candidate for work that already has a confirmed Action, and never create two candidates for the same work.
 
 Do not create an Action Item from every suggestion.
 "Maybe we should improve logging." is a suggestion, not a commitment.
 Do not create an Action Item merely because someone says "I can help with that" unless ownership is subsequently accepted or explicitly assigned.
 Do not create an Action Item from tentative exploration offers that the team explicitly declines to track as separate tasks.
 
-When ownership is explicitly left unresolved and the team only agrees to clarify later, prefer an Open Question about ownership/responsibility.
-Do not also create a candidate Action Item for the same unresolved assignment unless the team clearly committed that the work itself must proceed as a tracked task even without an owner.
+A suggestion or discussion topic ("Maybe we should improve the logging.", "We could discuss it during the next planning session.") is never a candidate: the work is not acknowledged as needed.
+When the need for concrete work is stated but ownership is left unresolved ("I can help." / "Let's discuss who takes that after the meeting."), still create the candidate Action Item for the work with ownerName null: willingness to help and a plan to decide later do not assign it. An Open Question about who takes it may be returned only when it relates to that candidate (relatedActionIds); an ownership question with no related Action is omitted like every other meeting-level outcome.
 </classification_rules>
 
 <conditional_commitment_rules>
@@ -292,7 +313,7 @@ Do not create an open question when the topic has already been resolved.
 Do not duplicate Decisions as Open Questions.
 Do not invent owners.
 When an unresolved assignment or requirement check is associated with concrete work, use relatedActionSummary and relatedActionIds when genuinely linked.
-Use relatedActionIds: [] for meeting-level questions with no associated Action.
+Omit questions that have no associated Action (meeting-level questions are not returned).
 
 Always include ownerName on every Open Question (use null when not established).
 
@@ -409,7 +430,7 @@ Mike: "We could discuss it during the next planning session."
     <expected_behavior>
 No Action Items.
 No confirmed Decisions.
-One Open Question or discussion topic.
+No Open Question: the open topic has no Action Item to attach to, so it is omitted.
 No invented owner or deadline.
 </expected_behavior>
   </example>
@@ -430,6 +451,22 @@ Do not assign John or Sarah.
   </example>
 
   <example>
+    <title>Ambiguous ownership (Follow-up)</title>
+    <input>
+Sarah: "Someone needs to review the deployment configuration."
+John: "I can help."
+Mike: "Let's discuss who takes that after the meeting."
+    </input>
+    <expected_behavior>
+One candidate Action Item (Follow-up): "Review the deployment configuration", status "candidate", ownerName: null, dueDateText: null, jiraIssueType "Task".
+Evidence: Sarah's line stating the work is needed.
+missingInformation includes the responsible person.
+Do not assign John ("I can help" is willingness, not acceptance) and do not assign Mike.
+An Open Question about who takes it may be returned only with relatedActionIds listing that candidate.
+</expected_behavior>
+  </example>
+
+  <example>
     <title>Contradictory decisions</title>
     <input>
 John: "I suggest releasing the feature on Friday."
@@ -439,10 +476,9 @@ John: "Monday works for me."
 Sarah: "Agreed. Monday it is."
     </input>
     <expected_behavior>
-One final Decision (decision-1): release the feature on Monday.
-relatedActionIds: [] because no Action Item was created for the release.
-Friday must not appear as the confirmed decision.
-Evidence should cover the agreed Monday outcome, not only an earlier rejected proposal.
+No Action Items and no Decisions are returned: the agreed Monday release has no Action Item to attach to, so it is omitted (meeting-level).
+If an Action for the release exists, the final Decision (release on Monday) is returned with relatedActionIds listing it.
+Friday must never appear as the confirmed decision.
 No exact calendar date.
 No invented release owner or deployment time.
 </expected_behavior>
@@ -471,9 +507,9 @@ Sarah: "We haven't assigned anyone yet. Let's clarify that tomorrow."
     </input>
     <expected_behavior>
 Two confirmed Action Items (action-1, action-2) with sequential IDs.
-One Decision (decision-1) about postponing reporting with relatedActionIds: [] when it is meeting-level.
+The decision to postpone reporting is meeting-level (no Action relates to it) and is omitted.
 One Risk / Blocker (risk-1) about missing staging access linked via relatedActionIds to the infrastructure Action; mitigation/ownerName only when explicitly established for the risk itself.
-One Open Question (question-1) about API documentation ownership with ownerName: null unless someone is explicitly assigned to resolve that question; relatedActionIds may be [] if no documentation Action exists, or reference a documentation Action if one was extracted.
+The open question about API documentation ownership is omitted because no documentation Action was extracted; if one is extracted, return the question with relatedActionIds referencing it and ownerName: null unless someone is explicitly assigned to resolve that question.
 Correct ownership and deadlines.
 No invented API documentation owner.
 No invented staging access restoration date.
@@ -488,7 +524,7 @@ Return the result using the required structured output schema with inputValidati
 Every Action Item must include acceptanceCriteria (use [] when none apply to that Action).
 Every Action Item must include jiraIssueType ("Task" or "Bug"; default "Task" when unsure).
 Every Action Item must include ownerJiraRefs ([] unless the Jira user matching rules are satisfied).
-Every item must include id. Decisions, Risks, and Open Questions must include relatedActionIds (use [] when unrelated).
+Every item must include id. Decisions, Risks, and Open Questions must include a non-empty relatedActionIds; omit the item when no Action relates to it.
 Every Risk must include mitigation and ownerName (null when not established).
 Every Open Question must include ownerName (null when not established).
 Do not omit these fields or substitute empty strings for null.
@@ -516,9 +552,9 @@ export const buildJiraUserRoster = (jiraUsers = []) => {
   const seen = new Set();
   const roster = [];
   for (const user of jiraUsers) {
-    const accountId = typeof user?.accountId === 'string' ? user.accountId : '';
+    const accountId = typeof user?.accountId === "string" ? user.accountId : "";
     const displayName =
-      typeof user?.displayName === 'string' ? user.displayName.trim() : '';
+      typeof user?.displayName === "string" ? user.displayName.trim() : "";
     if (!accountId || !displayName || seen.has(accountId)) {
       continue;
     }
@@ -546,6 +582,6 @@ export const buildMeetingAnalysisSystemPrompt = (roster = []) => {
   return `${MEETING_ANALYSIS_SYSTEM_PROMPT}
 
 <jira_users>
-${roster.map((user) => `[${user.ref}] ${user.displayName}`).join('\n')}
+${roster.map((user) => `[${user.ref}] ${user.displayName}`).join("\n")}
 </jira_users>`;
 };

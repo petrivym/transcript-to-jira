@@ -304,4 +304,65 @@ describe('buildJiraIssueDescription', () => {
       buildJiraIssueDescription(action, draft),
     );
   });
-});
+
+  describe('Follow-up tickets (candidate Actions)', () => {
+    const followUp = (overrides: Partial<EditableActionDraft> = {}) =>
+      createAction('a1', {
+        summary: 'Update the API documentation',
+        description: 'Update the API documentation before the release.',
+        ownerName: null,
+        dueDateText: 'before the release',
+        priority: null,
+        status: 'candidate',
+        missingInformation: ['Responsible person'],
+        evidenceQuote:
+          'Sarah: We need to update the API documentation before the release.',
+        ...overrides,
+      });
+    const draftOf = (action: EditableActionDraft): ActiveMeetingDraft => ({
+      actions: [action],
+      decisions: [],
+      risks: [],
+      openQuestions: [],
+    });
+
+    it('preserves the transcript evidence and the missing information (TS-05)', () => {
+      const action = followUp();
+      const adf = buildJiraIssueDescription(action, draftOf(action));
+      const text = JSON.stringify(adf);
+
+      expect(getHeadings(adf.content)).toEqual(
+        expect.arrayContaining(['Evidence', 'Missing Information']),
+      );
+      expect(text).toContain(
+        'Sarah: We need to update the API documentation before the release.',
+      );
+      expect(text).toContain('Responsible person');
+      // Unassigned and no picked date: the transcript wording stays as text.
+      expect(text).toContain('before the release');
+    });
+
+    it('keeps evidence and missing information for an ownerless Follow-up with no deadline (TS-09)', () => {
+      const action = followUp({
+        summary: 'Review the deployment configuration',
+        description: 'Review the deployment configuration.',
+        dueDateText: null,
+        evidenceQuote:
+          'Sarah: Someone needs to review the deployment configuration.',
+      });
+      const adf = buildJiraIssueDescription(action, draftOf(action));
+
+      expect(getHeadings(adf.content)).toEqual([
+        'Action description',
+        'Evidence',
+        'Missing Information',
+      ]);
+    });
+
+    it('does not add an Evidence section to a confirmed Action', () => {
+      const action = createAction('a1');
+      const adf = buildJiraIssueDescription(action, draftOf(action));
+
+      expect(getHeadings(adf.content)).not.toContain('Evidence');
+    });
+  });});

@@ -324,7 +324,7 @@ describe('MeetingWizard', () => {
       expect(
         screen.getByDisplayValue(/follow up on standup items/i),
       ).toBeInTheDocument();
-      expect(screen.getByText(/Needs owner/i)).toBeInTheDocument();
+      expect(screen.queryByText(/Needs owner/i)).not.toBeInTheDocument();
       expect(screen.getByLabelText(/due date/i)).toBeInTheDocument();
       expect(screen.getByText(/AI Models/i)).toBeInTheDocument();
       expect(screen.getByText('Meeting analysis')).toBeInTheDocument();

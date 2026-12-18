@@ -66,7 +66,8 @@ export const CategorySection = ({
     );
   }
 
-  const panelId = id ?? `${title.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-panel`;
+  const panelId =
+    id ?? `${title.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-panel`;
   const isControlled = expanded !== undefined;
 
   return (

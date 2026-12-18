@@ -117,7 +117,7 @@ describe('POST /api/meetings/analyze', () => {
         assert.equal(data.analysis.risks[0].ownerName, 'Sarah');
         assert.equal(data.analysis.openQuestions[0].ownerName, 'Mike');
         assert.deepEqual(data.analysis.risks[0].relatedActionIds, ['action-1']);
-        assert.deepEqual(data.analysis.decisions[0].relatedActionIds, []);
+        assert.deepEqual(data.analysis.decisions[0].relatedActionIds, ['action-1']);
 
         assert.equal(typeof data.validation?.isValid, 'boolean');
         assert.ok(Array.isArray(data.validation.errors));

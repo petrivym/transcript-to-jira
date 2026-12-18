@@ -4,16 +4,11 @@
   "source": "synthetic",
   "transcript": "John: Maybe we should improve the logging.\nSarah: That's worth considering.\nMike: We could discuss it during the next planning session.",
   "expected": {
-    "counts": { "actions": 0, "decisions": 0, "risks": 0, "openQuestions": { "min": 0, "max": 1 } },
+    "counts": { "actions": 0, "decisions": 0, "risks": 0, "openQuestions": 0 },
     "actions": [],
     "decisions": [],
     "risks": [],
-    "openQuestions": [
-      {
-        "optional": true,
-        "match": { "questionIncludesAny": ["logging", "discuss", "planning"] }
-      }
-    ],
+    "openQuestions": [],
     "mustNotInvent": [],
     "forbidConfirmedActions": true,
     "forbidDecisions": true

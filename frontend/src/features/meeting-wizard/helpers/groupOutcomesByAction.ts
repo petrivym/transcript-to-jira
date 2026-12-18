@@ -19,7 +19,6 @@ export type ActionWithRelatedContext = {
 
 export type GroupedReviewOutcomes = {
   actionsWithRelated: ActionWithRelatedContext[];
-  meetingLevel: RelatedOutcomesGroup;
 };
 
 const hasRelatedItems = (group: RelatedOutcomesGroup): boolean =>
@@ -29,7 +28,7 @@ const hasRelatedItems = (group: RelatedOutcomesGroup): boolean =>
 
 /**
  * Resolve which Action IDs an outcome should appear under.
- * Uses relatedActionIds only — never relatedActionSummary or text matching.
+ * Uses relatedActionIds only â€” never relatedActionSummary or text matching.
  * Includes rejected actions so rejected cards stay in place in the Review UI.
  */
 export const resolveValidRelatedActionIds = (
@@ -48,16 +47,6 @@ export const resolveValidRelatedActionIds = (
   return valid;
 };
 
-/**
- * True when the outcome should appear in Meeting-level Outcomes:
- * empty relatedActionIds, or no remaining valid Action links.
- */
-export const isMeetingLevelOutcome = (
-  relatedActionIds: string[],
-  actionIds: Set<string>,
-): boolean =>
-  resolveValidRelatedActionIds(relatedActionIds, actionIds).length === 0;
-
 /** True when the outcome is attached to, or AI-suggested for, the Action. */
 const isRelatedCandidate = (
   item: { relatedActionIds: string[]; suggestedActionIds?: string[] },
@@ -70,7 +59,7 @@ const isRelatedCandidate = (
  * Related Context candidates for one Action in the Review UI: outcomes the
  * user has attached (`relatedActionIds`) plus outcomes the AI suggested for
  * the Action that are not attached yet. The UI tells them apart by checking
- * `relatedActionIds`. Does not include meeting-level outcomes.
+ * `relatedActionIds`.
  */
 export const getRelatedOutcomesForAction = (
   draft: MeetingAnalysisDraft,
@@ -97,29 +86,6 @@ export const getRelatedOutcomesForAction = (
 };
 
 /**
- * Outcomes that are not linked to any Action currently present in the draft.
- * Rejected outcomes stay under their linked actions instead of moving here.
- */
-export const getMeetingLevelOutcomes = (
-  draft: MeetingAnalysisDraft,
-): RelatedOutcomesGroup => {
-  const actionIds = new Set(draft.actions.map((action) => action.id));
-  // Neither attached to nor suggested for any Action present in the draft.
-  const isUnlinked = (item: {
-    relatedActionIds: string[];
-    suggestedActionIds?: string[];
-  }): boolean =>
-    isMeetingLevelOutcome(item.relatedActionIds, actionIds) &&
-    isMeetingLevelOutcome(item.suggestedActionIds ?? [], actionIds);
-
-  return {
-    decisions: draft.decisions.filter(isUnlinked),
-    risks: draft.risks.filter(isUnlinked),
-    openQuestions: draft.openQuestions.filter(isUnlinked),
-  };
-};
-
-/**
  * Build the Review UI grouping view from canonical draft state.
  * Shared outcomes keep a single identity in draft; callers render the same
  * entity under multiple actions when relatedActionIds lists multiple IDs.
@@ -137,7 +103,6 @@ export const groupOutcomesByAction = (
 
   return {
     actionsWithRelated,
-    meetingLevel: getMeetingLevelOutcomes(draft),
   };
 };
 
