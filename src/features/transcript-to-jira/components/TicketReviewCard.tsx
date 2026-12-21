@@ -29,10 +29,14 @@ const PRIORITY_BADGE_MAP: Record<TicketPriority, ChipBadgeConfig> = {
   Lowest: { label: 'Lowest Priority', color: 'default' },
 }
 
-const ISSUE_TYPE_BADGE_MAP: Record<TicketType, ChipBadgeConfig> = {
+const ISSUE_TYPE_BADGE_MAP: Record<string, ChipBadgeConfig> = {
   Story: { label: 'Story', color: 'primary' },
   Task: { label: 'Task', color: 'info' },
   Bug: { label: 'Bug', color: 'error' },
+}
+
+function issueTypeBadge(issueType: TicketType): ChipBadgeConfig {
+  return ISSUE_TYPE_BADGE_MAP[issueType] ?? { label: issueType, color: 'default' }
 }
 
 export interface TicketReviewCardProps {
@@ -60,8 +64,11 @@ export function TicketReviewCard({
   onReject,
   onRestore,
 }: TicketReviewCardProps) {
-  const typeBadge = ISSUE_TYPE_BADGE_MAP[ticket.issueType]
+  const typeBadge = issueTypeBadge(ticket.issueType)
   const priorityBadge = PRIORITY_BADGE_MAP[ticket.priority]
+  const assigneeLabel = ticket.assignee?.displayName
+    ? `Assigned to ${ticket.assignee.displayName}`
+    : 'Unassigned'
 
   return (
     <Card
@@ -152,6 +159,13 @@ export function TicketReviewCard({
                 size="small"
                 variant="outlined"
               />
+              <Chip
+                label={assigneeLabel}
+                color={ticket.assignee ? 'success' : 'default'}
+                size="small"
+                variant="outlined"
+              />
+              <Chip label="Auto-Generated" size="small" variant="outlined" />
             </Stack>
           </Stack>
 

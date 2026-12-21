@@ -13,6 +13,8 @@ const oauthTicket: DraftTicket = {
   issueType: 'Story',
   priority: 'High',
   sourceQuote: 'We need automatic OAuth2 token refresh.',
+  assigneeName: null,
+  assignee: null,
 }
 
 const layoutTicket: DraftTicket = {
@@ -23,6 +25,8 @@ const layoutTicket: DraftTicket = {
   issueType: 'Bug',
   priority: 'Medium',
   sourceQuote: 'The review cards overflow on mobile.',
+  assigneeName: null,
+  assignee: null,
 }
 
 const sampleTickets: readonly DraftTicket[] = [oauthTicket]

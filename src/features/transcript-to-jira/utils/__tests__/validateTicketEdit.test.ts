@@ -10,6 +10,8 @@ const ticket: DraftTicket = {
   issueType: 'Story',
   priority: 'High',
   sourceQuote: 'Users get logged out mid-checkout.',
+  assigneeName: null,
+  assignee: null,
 }
 
 describe('validateTicketEdit', () => {
@@ -21,6 +23,8 @@ describe('validateTicketEdit', () => {
       issueType: 'Task',
       priority: 'Low',
       sourceQuote: '  Users get logged out mid-checkout.  ',
+      assigneeName: null,
+      assignee: null,
     })
 
     expect(result.ok).toBe(true)
@@ -44,6 +48,8 @@ describe('validateTicketEdit', () => {
       issueType: 'Story',
       priority: 'High',
       sourceQuote: 'Users get logged out mid-checkout.',
+      assigneeName: null,
+      assignee: null,
     })
 
     expect(result.ok).toBe(false)
@@ -64,6 +70,8 @@ describe('isTicketDraftDirty', () => {
         issueType: ticket.issueType,
         priority: ticket.priority,
         sourceQuote: ticket.sourceQuote,
+        assigneeName: ticket.assigneeName,
+        assignee: ticket.assignee,
       }),
     ).toBe(false)
   })
@@ -77,6 +85,8 @@ describe('isTicketDraftDirty', () => {
         issueType: ticket.issueType,
         priority: ticket.priority,
         sourceQuote: ticket.sourceQuote,
+        assigneeName: ticket.assigneeName,
+        assignee: ticket.assignee,
       }),
     ).toBe(true)
   })

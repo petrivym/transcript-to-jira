@@ -28,6 +28,7 @@ function App() {
     phase,
     parseCosts,
     pricingEnabled,
+    board,
     savedReview,
     rejectedTicketIds,
     createdInJira,
@@ -134,6 +135,7 @@ function App() {
       rejectedTicketIds={rejectedTicketIds}
       createdDraftIds={createdDraftIds}
       createdTicketKeys={new Map(createdInJira.map((ticket) => [ticket.draftId, ticket.jiraKey]))}
+      board={phase.status === 'review' ? phase.board : (savedReview?.board ?? board)}
       onRejectTicket={rejectReviewedTicket}
       onRestoreTicket={restoreReviewedTicket}
       onApproveAll={approveAndCreateTickets}

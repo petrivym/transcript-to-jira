@@ -28,6 +28,7 @@ import {
   TICKET_PRIORITIES,
   TICKET_TYPES,
   type DraftTicket,
+  type JiraBoardMember,
   type TicketPriority,
   type TicketType,
 } from '../../../shared/ticket.types.ts'
@@ -35,7 +36,6 @@ import {
   EMPTY_TICKET_EDIT_ERRORS,
   isTicketDraftDirty,
   isTicketPriority,
-  isTicketType,
   validateTicketEdit,
   type TicketEditDraft,
 } from '../utils/validateTicketEdit.ts'
@@ -56,11 +56,20 @@ function createCriterionDrafts(values: readonly string[]): readonly CriterionDra
 export interface EditTicketDialogProps {
   readonly open: boolean
   readonly ticket: DraftTicket
+  readonly issueTypes?: readonly string[]
+  readonly members?: readonly JiraBoardMember[]
   readonly onClose: () => void
   readonly onSave: (ticket: DraftTicket) => void
 }
 
-export function EditTicketDialog({ open, ticket, onClose, onSave }: EditTicketDialogProps) {
+export function EditTicketDialog({
+  open,
+  ticket,
+  issueTypes = TICKET_TYPES,
+  members = [],
+  onClose,
+  onSave,
+}: EditTicketDialogProps) {
   const titleId = useId()
   const formId = useId()
   const descriptionId = useId()
@@ -69,6 +78,7 @@ export function EditTicketDialog({ open, ticket, onClose, onSave }: EditTicketDi
   const [description, setDescription] = useState(ticket.description)
   const [issueType, setIssueType] = useState<TicketType>(ticket.issueType)
   const [priority, setPriority] = useState<TicketPriority>(ticket.priority)
+  const [assigneeAccountId, setAssigneeAccountId] = useState(ticket.assignee?.accountId ?? '')
   const [criteria, setCriteria] = useState<readonly CriterionDraft[]>(() =>
     createCriterionDrafts(ticket.acceptanceCriteria),
   )
@@ -82,6 +92,10 @@ export function EditTicketDialog({ open, ticket, onClose, onSave }: EditTicketDi
     issueType,
     priority,
     sourceQuote: ticket.sourceQuote,
+    assigneeName: ticket.assigneeName ?? null,
+    assignee:
+      members.find((member) => member.accountId === assigneeAccountId) ??
+      (assigneeAccountId ? ticket.assignee : null),
   }
   const validation = attemptedSave ? validateTicketEdit(ticket.id, draft) : null
   const errors = validation?.ok === false ? validation.errors : EMPTY_TICKET_EDIT_ERRORS
@@ -184,14 +198,14 @@ export function EditTicketDialog({ open, ticket, onClose, onSave }: EditTicketDi
                 value={issueType}
                 onChange={(event) => {
                   const nextValue = event.target.value
-                  if (isTicketType(nextValue)) {
+                  if (issueTypes.some((type) => type === nextValue)) {
                     setIssueType(nextValue)
                   }
                 }}
                 error={Boolean(errors.issueType)}
-                helperText={errors.issueType ?? 'How this work should be classified in Jira'}
+                helperText={errors.issueType ?? 'Only types that exist on the Jira board'}
               >
-                {TICKET_TYPES.map((type) => (
+                {issueTypes.map((type) => (
                   <MenuItem key={type} value={type}>
                     {type}
                   </MenuItem>
@@ -221,6 +235,22 @@ export function EditTicketDialog({ open, ticket, onClose, onSave }: EditTicketDi
                 ))}
               </TextField>
             </Stack>
+
+            <TextField
+              select
+              fullWidth
+              label="Assignee"
+              value={assigneeAccountId}
+              onChange={(event) => setAssigneeAccountId(event.target.value)}
+              helperText="Assigned when the transcript names a board member. Leave unassigned otherwise."
+            >
+              <MenuItem value="">Unassigned</MenuItem>
+              {members.map((member) => (
+                <MenuItem key={member.accountId} value={member.accountId}>
+                  {member.displayName}
+                </MenuItem>
+              ))}
+            </TextField>
 
             <TextField
               label="Description"

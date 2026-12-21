@@ -2,9 +2,11 @@ import { useCallback, useEffect, useState } from 'react'
 import type {
   CreatedJiraTicket,
   DraftTicket,
+  JiraBoardMetadata,
   TicketCreationFailure,
   TranscriptParserUsage,
 } from '../../../shared/ticket.types'
+import { FALLBACK_BOARD_METADATA } from '../../../shared/ticket.types'
 import {
   TranscriptRequestError,
   createJiraTicketsRequest,
@@ -69,6 +71,7 @@ export function useTranscriptWorkflow() {
   const [viewedStep, setViewedStep] = useState<WorkflowStepIndex | null>(null)
   const [parseCosts, setParseCosts] = useState<readonly ParseCostRecord[]>([])
   const [pricingEnabled, setPricingEnabled] = useState<boolean | null>(null)
+  const [board, setBoard] = useState<JiraBoardMetadata>(FALLBACK_BOARD_METADATA)
 
   useEffect(() => {
     const controller = new AbortController()
@@ -179,10 +182,12 @@ export function useTranscriptWorkflow() {
       }
       setRejectedTicketIds(new Set())
       setCreatedInJira([])
+      setBoard(response.board)
       setSavedReview({
         tickets: response.tickets,
         sourceFileName: response.sourceFileName,
         extractedCharacters: response.extractedCharacters,
+        board: response.board,
       })
       setViewedStep(null)
       setPhase({
@@ -190,6 +195,7 @@ export function useTranscriptWorkflow() {
         tickets: response.tickets,
         sourceFileName: response.sourceFileName,
         extractedCharacters: response.extractedCharacters,
+        board: response.board,
       })
     } catch (error: unknown) {
       if (error instanceof TranscriptRequestError) {
@@ -341,6 +347,7 @@ export function useTranscriptWorkflow() {
     setSavedReview(null)
     setRejectedTicketIds(new Set())
     setCreatedInJira([])
+    setBoard(FALLBACK_BOARD_METADATA)
     setViewedStep(null)
     setPhase({ status: 'idle' })
   }, [])
@@ -352,6 +359,7 @@ export function useTranscriptWorkflow() {
     phase,
     parseCosts,
     pricingEnabled,
+    board,
     savedReview,
     rejectedTicketIds,
     createdInJira,

@@ -161,6 +161,8 @@ function createGoldenDatasetMockAnthropicClient(
         priority: 'High',
         sourceQuote:
           'I will build GET /api/invoices/export?format=csv streaming UTF-8 CSV rows with invoice ID, date, amount, and status.',
+        assigneeName: null,
+        assignee: null,
       },
       {
         id: 'draft-2',
@@ -174,6 +176,8 @@ function createGoldenDatasetMockAnthropicClient(
         priority: 'High',
         sourceQuote:
           'on Safari iOS, the date range picker modal closes immediately when tapping the month dropdown.',
+        assigneeName: null,
+        assignee: null,
       },
       {
         id: 'draft-3',
@@ -185,6 +189,8 @@ function createGoldenDatasetMockAnthropicClient(
         priority: 'Medium',
         sourceQuote:
           "let's add a healthcheck ping for our Redis cluster on /api/health/redis with a 2-second timeout.",
+        assigneeName: null,
+        assignee: null,
       },
     ],
     'watercooler-zero-tasks': [],
@@ -201,6 +207,8 @@ function createGoldenDatasetMockAnthropicClient(
         priority: 'High',
         sourceQuote:
           "let's add a composite index on (organization_id, created_at) in thePostgreSQL events table to speed up dashboard queries.",
+        assigneeName: null,
+        assignee: null,
       },
     ],
   }
@@ -314,6 +322,8 @@ describe('Anthropic Claude Agent Empirical Evaluation Suite (Golden Dataset + Gr
         issueType: ticket.issueType,
         priority: ticket.priority,
         sourceQuote: ticket.sourceQuote,
+        assigneeName: ticket.assigneeName,
+        assignee: ticket.assignee,
       })
     }
   })

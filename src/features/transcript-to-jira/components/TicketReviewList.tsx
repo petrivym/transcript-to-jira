@@ -13,7 +13,8 @@ import {
   Stack,
   Typography,
 } from '@eleks-ui/components'
-import type { DraftTicket } from '../../../shared/ticket.types'
+import type { DraftTicket, JiraBoardMetadata } from '../../../shared/ticket.types'
+import { FALLBACK_BOARD_METADATA } from '../../../shared/ticket.types'
 import { useTicketReviewDecisions } from '../hooks/useTicketReviewDecisions'
 import { EditTicketDialog } from './EditTicketDialog'
 import { StickyActionBar } from './StickyActionBar'
@@ -73,6 +74,7 @@ export interface TicketReviewListProps {
   readonly rejectedTicketIds?: ReadonlySet<string>
   readonly createdDraftIds?: ReadonlySet<string>
   readonly createdTicketKeys?: ReadonlyMap<string, string>
+  readonly board?: JiraBoardMetadata
   readonly onRejectTicket?: (ticketId: string) => void
   readonly onRestoreTicket?: (ticketId: string) => void
   readonly onApproveAll: (tickets: readonly DraftTicket[]) => void
@@ -91,6 +93,7 @@ export function TicketReviewList({
   rejectedTicketIds,
   createdDraftIds,
   createdTicketKeys,
+  board = FALLBACK_BOARD_METADATA,
   onRejectTicket,
   onRestoreTicket,
   onApproveAll,
@@ -302,6 +305,8 @@ export function TicketReviewList({
           key={editor.sessionId}
           open={editor.open}
           ticket={editor.ticket}
+          issueTypes={board.issueTypes}
+          members={board.members}
           onClose={closeEditor}
           onSave={saveEditor}
         />

@@ -13,6 +13,8 @@ const parsedTicket: DraftTicket = {
   issueType: 'Story',
   priority: 'High',
   sourceQuote: 'Users get logged out mid-checkout when the token expires.',
+  assigneeName: null,
+  assignee: null,
 }
 
 const parserUsage = {

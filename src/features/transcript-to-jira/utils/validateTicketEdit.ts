@@ -1,19 +1,20 @@
 import { DraftTicketSchema } from '../../../shared/ticket.schema.ts'
 import {
   TICKET_PRIORITIES,
-  TICKET_TYPES,
   type DraftTicket,
+  type TicketAssignee,
   type TicketPriority,
-  type TicketType,
 } from '../../../shared/ticket.types.ts'
 
 export interface TicketEditDraft {
   readonly summary: string
   readonly description: string
   readonly acceptanceCriteria: readonly string[]
-  readonly issueType: TicketType
+  readonly issueType: string
   readonly priority: TicketPriority
   readonly sourceQuote: string
+  readonly assigneeName: string | null
+  readonly assignee: TicketAssignee | null
 }
 
 export interface TicketEditFieldErrors {
@@ -22,6 +23,7 @@ export interface TicketEditFieldErrors {
   readonly issueType?: string
   readonly priority?: string
   readonly sourceQuote?: string
+  readonly assignee?: string
   readonly acceptanceCriteria?: string
   readonly criteria: Readonly<Record<number, string>>
   readonly form?: string
@@ -41,21 +43,25 @@ interface MutableTicketEditErrors {
   issueType?: string
   priority?: string
   sourceQuote?: string
+  assignee?: string
   acceptanceCriteria?: string
   criteria: Record<number, string>
   form?: string
 }
 
-const FIELD_NAMES = ['summary', 'description', 'issueType', 'priority', 'sourceQuote'] as const
+const FIELD_NAMES = [
+  'summary',
+  'description',
+  'issueType',
+  'priority',
+  'sourceQuote',
+  'assignee',
+] as const
 
 type NamedTicketField = (typeof FIELD_NAMES)[number]
 
 function isNamedTicketField(value: PropertyKey): value is NamedTicketField {
   return FIELD_NAMES.some((field) => field === value)
-}
-
-export function isTicketType(value: string): value is TicketType {
-  return TICKET_TYPES.some((ticketType) => ticketType === value)
 }
 
 export function isTicketPriority(value: string): value is TicketPriority {
@@ -69,6 +75,7 @@ export function isTicketDraftDirty(ticket: DraftTicket, draft: TicketEditDraft):
     draft.issueType !== ticket.issueType ||
     draft.priority !== ticket.priority ||
     draft.sourceQuote !== ticket.sourceQuote ||
+    (draft.assignee?.accountId ?? null) !== (ticket.assignee?.accountId ?? null) ||
     draft.acceptanceCriteria.length !== ticket.acceptanceCriteria.length
   ) {
     return true
@@ -112,11 +119,20 @@ export function validateTicketEdit(id: string, draft: TicketEditDraft): TicketEd
     issueType: draft.issueType,
     priority: draft.priority,
     sourceQuote: draft.sourceQuote.trim(),
+    assigneeName: draft.assigneeName,
+    assignee: draft.assignee,
   }
 
   const parsed = DraftTicketSchema.safeParse(candidate)
   if (parsed.success) {
-    return { ok: true, ticket: parsed.data }
+    return {
+      ok: true,
+      ticket: {
+        ...parsed.data,
+        assigneeName: parsed.data.assigneeName ?? null,
+        assignee: parsed.data.assignee ?? null,
+      },
+    }
   }
 
   const errors: MutableTicketEditErrors = { criteria: {} }

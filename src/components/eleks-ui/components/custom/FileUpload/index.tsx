@@ -63,6 +63,7 @@ export const FileUploadDropzone = ({
     <Box
       {...getRootProps()}
       sx={{
+        position: 'relative',
         width: '100%',
         border: '1px dashed',
         borderRadius: '4px',

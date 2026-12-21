@@ -15,6 +15,12 @@ const review: WorkflowPhase = {
   status: 'review',
   tickets: [],
   extractedCharacters: 10,
+  board: {
+    projectKey: 'KAN',
+    boardId: 1,
+    issueTypes: ['Story', 'Task', 'Bug'],
+    members: [],
+  },
 }
 const completed: WorkflowPhase = { status: 'completed', created: [], failed: [] }
 

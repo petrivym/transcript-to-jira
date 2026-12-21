@@ -36,10 +36,10 @@ test.describe('Transcript to Jira End-to-End MVP Workflow', () => {
       page.getByRole('heading', { name: /2\. Review Parsed Tickets/i }),
     ).toBeVisible()
     await expect(
-      page.getByText('(Auto-Generated) Implement OAuth2 login session refresh handler'),
+      page.getByText('Implement OAuth2 login session refresh handler'),
     ).toBeVisible()
     await expect(
-      page.getByText('(Auto-Generated) Fix mobile layout overflow on ticket review cards'),
+      page.getByText('Fix mobile layout overflow on ticket review cards'),
     ).toBeVisible()
 
     // Approve & Create in Jira

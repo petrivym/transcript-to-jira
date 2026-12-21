@@ -1,9 +1,12 @@
 import { isTranscriptParserUsage, type TranscriptParserUsage } from '../../../shared/parserUsage'
+import { JiraBoardMetadataSchema } from '../../../shared/ticket.schema'
 import type {
   CreateTicketsResponse,
   DraftTicket,
+  JiraBoardMetadata,
   ParseTranscriptResponse,
 } from '../../../shared/ticket.types'
+import { FALLBACK_BOARD_METADATA } from '../../../shared/ticket.types'
 
 export interface ParseTranscriptParams {
   readonly transcriptText: string
@@ -126,14 +129,21 @@ function isParseTranscriptResponse(
     extractedText?: unknown
     usage?: unknown
     pricingEnabled?: unknown
+    board?: unknown
   }
   return (
     Array.isArray(record.tickets) &&
     typeof record.extractedCharacters === 'number' &&
     typeof record.extractedText === 'string' &&
     isTranscriptParserUsage(record.usage) &&
-    (record.pricingEnabled === undefined || typeof record.pricingEnabled === 'boolean')
+    (record.pricingEnabled === undefined || typeof record.pricingEnabled === 'boolean') &&
+    (record.board === undefined || JiraBoardMetadataSchema.safeParse(record.board).success)
   )
+}
+
+function readBoardMetadata(value: unknown): JiraBoardMetadata {
+  const parsed = JiraBoardMetadataSchema.safeParse(value)
+  return parsed.success ? parsed.data : FALLBACK_BOARD_METADATA
 }
 
 export async function fetchPricingEnabled(signal?: AbortSignal): Promise<boolean | null> {
@@ -183,6 +193,7 @@ export async function parseTranscriptRequest(
   return {
     ...body,
     pricingEnabled: body.pricingEnabled !== false,
+    board: readBoardMetadata(body.board),
   }
 }
 

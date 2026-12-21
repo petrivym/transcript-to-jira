@@ -1,6 +1,7 @@
 import type {
   CreatedJiraTicket,
   DraftTicket,
+  JiraBoardMetadata,
   TicketCreationFailure,
   TranscriptParserUsage,
 } from '../../../shared/ticket.types'
@@ -49,6 +50,7 @@ export interface SavedTicketReview {
   readonly tickets: readonly DraftTicket[]
   readonly sourceFileName?: string
   readonly extractedCharacters?: number
+  readonly board?: JiraBoardMetadata
 }
 
 export type WorkflowPhase =
@@ -59,6 +61,7 @@ export type WorkflowPhase =
       readonly tickets: readonly DraftTicket[]
       readonly sourceFileName?: string
       readonly extractedCharacters: number
+      readonly board: JiraBoardMetadata
     }
   | {
       readonly status: 'creating'

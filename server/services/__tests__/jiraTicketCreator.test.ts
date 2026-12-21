@@ -18,6 +18,8 @@ const approvedTickets: readonly DraftTicket[] = [
     issueType: 'Story',
     priority: 'High',
     sourceQuote: 'Let us cache GET /api/profile in Redis for 5 minutes.',
+    assigneeName: null,
+    assignee: null,
   },
   {
     id: 'draft-2',
@@ -27,6 +29,8 @@ const approvedTickets: readonly DraftTicket[] = [
     issueType: 'Bug',
     priority: 'Medium',
     sourceQuote: 'Secondary status chips fail contrast in dark mode.',
+    assigneeName: null,
+    assignee: null,
   },
 ]
 
@@ -40,6 +44,8 @@ describe('Option B — Deterministic Jira Ticket Creator Service', () => {
       issueType: 'Story',
       priority: 'High',
       sourceQuote: 'Cache responses in Redis for 300s.',
+      assigneeName: null,
+      assignee: null,
     })
 
     expect(adf.type).toBe('doc')
@@ -69,6 +75,12 @@ describe('Option B — Deterministic Jira Ticket Creator Service', () => {
         supportedPriorities: ['Highest', 'High', 'Medium', 'Low', 'Lowest'],
       })),
       createIssue: createIssueSpy,
+      getBoardMetadata: vi.fn(async () => ({
+        projectKey: 'KAN',
+        boardId: 1,
+        issueTypes: ['Story', 'Task', 'Bug'],
+        members: [],
+      })),
     }
 
     const result = await createApprovedTickets(approvedTickets, {
@@ -84,6 +96,8 @@ describe('Option B — Deterministic Jira Ticket Creator Service', () => {
       issueType: 'Story',
       priority: 'High',
       sourceQuote: approvedTickets[0]!.sourceQuote,
+      assigneeName: null,
+      assignee: null,
     })
     expect(result.created).toHaveLength(2)
     expect(result.failed).toHaveLength(0)
@@ -97,6 +111,12 @@ describe('Option B — Deterministic Jira Ticket Creator Service', () => {
         baseUrl: 'https://example.atlassian.net',
         supportedIssueTypes: ['Story', 'Task', 'Bug'],
         supportedPriorities: ['Highest', 'High', 'Medium', 'Low', 'Lowest'],
+      })),
+      getBoardMetadata: vi.fn(async () => ({
+        projectKey: 'KAN',
+        boardId: 1,
+        issueTypes: ['Story', 'Task', 'Bug'],
+        members: [],
       })),
       createIssue: vi.fn(async (ticket) => {
         if (ticket.draftId === 'draft-2') {
@@ -142,6 +162,12 @@ describe('Option B — Deterministic Jira Ticket Creator Service', () => {
         supportedPriorities: ['Highest', 'High', 'Medium', 'Low', 'Lowest'],
       })),
       createIssue: createIssueSpy,
+      getBoardMetadata: vi.fn(async () => ({
+        projectKey: 'KAN',
+        boardId: 1,
+        issueTypes: ['Story', 'Task', 'Bug'],
+        members: [],
+      })),
     }
 
     const duplicatedBatch = [approvedTickets[0]!, approvedTickets[0]!, approvedTickets[1]!]

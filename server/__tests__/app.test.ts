@@ -5,6 +5,9 @@ import { emptyParserUsage } from '../../src/shared/parserUsage.ts'
 import type { DraftTicket, TranscriptParserResult } from '../../src/shared/ticket.types.ts'
 import { TranscriptParserAgentError } from '../agents/transcriptParserAgent.ts'
 import { createApp, VERCEL_PARSER_BUDGET_MS } from '../app.ts'
+import { createMockJiraServiceClient } from '../services/jiraClient.ts'
+
+const mockJiraClient = createMockJiraServiceClient('KAN')
 
 const sampleUsage: TranscriptParserUsage = {
   model: 'claude-sonnet-5-5',
@@ -41,6 +44,8 @@ const sampleDraftTickets: readonly DraftTicket[] = [
     issueType: 'Task',
     priority: 'High',
     sourceQuote: 'We must add rate limiting to the login endpoint this sprint.',
+    assigneeName: null,
+    assignee: null,
   },
 ]
 
@@ -58,7 +63,7 @@ describe('Express API routes', () => {
     delete process.env.DISABLE_PRICING
 
     try {
-      const app = createApp()
+      const app = createApp({ jiraClient: mockJiraClient })
       const response = await request(app).get('/api/health')
 
       expect(response.status).toBe(200)
@@ -74,6 +79,7 @@ describe('Express API routes', () => {
     const parseTranscriptMock = vi.fn(async () => parsedResult(sampleDraftTickets, sampleUsage))
     const app = createApp({
       parseTranscript: parseTranscriptMock,
+      jiraClient: mockJiraClient,
     })
 
     const response = await request(app)
@@ -88,12 +94,7 @@ describe('Express API routes', () => {
       expect.stringContaining('rate limiting'),
       expect.objectContaining({ signal: expect.any(AbortSignal) }),
     )
-    expect(response.body.tickets).toEqual(
-      sampleDraftTickets.map((ticket) => ({
-        ...ticket,
-        summary: `(Auto-Generated) ${ticket.summary}`,
-      })),
-    )
+    expect(response.body.tickets).toEqual(sampleDraftTickets)
     expect(response.body.extractedCharacters).toBeGreaterThan(10)
     expect(response.body.usage).toEqual(sampleUsage)
     expect(response.body.pricingEnabled).toBe(true)
@@ -102,7 +103,7 @@ describe('Express API routes', () => {
   it('bounds the parser to the Vercel function budget', async () => {
     vi.stubEnv('VERCEL', '1')
     const parseTranscriptMock = vi.fn(async () => parsedResult(sampleDraftTickets))
-    const app = createApp({ parseTranscript: parseTranscriptMock })
+    const app = createApp({ parseTranscript: parseTranscriptMock, jiraClient: mockJiraClient })
 
     const response = await request(app).post('/api/transcripts/parse').send({
       transcriptText: 'Alice: We must add rate limiting to the login endpoint this sprint.',
@@ -126,6 +127,7 @@ describe('Express API routes', () => {
     try {
       const app = createApp({
         parseTranscript: async () => parsedResult(sampleDraftTickets, sampleUsage),
+        jiraClient: mockJiraClient,
       })
       const response = await request(app).post('/api/transcripts/parse').send({
         transcriptText: 'Alice: We must add rate limiting to the login endpoint this sprint.',
@@ -146,6 +148,7 @@ describe('Express API routes', () => {
     const parseTranscriptMock = vi.fn(async () => parsedResult(sampleDraftTickets))
     const app = createApp({
       parseTranscript: parseTranscriptMock,
+      jiraClient: mockJiraClient,
     })
 
     const response = await request(app)
@@ -172,6 +175,7 @@ describe('Express API routes', () => {
         }
         return parsedResult(sampleDraftTickets)
       },
+      jiraClient: mockJiraClient,
     })
 
     const server = app.listen(0)
@@ -206,7 +210,7 @@ describe('Express API routes', () => {
     process.env.MOCK_EXTERNAL_APIS = 'true'
 
     try {
-      const app = createApp()
+      const app = createApp({ jiraClient: mockJiraClient })
       const response = await request(app).post('/api/transcripts/parse').send({
         transcriptText: 'Sarah: Please implement OAuth2 session refresh for checkout.',
       })
@@ -214,10 +218,10 @@ describe('Express API routes', () => {
       expect(response.status).toBe(200)
       expect(response.body.tickets).toHaveLength(2)
       expect(response.body.tickets[0].summary).toBe(
-        '(Auto-Generated) Implement OAuth2 login session refresh handler',
+        'Implement OAuth2 login session refresh handler',
       )
       expect(response.body.tickets[1].summary).toBe(
-        '(Auto-Generated) Fix mobile layout overflow on ticket review cards',
+        'Fix mobile layout overflow on ticket review cards',
       )
       expect(response.body.usage).toMatchObject({
         model: 'mock',
@@ -243,6 +247,7 @@ describe('Express API routes', () => {
           sampleUsage,
         )
       },
+      jiraClient: mockJiraClient,
     })
 
     const response = await request(app).post('/api/transcripts/parse').send({
@@ -269,6 +274,7 @@ describe('Express API routes', () => {
             sampleUsage,
           )
         },
+        jiraClient: mockJiraClient,
       })
 
       const response = await request(app).post('/api/transcripts/parse').send({
@@ -287,7 +293,7 @@ describe('Express API routes', () => {
   })
 
   it('POST /api/transcripts/parse returns 400 when no transcript or file is supplied', async () => {
-    const app = createApp()
+      const app = createApp({ jiraClient: mockJiraClient })
     const response = await request(app).post('/api/transcripts/parse').send({})
 
     expect(response.status).toBe(400)
@@ -311,6 +317,7 @@ describe('Express API routes', () => {
 
     const app = createApp({
       createTickets: createTicketsMock,
+      jiraClient: mockJiraClient,
     })
 
     const response = await request(app)
@@ -324,7 +331,7 @@ describe('Express API routes', () => {
   })
 
   it('POST /api/tickets/create returns 400 when tickets array is empty', async () => {
-    const app = createApp()
+      const app = createApp({ jiraClient: mockJiraClient })
     const response = await request(app)
       .post('/api/tickets/create')
       .send({ tickets: [] })

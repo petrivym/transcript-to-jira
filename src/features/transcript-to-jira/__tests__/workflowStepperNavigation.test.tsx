@@ -13,6 +13,8 @@ const parsedTicket: DraftTicket = {
   issueType: 'Story',
   priority: 'High',
   sourceQuote: 'We need automatic OAuth2 token refresh.',
+  assigneeName: null,
+  assignee: null,
 }
 
 const parserUsage = {

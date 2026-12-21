@@ -15,10 +15,19 @@ import type {
   ToolUseBlock,
 } from '@anthropic-ai/sdk/resources/messages.mjs'
 import { toJSONSchema } from 'zod'
-import { EmitParsedTicketsToolSchema } from '../../src/shared/ticket.schema.ts'
+import { applyBoardContextToTickets, normalizeDraftTicket } from '../../src/shared/applyBoardContext.ts'
+import {
+  createEmitParsedTicketsToolSchema,
+  EmitParsedTicketsToolSchema,
+} from '../../src/shared/ticket.schema.ts'
 import type { TranscriptParserUsage } from '../../src/shared/parserUsage.ts'
 import { emptyParserUsage } from '../../src/shared/parserUsage.ts'
-import type { DraftTicket, TranscriptParserResult } from '../../src/shared/ticket.types.ts'
+import {
+  FALLBACK_BOARD_METADATA,
+  type DraftTicket,
+  type JiraBoardMetadata,
+  type TranscriptParserResult,
+} from '../../src/shared/ticket.types.ts'
 import {
   estimateTurnCostUsd,
   summarizeParserUsage,
@@ -57,13 +66,19 @@ const VALIDATION_KIND_PRIORITY = [
 
 const TRANSCRIPT_CLOSE_TAG = /<\/transcript\s*>/gi
 
-export const EMIT_PARSED_TICKETS_TOOL: Tool = {
-  name: EMIT_PARSED_TICKETS_TOOL_NAME,
-  description:
-    'Emit structured Jira tickets extracted from the meeting transcript. Only include actionable engineering tasks, user stories, or bugs agreed upon in the transcript.',
-  cache_control: { type: 'ephemeral' },
-  input_schema: buildToolInputSchema(),
+export function buildEmitParsedTicketsTool(
+  allowedIssueTypes: readonly string[] = FALLBACK_BOARD_METADATA.issueTypes,
+): Tool {
+  return {
+    name: EMIT_PARSED_TICKETS_TOOL_NAME,
+    description:
+      'Emit structured Jira tickets extracted from the meeting transcript. Only include actionable engineering tasks, user stories, or bugs agreed upon in the transcript.',
+    cache_control: { type: 'ephemeral' },
+    input_schema: buildToolInputSchema(createEmitParsedTicketsToolSchema(allowedIssueTypes)),
+  }
 }
+
+export const EMIT_PARSED_TICKETS_TOOL: Tool = buildEmitParsedTicketsTool()
 
 const FORCED_TOOL_CHOICE = {
   type: 'tool',
@@ -92,8 +107,9 @@ Ticket drafting:
 - summary: shortest imperative restatement of the requested change. Do not put quoted UI labels in the summary unless that exact label was spoken.
 - description: one or two sentences restating the requested change and only the constraints that were explicitly said. No meeting recap.
 - acceptanceCriteria: one check per explicit request or constraint. Restate it. Do not add behavior (visibility, navigation, validation, error handling) that was not mentioned. Use [] when the transcript states no checkable outcome.
-- issueType: Bug for defects/incidents; Story for user-facing value; Task for implementation/chore work. Default to Task when unclear.
+- issueType: use only a type listed in the board context. Prefer Bug for defects/incidents, Story for user-facing value, and Task for implementation/chore work when those types exist. If the preferred type is missing, pick the closest available board type.
 - priority: use spoken urgency/impact only. Default Medium. Use High/Highest only when the transcript states blocking, production, deadline, or severe impact. Use Low/Lowest for nice-to-have or deferrable work.
+- assigneeName: the person named in the transcript as the owner of this work. If a speaker commits to the work, use that speaker's name. Null when nobody was named as owner.
 - sourceQuote: one contiguous verbatim excerpt that justifies the ticket. Do not stitch sentences.
 
 Safety and protocol:
@@ -140,6 +156,7 @@ export interface TranscriptParserAgentOptions {
   readonly signal?: AbortSignal
   readonly loopDeadlineMs?: number
   readonly logger?: (event: TranscriptParserUsageEvent) => void
+  readonly board?: JiraBoardMetadata
 }
 
 export class TranscriptParserAgentError extends Error {
@@ -197,6 +214,9 @@ export async function runTranscriptParserAgent(
     )
   }
 
+  const board = options.board ?? FALLBACK_BOARD_METADATA
+  const ticketToolSchema = createEmitParsedTicketsToolSchema(board.issueTypes)
+  const emitTicketsTool = buildEmitParsedTicketsTool(board.issueTypes)
   const timeoutMs = options.timeoutMs ?? PARSER_REQUEST_TIMEOUT_MS
   const client: AnthropicMessagesClient =
     options.client ??
@@ -215,7 +235,14 @@ export async function runTranscriptParserAgent(
       content: [
         {
           type: 'text',
-          text: `Analyze the following meeting transcript and extract all actionable Jira tickets using the ${EMIT_PARSED_TICKETS_TOOL_NAME} tool:\n\n${fenceTranscript(trimmed)}`,
+          text: `Analyze the following meeting transcript and extract all actionable Jira tickets using the ${EMIT_PARSED_TICKETS_TOOL_NAME} tool.
+
+Board context:
+- Available issue types: ${board.issueTypes.join(', ') || 'Task'}
+- Board members: ${board.members.map((member) => member.displayName).join(', ') || 'none listed'}
+Use only those issue types. Set assigneeName to a spoken owner name, or null when nobody was named.
+
+${fenceTranscript(trimmed)}`,
         },
       ],
     },
@@ -251,7 +278,7 @@ export async function runTranscriptParserAgent(
             model,
             max_tokens: maxTokens,
             system: CACHED_SYSTEM_PROMPT,
-            tools: [EMIT_PARSED_TICKETS_TOOL],
+            tools: [emitTicketsTool],
             tool_choice: toolChoice,
             messages,
             stream: false,
@@ -307,7 +334,7 @@ export async function runTranscriptParserAgent(
       }
 
       const toolUses = response.content.filter(isToolUseBlock)
-      const acceptedTickets = firstAcceptedTickets(toolUses, trimmed)
+      const acceptedTickets = firstAcceptedTickets(toolUses, trimmed, ticketToolSchema, board)
       if (acceptedTickets) {
         return {
           tickets: acceptedTickets,
@@ -318,7 +345,7 @@ export async function runTranscriptParserAgent(
       const feedback =
         toolUses.length === 0
           ? [missingToolFeedback()]
-          : toolUses.map((block) => toolFeedback(block, trimmed))
+          : toolUses.map((block) => toolFeedback(block, trimmed, ticketToolSchema))
       lastValidationKind = leadingValidationKind(feedback.map((item) => item.kind))
 
       messages.push({
@@ -356,8 +383,10 @@ export async function runTranscriptParserAgent(
   }
 }
 
-function buildToolInputSchema(): Tool['input_schema'] {
-  const generated = toJSONSchema(EmitParsedTicketsToolSchema, {
+function buildToolInputSchema(
+  schema: typeof EmitParsedTicketsToolSchema = EmitParsedTicketsToolSchema,
+): Tool['input_schema'] {
+  const generated = toJSONSchema(schema, {
     target: 'draft-2020-12',
     io: 'input',
   })
@@ -389,13 +418,15 @@ function isToolUseBlock(block: Anthropic.Message['content'][number]): block is T
 function firstAcceptedTickets(
   toolUses: readonly ToolUseBlock[],
   transcript: string,
+  ticketToolSchema: ReturnType<typeof createEmitParsedTicketsToolSchema>,
+  board: JiraBoardMetadata,
 ): readonly DraftTicket[] | null {
   for (const block of toolUses) {
     if (block.name !== EMIT_PARSED_TICKETS_TOOL_NAME) {
       continue
     }
 
-    const parsed = EmitParsedTicketsToolSchema.safeParse(block.input)
+    const parsed = ticketToolSchema.safeParse(block.input)
     if (!parsed.success) {
       continue
     }
@@ -408,7 +439,11 @@ function firstAcceptedTickets(
       continue
     }
 
-    return parsed.data.tickets
+    return applyBoardContextToTickets(
+      parsed.data.tickets.map((ticket) => normalizeDraftTicket(ticket)),
+      board,
+      transcript,
+    )
   }
 
   return null
@@ -426,7 +461,11 @@ function missingToolFeedback(): ToolFeedback {
   }
 }
 
-function toolFeedback(block: ToolUseBlock, transcript: string): ToolFeedback {
+function toolFeedback(
+  block: ToolUseBlock,
+  transcript: string,
+  ticketToolSchema: ReturnType<typeof createEmitParsedTicketsToolSchema>,
+): ToolFeedback {
   if (block.name !== EMIT_PARSED_TICKETS_TOOL_NAME) {
     return {
       kind: 'invalid_tool',
@@ -434,7 +473,7 @@ function toolFeedback(block: ToolUseBlock, transcript: string): ToolFeedback {
     }
   }
 
-  const parsed = EmitParsedTicketsToolSchema.safeParse(block.input)
+  const parsed = ticketToolSchema.safeParse(block.input)
   if (!parsed.success) {
     const details = redactSecrets(
       parsed.error.issues
